@@ -11,7 +11,7 @@ public class CommandLineOptionsTests {
     public void GeneratedHelpIsSpecificToTheCommand(string command) {
         var options = Assert.IsType<HelpCommand>(CommandLineOptions.Parse([command, "--help"]));
         Assert.Contains("--chivalry2-path", options.HelpText);
-        Assert.DoesNotContain("--config-path", options.HelpText);
+        Assert.Contains("--config-path", options.HelpText);
         Assert.Equal(command == "server", options.HelpText.Contains("--no-desync-patch"));
         Assert.Equal(command == "server", options.HelpText.Contains("--discord-bot-token"));
     }

@@ -1,7 +1,7 @@
-using System.Text;
 using UnchainedLauncher.CLI.Configuration;
 using UnchainedLauncher.CLI.Monitoring;
 using UnchainedLauncher.CLI.Terminal;
+using System.Text;
 using Xunit;
 
 namespace UnchainedLauncher.CLI.Tests;
@@ -40,6 +40,18 @@ public sealed class ForwardedConsoleTests {
     }
 
     [Fact]
+    public void YamlCanSuppressConsoleWithoutChangingStandardCapture() {
+        var path = Path.Combine(Path.GetTempPath(), "no-spawn-console-" + Guid.NewGuid().ToString("N") + ".yaml");
+        try {
+            File.WriteAllText(path, "chiv2-path: .\nplatform: Steam\nserver:\n  no-spawn-console: true\n");
+            var options = Assert.IsType<ServerOptions>(YamlConfiguration.Load(path, client: false));
+            Assert.True(options.Settings.NoSpawnConsole);
+            Assert.Contains("--attach-stdio", options.ToLaunchOptions().LaunchArgs);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
     public async Task FormatsNativeJsonRecordsAlongsidePlainDiagnostics() {
         const string json = "{\"time\":\"2026-10-28T12:34:56.123456789+02:00\",\"level\":\"INFO\",\"module_path\":\"plugin::startup\",\"message\":\"[start] 世界\\nsecond\\u001b[2J\",\"attributes\":{\"enclosing_function\":\"start\"}}";
         using var console = new ForwardedConsole();
@@ -68,7 +80,7 @@ public sealed class ForwardedConsoleTests {
     }
 
     [Fact]
-    public async Task ReceiverQueueAndHistoryAreBounded() {
+    public async Task ReceiverQueueAndHistorySnapshotsAreBounded() {
         using var console = new ForwardedConsole();
         var text = string.Join("\n", Enumerable.Range(0, ForwardedConsole.MaxLines + 20).Select(i => "line " + i)) + "\nlast";
         using var stream = new MemoryStream(Encoding.UTF8.GetBytes(text));
@@ -79,9 +91,10 @@ public sealed class ForwardedConsoleTests {
         Assert.True(lines.Count <= ForwardedConsole.MaxLines + 1);
         var history = new ServerHistory();
         history.AddConsole(Enumerable.Range(0, 2000).Select(i => "history " + i));
-        Assert.Equal(ServerHistory.MaxConsoleLines, history.ConsoleLines.Count);
-        Assert.Equal("history 1999", history.ConsoleLines.Last().Text);
+        var snapshot = history.Snapshot();
         history.AddConsole(["newer"]);
+        Assert.Equal(ServerHistory.MaxConsoleLines, snapshot.ConsoleLines.Count);
+        Assert.Equal("history 1999", snapshot.ConsoleLines.Last().Text);
         Assert.Equal("newer", history.ConsoleLines.Last().Text);
         Assert.Equal(lines.Count, lines.Distinct().Count());
     }

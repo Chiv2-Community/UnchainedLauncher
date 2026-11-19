@@ -31,9 +31,19 @@ public sealed class ServerHistory {
     private readonly Queue<TimelineEvent> _events = new();
     private ServerSample? _previous;
     private bool _hasQueryResponse;
-    public string State => _hasQueryResponse ? "Up" : "Starting";
+    private bool _stopped;
+    public string State => _stopped ? "Down" : _hasQueryResponse ? "Up" : "Starting";
     public IReadOnlyCollection<ServerSample> Samples => _samples;
     public IReadOnlyCollection<TimelineEvent> Events => _events;
+
+    internal ServerHistory Snapshot(bool stopped = false) {
+        var snapshot = new ServerHistory { _hasQueryResponse = _hasQueryResponse, _stopped = stopped };
+        foreach (var sample in _samples) snapshot._samples.Enqueue(sample);
+        foreach (var entry in _events) snapshot._events.Enqueue(entry);
+        foreach (var entry in _console) snapshot._console.Enqueue(entry);
+        snapshot._consoleSequence = _consoleSequence;
+        return snapshot;
+    }
 
     public void AddEvent(DateTimeOffset time, string message) {
         _events.Enqueue(new TimelineEvent(time, message));

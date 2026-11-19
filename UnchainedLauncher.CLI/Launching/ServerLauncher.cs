@@ -1,3 +1,4 @@
+using UnchainedLauncher.CLI.Registries;
 using StructuredINI;
 using System.Net;
 using UnchainedLauncher.CLI.Configuration;
@@ -105,9 +106,10 @@ public static class ServerLauncher {
         var writer = new StructuredINIWriter();
         if (!writer.BufferWrite(new TBLTitleScreen()) || !writer.BufferWrite(new TBLGameInstance()))
             throw new IOException("Could not initialize the server INI profile; refusing to launch.");
-        Directory.CreateDirectory(directory);
-        var path = Path.Combine(directory, "Game.ini");
-        if (!writer.WriteOut(path)) throw new IOException($"Could not initialize server settings: {path}");
+        var files = new Dictionary<string, StructuredINIWriter>(StringComparer.OrdinalIgnoreCase) { ["Game"] = writer };
+        server.Ini.BufferInto(files);
+        server.Settings.Rotation?.BufferInto(writer);
+        IniPatches.Write(directory, files);
     }
 
     // Several existing Core preparers use installation-relative paths.

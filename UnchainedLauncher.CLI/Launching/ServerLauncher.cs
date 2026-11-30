@@ -4,6 +4,7 @@ using UnchainedLauncher.CLI.Launching.Proton;
 using UnchainedLauncher.CLI.Terminal;
 using UnchainedLauncher.Core.INIModels.Game;
 using UnchainedLauncher.Core.JsonModels;
+using UnchainedLauncher.Core.Services.Dlls;
 using UnchainedLauncher.Core.Services.Mods;
 using UnchainedLauncher.Core.Services.Mods.Registry;
 using UnchainedLauncher.Core.Services.Processes;
@@ -43,14 +44,14 @@ internal static class ServerLauncher {
                 var appIdPath = Path.Combine(options.Chivalry2Path, FilePaths.SteamAppIdPath);
                 if (!File.Exists(appIdPath)) File.WriteAllText(appIdPath, "1824220");
             }
-            var preparer = CreateLaunchPreparer(request, manager,
-                DllLaunchPreparer.ForTargets(registry, manager, request.InstancePaths.Plugins,
-                    cancellationToken, cacheDirectory: request.InstancePaths.DllCache), cancellationToken);
             var launch = request.ToLaunchOptions();
+            var dlls = await DllLaunchPreparer.PrepareTargetsAsync(launch, registry, manager, request.InstancePaths.Plugins,
+                cancellationToken, cacheDirectory: request.InstancePaths.DllCache);
+            var preparer = CreateLaunchPreparer(request, manager, dlls, cancellationToken);
             var result = await preparer.PrepareLaunch(launch);
             if (result.IsNone) throw new InvalidOperationException("Launch preparation was cancelled.");
             var prepared = result.IfNone(launch);
-            var injector = new DllInjector(prepared.PreparedDlls!, request.InstancePaths.Plugins, options.UnsafeLoadAllDlls);
+            var injector = new DllInjector(dlls, request.InstancePaths.Plugins, options.UnsafeLoadAllDlls);
             if (options.Proton != null) {
                 return await ProtonGameLauncher.LaunchAsync(request, prepared,
                     injector.GetProtonDlls(prepared.ServerLaunchOptions.IsSome), cancellationToken, output, error);
@@ -62,7 +63,7 @@ internal static class ServerLauncher {
     }
 
     internal static IChivalry2LaunchPreparer<LaunchOptions> CreateLaunchPreparer(CliLaunchOptions request,
-        ModManager manager, IChivalry2LaunchPreparer<LaunchOptions> dlls,
+        ModManager manager, DllManager dlls,
         CancellationToken cancellationToken = default) {
         return ProfileLaunchPreparer.Create(manager, request.Shared.Core.EnabledReleases.ToArray(), dlls, new ConsoleDialogue(), cancellationToken)
             .AndThen(Chivalry2LaunchPreparer.Create<LaunchOptions>(launch => {

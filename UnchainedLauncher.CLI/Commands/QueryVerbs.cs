@@ -23,9 +23,9 @@ internal sealed class ModQueryOptions : LauncherCommand {
 }
 
 [Verb("mod-query", HelpText = "Query configured mod registries: list, get, versions.")]
-internal sealed class ModQueryVerb : RegistryVerb { }
+internal sealed class ModQueryVerb { }
 [Verb("dll-query", HelpText = "Query configured DLL registries: list, get, versions.")]
-internal sealed class DllQueryVerb : RegistryVerb { }
+internal sealed class DllQueryVerb { }
 
 internal abstract class QueryVerb : RegistryVerb {
     protected abstract ModQueryOperation Operation { get; }
@@ -65,6 +65,8 @@ internal sealed class VersionsVerb : IdentifierVerb {
 [Verb("get", HelpText = "Show release metadata and dependencies.")]
 internal sealed class GetVerb : IdentifierVerb {
     protected override ModQueryOperation Operation => ModQueryOperation.Get;
-    protected override string? SelectedVersion => Version;
-    [Option("version", HelpText = "Exact release tag; defaults to latest stable.")] public string? Version { get; set; }
+    protected override string? SelectedVersion => Tags.Any(string.IsNullOrWhiteSpace)
+        ? throw new ArgumentException("Version must not be blank.") : Tags.SingleOrDefault();
+    // A one-value sequence makes a missing option value a parser error in 2.9.1.
+    [Option("version", Min = 1, Max = 1, HelpText = "Exact release tag; defaults to latest stable.")] public IEnumerable<string> Tags { get; set; } = [];
 }

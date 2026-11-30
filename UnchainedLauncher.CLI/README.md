@@ -10,7 +10,9 @@ separate `feature/server-yaml` branch.
 
 Use `--help` for the command list. Append `--help` to a command or query operation:
 `server --help`, `mod-query --help`, or `dll-query get --help`. Query operations are verbs,
-not switches. Repeat list options once per value; singleton options cannot repeat.
+not switches. Put query options after the operation and package ID. For multiple
+registries, use one `--add-registry` followed by space-separated specifications.
+Use `--version=--example` for an option-shaped tag. Launch list options repeat once per value.
 
 ## Build
 

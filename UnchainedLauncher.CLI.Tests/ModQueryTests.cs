@@ -24,28 +24,21 @@ public sealed class ModQueryTests : IDisposable {
     }
 
     [Fact]
-    public void QueryParsingUsesOneLibraryParseAndSupportsRepeatedRegistryOptions() {
-        var calls = 0;
-        var args = new List<string> { "mod-query", "get", "org/mod", "--version=v1.0.0" };
-        for (var i = 0; i < 12; i++) args.Add($"--add-registry=github:owner/repo{i}");
-        var query = Assert.IsType<ModQueryOptions>(Parsed.Command(args.ToArray(), (parser, tokens, verbs) => {
-            calls++;
-            return parser.ParseArguments(tokens, verbs);
-        }));
-        Assert.Equal(1, calls);
+    public void OneRegistryOptionAcceptsMultipleSelections() {
+        var query = Parse("get", "org/mod", "--version=v1.0.0", "--add-registry", "github:owner/one", "github:owner/two");
         Assert.Equal("v1.0.0", query.Version);
         Assert.Equal("org", query.Mod!.Org);
-        Assert.Equal(13, query.RegistryOptions.CreateRegistry().ModRegistries.Count);
+        Assert.Equal(new[] { "C2ModRegistry", "one", "two" }, query.RegistryOptions.CreateRegistry().ModRegistries.Cast<GithubModRegistry>().Select(r => r.RepoName));
     }
 
     [Fact]
-    public void CoreRegistryConfigurationAndQueryOptionsWorkBeforeSubcommands() {
+    public void CoreRegistryConfigurationResolvesRelativePaths() {
         Directory.CreateDirectory(Path.Combine(_directory, "local"));
         var path = Path.Combine(_directory, "registries.json");
         File.WriteAllText(path, JsonHelpers.Serialize<ModRegistryMetadata>(new AggregateModRegistryMetadata([
             new LocalModRegistryMetadata("local"), new GithubModRegistryMetadata("owner", "repo")
         ])));
-        var query = Parse("--add-registry", "config:" + path, "versions", "org/mod");
+        var query = Parse("versions", "org/mod", "--add-registry", "config:" + path);
         var registry = query.RegistryOptions.CreateRegistry();
         Assert.Equal(3, registry.ModRegistries.Count);
         Assert.Equal(Path.Combine(_directory, "local"), Assert.Single(registry.ModRegistries.OfType<LocalModRegistry>()).RegistryPath);
@@ -62,8 +55,16 @@ public sealed class ModQueryTests : IDisposable {
     [Theory]
     [InlineData("mod-query")]
     [InlineData("mod-query", "get")]
+    [InlineData("mod-query", "--add-registry", "github:owner/one", "list")]
+    [InlineData("mod-query", "list", "--add-registry", "github:owner/one", "--add-registry", "github:owner/two")]
+    [InlineData("mod-query", "get", "org/mod", "--version:v1")]
+    [InlineData("mod-query", "get", "org/mod", "extra")]
+    [InlineData("mod-query", "versions", "org/mod", "extra")]
+    [InlineData("mod-query", "list", "extra")]
+    [InlineData("mod-query", "list", "--", "--add-registry", "github:owner/repo")]
     [InlineData("mod-query", "versions", "bad-id")]
     [InlineData("mod-query", "get", "org/mod:v1")]
+    [InlineData("mod-query", "get", "org/mod", "--version")]
     [InlineData("mod-query", "get", "org/mod", "--version=")]
     [InlineData("mod-query", "get", "org/mod", "--version=a", "--version=b")]
     [InlineData("mod-query", "list", "--version=v1")]

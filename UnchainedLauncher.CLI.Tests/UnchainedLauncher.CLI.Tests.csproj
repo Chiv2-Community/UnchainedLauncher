@@ -9,7 +9,8 @@
   <ItemGroup>
     <Compile Remove="ArgumentProbe\**\*.cs" />
     <None Remove="ArgumentProbe\**" />
-    <ProjectReference Include="ArgumentProbe\ArgumentProbe.csproj" ReferenceOutputAssembly="false" />
+    <Compile Include="../UnchainedLauncher.Core.Tests.Unit/Portable/Dlls/DllTestData.cs" Link="Profiles/DllTestData.cs" />
+    <Compile Include="../UnchainedLauncher.Core.Tests.Unit/Portable/Processes/NativeProbeFixture.cs" Link="Native/NativeProbeFixture.cs" />
     <ProjectReference Include="..\UnchainedLauncher.CLI\UnchainedLauncher.CLI.csproj" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.1.0" />
     <!-- Parse the game's log4rs protocol fixture, not launch configuration. -->
@@ -20,10 +21,5 @@
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
   </ItemGroup>
-  <Target Name="CopyArgumentProbe" AfterTargets="Build">
-    <ItemGroup>
-      <ArgumentProbeFiles Include="ArgumentProbe\bin\$(Configuration)\net10.0\*" />
-    </ItemGroup>
-    <Copy SourceFiles="@(ArgumentProbeFiles)" DestinationFolder="$(OutDir)argument-probe" />
-  </Target>
+  <Import Project="ArgumentProbe.targets" />
 </Project>

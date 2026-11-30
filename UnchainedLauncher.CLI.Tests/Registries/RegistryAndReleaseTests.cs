@@ -1,0 +1,179 @@
+using LanguageExt;
+using LanguageExt.Common;
+using System.Diagnostics;
+using UnchainedLauncher.CLI.Launching;
+using UnchainedLauncher.CLI.Registries;
+using UnchainedLauncher.CLI.Terminal;
+using UnchainedLauncher.Core.JsonModels.ModMetadata;
+using UnchainedLauncher.Core.Services.Mods;
+using UnchainedLauncher.Core.Services.Mods.Registry;
+using UnchainedLauncher.Core.Services.Processes;
+using UnchainedLauncher.Core.Services.Processes.Chivalry;
+using UnchainedLauncher.Core.Services.Processes.Chivalry.LaunchPreparers;
+using UnchainedLauncher.Core.Utilities;
+using UnchainedLauncher.UnrealModScanner.JsonModels;
+using Xunit;
+
+namespace UnchainedLauncher.CLI.Tests.Registries;
+
+[Collection("Installation directory")]
+public class RegistryAndReleaseTests : IDisposable {
+    private readonly string _directory = Path.Combine(
+        Path.GetTempPath(), "cli-tests-" + Guid.NewGuid().ToString("N"));
+
+    public RegistryAndReleaseTests() => Directory.CreateDirectory(_directory);
+    public void Dispose() => Directory.Delete(_directory, recursive: true);
+
+    [Fact]
+    public void ConfigurationSupportsNestedAggregatesAndRelativeLocalPaths() {
+        var cwd = Directory.GetCurrentDirectory();
+        var local = Path.Combine(_directory, "local");
+        Directory.CreateDirectory(local);
+        var path = Path.Combine(_directory, "registries.json");
+        var metadata = new AggregateModRegistryMetadata([
+            new GithubModRegistryMetadata("owner", "repo"),
+            new AggregateModRegistryMetadata([new LocalModRegistryMetadata("local")])
+        ]);
+        File.WriteAllText(path, JsonHelpers.Serialize<ModRegistryMetadata>(metadata));
+        var registry = Assert.IsType<AggregateModRegistry>(RegistrySpec.Parse("config:" + path).Create());
+        // Core flattens nested aggregates.
+        var localRegistry = Assert.Single(registry.ModRegistries.OfType<LocalModRegistry>());
+        Assert.Equal(local, localRegistry.RegistryPath);
+        Assert.Single(registry.ModRegistries.OfType<GithubModRegistry>());
+        Assert.Equal(cwd, Directory.GetCurrentDirectory());
+    }
+
+    [Fact]
+    public void MissingLocalRegistryDoesNotCreateADirectory() {
+        var path = Path.Combine(_directory, "missing");
+        Assert.Throws<DirectoryNotFoundException>(() => RegistrySpec.Parse("local:" + path).Create());
+        Assert.False(Directory.Exists(path));
+    }
+
+    [Fact]
+    public void MissingNestedLocalRegistryDoesNotCreateADirectoryOrChangeCwd() {
+        var cwd = Directory.GetCurrentDirectory();
+        var path = Path.Combine(_directory, "registries.json");
+        var metadata = new AggregateModRegistryMetadata([
+            new AggregateModRegistryMetadata([new LocalModRegistryMetadata("missing")])
+        ]);
+        File.WriteAllText(path, JsonHelpers.Serialize<ModRegistryMetadata>(metadata));
+        Assert.Throws<DirectoryNotFoundException>(() => RegistrySpec.Parse("config:" + path).Create());
+        Assert.False(Directory.Exists(Path.Combine(_directory, "missing")));
+        Assert.Equal(cwd, Directory.GetCurrentDirectory());
+    }
+
+    [Fact]
+    public void InvalidConfigurationFailsClearly() {
+        var path = Path.Combine(_directory, "bad.json");
+        File.WriteAllText(path, "{ broken");
+        Assert.Throws<ArgumentException>(() => RegistrySpec.Parse("config:" + path).Create());
+    }
+
+    private static Mod Mod(string org, string id, string tag, params Dependency[] dependencies) {
+        var info = new ModInfo($"https://github.com/{org}/{id}", id, "test", null, null, [], [], dependencies.ToList());
+        var release = new Release(tag, "hash", "test.pak", DateTime.UtcNow, info,
+            new AssetCollections([], [], [], [], []), null);
+        return new Mod(info, [release]);
+    }
+
+    private static Mod Common() => Mod("Chiv2-Community", "Unchained-Mods", "v1.0.0");
+
+    [Fact]
+    public async Task ProductionWiringInstallsManyModsAndForwardsActorsFromAnotherDirectory() {
+        var callerDirectory = Directory.GetCurrentDirectory();
+        var install = Path.Combine(_directory, "arbitrary game installation");
+        var paks = Path.Combine(install, FilePaths.PakDir);
+        Directory.CreateDirectory(paks);
+        File.WriteAllText(Path.Combine(paks, "pakchunk0-WindowsNoEditor.sig"), "vanilla signature");
+        var source = Path.Combine(_directory, "source.pak");
+        File.WriteAllText(source, "test payload");
+        var hash = FileHelpers.Sha512(source).Match(Right: value => value, Left: error => throw new Exception(error.Message));
+        var args = new List<string> { "server", "--chivalry2-path", install, "--platform", "Steam" };
+        var releases = new List<Release>();
+        var actors = Enumerable.Range(0, 12).Select(i => $"/Game/Mods/Actor{i}.Actor{i}_C").ToArray();
+        args.Add("--add-registry");
+        for (var i = 0; i < 12; i++) {
+            var registryPath = Path.Combine(_directory, "registry " + i);
+            var registry = new LocalModRegistry(registryPath);
+            var release = Mod("org", "mod" + i, "v1.0.0").Releases.Single() with { ReleaseHash = hash };
+            releases.Add(release);
+            await registry.AddRelease(release, source);
+            if (i == 0) await registry.AddRelease(Common().Releases.Single() with { ReleaseHash = hash }, source);
+            args.Add("local:" + registryPath);
+        }
+        args.AddRange(["--mod", .. Enumerable.Range(0, 12).Select(i => $"org/mod{i}:v1.0.0"), "--server-mod", .. actors]);
+        var options = Parsed.Launch(args.ToArray());
+        var aggregate = options.Shared.RegistryOptions.CreateRegistry();
+        var official = Assert.Single(aggregate.ModRegistries.OfType<GithubModRegistry>());
+        Assert.Equal(("Chiv2-Community", "C2ModRegistry"), (official.Organization, official.RepoName));
+        Assert.Equal(13, aggregate.ModRegistries.Count());
+        // Keep metadata deterministic/offline; assert the official production entry above,
+        // then use all real local registries created by the production factory for installs.
+        var offline = new AggregateModRegistry(aggregate.ModRegistries.OfType<LocalModRegistry>().Cast<IModRegistry>().ToArray());
+        var manager = new ModManager(offline, new PakDir(paks, []), options.Shared.Mods);
+        Assert.False((await manager.UpdateModsList()).HasErrors);
+        ProfileLaunchPreparer.ValidateReleases(manager, options.Shared.Mods);
+        var process = new CapturingProcessLauncher();
+        await ServerLauncher.InInstallationDirectoryAsync(options, async () => {
+            Assert.Equal(install, Directory.GetCurrentDirectory());
+            var dialogue = new ConsoleDialogue();
+            var installer = new Chivalry2ModsInstaller(manager, dialogue);
+            var signing = SigPreparer.Create(manager.PakDir, dialogue);
+            var preparer = Chivalry2LaunchPreparer.Create<LaunchOptions>(async launch => {
+                var prepared = await installer.PrepareLaunch(launch);
+                Assert.True(prepared.IsSome);
+                Assert.True((await signing.PrepareLaunch(Unit.Default)).IsSome);
+                return prepared;
+            });
+            // Capture at the OS process boundary; retain Core preparation/argument rendering.
+            var launcher = new UnchainedChivalry2Launcher(preparer, process, options.Shared.Chivalry2Path, new NullInjector());
+            return await launcher.Launch(options.ToLaunchOptions());
+        });
+        Assert.Equal(callerDirectory, Directory.GetCurrentDirectory());
+        Assert.Equal(Path.Combine(install, FilePaths.BinDir), process.WorkingDirectory);
+        Assert.Contains("--server-mods " + string.Join(",", actors), process.Arguments);
+        var installed = ((PakDir)manager.PakDir).ManagedPaks.ToArray();
+        Assert.Equal(13, installed.Length);
+        foreach (var release in releases) {
+            Assert.Contains(installed, pak => pak.Coordinates == ReleaseCoordinates.FromRelease(release));
+        }
+        foreach (var pak in installed) {
+            Assert.Equal("test payload", File.ReadAllText(Path.Combine(paks, pak.PakFileName)));
+            Assert.True(File.Exists(Path.ChangeExtension(Path.Combine(paks, pak.PakFileName), ".sig")));
+        }
+        foreach (var registry in offline.ModRegistries.Cast<LocalModRegistry>()) {
+            foreach (var path in Directory.EnumerateFiles(registry.RegistryPath, "*.pak", SearchOption.AllDirectories)) {
+                using (File.Open(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { }
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ProductionDirectoryScopeRestoresCallerAfterFailureOrCancellation(bool cancel) {
+        var callerDirectory = Directory.GetCurrentDirectory();
+        var options = Parsed.Launch(["server", "--chivalry2-path", _directory, "--platform", "Steam"]);
+        await Assert.ThrowsAnyAsync<Exception>(() => ServerLauncher.InInstallationDirectoryAsync<int>(options, () => {
+            Assert.Equal(_directory, Directory.GetCurrentDirectory());
+            if (cancel) throw new OperationCanceledException();
+            throw new IOException("Preparation failed.");
+        }));
+        Assert.Equal(callerDirectory, Directory.GetCurrentDirectory());
+    }
+
+    private sealed class CapturingProcessLauncher : IProcessLauncher {
+        public string Executable => "test-game.exe";
+        public string WorkingDirectory { get; private set; } = "";
+        public string Arguments { get; private set; } = "";
+        public Either<LaunchFailed, Process> Launch(string workingDirectory, string args) {
+            WorkingDirectory = workingDirectory;
+            Arguments = args;
+            return new LaunchFailed(Executable, args, Error.New("Stopped at the OS boundary."));
+        }
+    }
+}
+
+[CollectionDefinition("Installation directory", DisableParallelization = true)]
+public class InstallationDirectoryCollection { }

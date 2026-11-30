@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
-using UnchainedLauncher.CLI.Commands;
 using UnchainedLauncher.CLI.Configuration;
 using UnchainedLauncher.CLI.Launching;
 using UnchainedLauncher.Core.JsonModels;
@@ -136,18 +135,11 @@ public class YamlConfigurationTests : IDisposable {
     [InlineData("server", true)]
     [InlineData("client", false)]
     [InlineData("client", true)]
-    public void OneLibraryParseControlsBothOrdinaryAndYamlLaunches(string command, bool yaml) {
+    public void OnlyOrdinaryLaunchesForwardCliGameArguments(string command, bool yaml) {
         string[] args = yaml
             ? [command, "--config-path", Write("defaults"), "--platform=Invalid", "--unknown"]
             : [command, "--chivalry2-path", ".", "--platform", "Steam"];
-        var calls = 0;
-        var options = Parsed.Command([.. args, "--", "@game-file", "--config-path", "not-config"], (parser, tokens, verbs) => {
-            calls++;
-            Assert.DoesNotContain("@game-file", tokens);
-            Assert.Contains(yaml ? typeof(ConfiguredLaunch) : command == "server" ? typeof(ServerVerb) : typeof(ClientVerb), verbs);
-            return parser.ParseArguments(tokens, verbs);
-        });
-        Assert.Equal(1, calls);
+        var options = Parsed.Command([.. args, "--", "@game-file", "--config-path", "not-config"]);
         Assert.Equal(command == "server" && yaml, options is ServerGroupOptions);
         var launch = YamlTestResources.Launch(options);
         Assert.Equal(command == "server", launch is ServerOptions);

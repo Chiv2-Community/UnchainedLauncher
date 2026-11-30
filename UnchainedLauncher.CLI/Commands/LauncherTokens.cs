@@ -9,7 +9,6 @@ internal static class LauncherTokens {
     public static List<string> Canonicalize(string[] args, out Dictionary<string, Type> options) {
         var result = new List<string>();
         options = [];
-        var query = false;
         for (var i = 0; i < args.Length; i++) {
             var token = args[i];
             var split = token.StartsWith("--", StringComparison.Ordinal) ? token.IndexOfAny(['=', ':']) : -1;
@@ -21,14 +20,8 @@ internal static class LauncherTokens {
                 continue;
             }
             if (type == typeof(bool) && split >= 0) { result.Add("--invalid-switch-assignment"); continue; }
-            if (query && token is "get" or "list" or "versions") {
-                options = Options(token == "get" ? typeof(GetVerb) : typeof(QueryVerb));
-                query = false;
-            }
-            else if (options.Count == 0) {
-                if (token is "server" or "client") options = Options(token == "server" ? typeof(ServerVerb) : typeof(ClientVerb));
-                if (token is "mod-query" or "dll-query") { query = true; options = Options(typeof(RegistryVerb)); }
-            }
+            if (options.Count == 0 && token is "server" or "client")
+                options = Options(token == "server" ? typeof(ServerVerb) : typeof(ClientVerb));
             result.Add(split < 0 ? token : key + "=" + token[(split + 1)..]);
         }
         return result;

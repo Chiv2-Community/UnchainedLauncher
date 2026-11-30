@@ -110,13 +110,8 @@ public sealed class DllQueryAndLoadingTests : IDisposable {
     [InlineData("list")]
     [InlineData("get")]
     [InlineData("versions")]
-    public void DllCommandsReuseOneParserAndHidePermissionInHelp(string operation) {
-        var count = 0;
-        var help = Parsed.Help(["dll-query", operation, "--help"], (parser, tokens, verbs) => {
-            count++;
-            return parser.ParseArguments(tokens, verbs);
-        });
-        Assert.Equal(1, count);
+    public void DllQueryHelpOmitsLaunchPermission(string operation) {
+        var help = Parsed.Help(["dll-query", operation, "--help"]);
         Assert.DoesNotContain(UnsafeDllLoading.FlagName, help);
         Assert.Contains("--add-registry", help);
     }

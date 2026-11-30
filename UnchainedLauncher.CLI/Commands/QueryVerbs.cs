@@ -1,5 +1,6 @@
 using CommandLine;
 using System.Text.RegularExpressions;
+using UnchainedLauncher.CLI.Configuration;
 using UnchainedLauncher.CLI.Registries;
 using UnchainedLauncher.Core.Services.Mods.Registry;
 
@@ -23,11 +24,15 @@ internal sealed class ModQueryOptions : LauncherCommand {
 }
 
 [Verb("mod-query", HelpText = "Query configured mod registries: list, get, versions.")]
-internal sealed class ModQueryVerb : RegistryVerb { }
+internal sealed class ModQueryVerb { }
 [Verb("dll-query", HelpText = "Query configured DLL registries: list, get, versions.")]
-internal sealed class DllQueryVerb : RegistryVerb { }
+internal sealed class DllQueryVerb { }
 
-internal abstract class QueryVerb : RegistryVerb {
+internal abstract class QueryVerb {
+    [Option("add-registry", SetName = "registries", HelpText = "Additional registry specifications (github:, local:, or config:).")]
+    public IEnumerable<string> Registries { get; set; } = [];
+    [Option("config-path", SetName = "yaml", Min = 1, Max = 1, HelpText = "Read registry settings from this YAML file.")]
+    public IEnumerable<string> ConfigPaths { get; set; } = [];
     protected abstract ModQueryOperation Operation { get; }
     protected abstract ModIdentifier? Identifier();
     protected virtual string? SelectedVersion => null;
@@ -35,8 +40,9 @@ internal abstract class QueryVerb : RegistryVerb {
         var id = Identifier();
         var directory = Directory.GetCurrentDirectory();
         IEnumerable<string>? registries = Registries;
-        if (ConfigPath is not null) {
-            var path = Path.GetFullPath(ConfigPath);
+        if (ConfigPaths.SingleOrDefault() is { } configPath) {
+            if (string.IsNullOrWhiteSpace(configPath)) throw new ArgumentException("Config path must not be blank.");
+            var path = Path.GetFullPath(configPath);
             registries = YamlConfiguration.LoadDocument<RegistryQueryConfiguration>(path).ModSetup?.Registries;
             directory = Path.GetDirectoryName(path)!;
         }
@@ -72,6 +78,8 @@ internal sealed class VersionsVerb : IdentifierVerb {
 [Verb("get", HelpText = "Show release metadata and dependencies.")]
 internal sealed class GetVerb : IdentifierVerb {
     protected override ModQueryOperation Operation => ModQueryOperation.Get;
-    protected override string? SelectedVersion => Version;
-    [Option("version", HelpText = "Exact release tag; defaults to latest stable.")] public string? Version { get; set; }
+    protected override string? SelectedVersion => Tags.Any(string.IsNullOrWhiteSpace)
+        ? throw new ArgumentException("Version must not be blank.") : Tags.SingleOrDefault();
+    // A one-value sequence makes a missing option value a parser error in 2.9.1.
+    [Option("version", Min = 1, Max = 1, HelpText = "Exact release tag; defaults to latest stable.")] public IEnumerable<string> Tags { get; set; } = [];
 }

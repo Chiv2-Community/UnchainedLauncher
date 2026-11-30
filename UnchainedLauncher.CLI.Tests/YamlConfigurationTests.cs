@@ -460,7 +460,7 @@ public class YamlConfigurationTests : IDisposable {
     [InlineData(true)]
     [InlineData(false)]
     public async Task ProductionSupervisionLeavesClientRunningButStopsServer(bool client) {
-        var options = Load(client ? "empty-client" : "no-tui", client);
+        var options = Load(client ? "empty-client" : "empty-optionals", client);
         using var child = Process.Start(new ProcessStartInfo {
             FileName = OperatingSystem.IsWindows() ? "cmd.exe" : "/bin/sleep",
             Arguments = OperatingSystem.IsWindows() ? "/c ping -n 30 127.0.0.1 > nul" : "30",

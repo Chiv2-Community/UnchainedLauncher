@@ -2,7 +2,6 @@ chiv2-path: './game installation'
 platform: Steam
 update-plugin: false
 allow-unstable-plugin: true
-no-tui: true
 servers:
   server:
     saved-dir-suffix: Test_1

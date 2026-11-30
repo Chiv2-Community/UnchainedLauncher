@@ -28,7 +28,11 @@ public sealed class NativeConsoleLaunchTests : IDisposable {
     }
     public void Dispose() {
         if (!_rootCreated) return;
-        try { Directory.Delete(_root, recursive: true); }
+        try {
+            WaitForDeleteAccess(_root);
+            WaitForDeleteAccess(Path.Combine(_root, FilePaths.BinDir));
+            Directory.Delete(_root, recursive: true);
+        }
         catch (IOException error) {
             throw new IOException($"Fixture deletion failed. Probe PID={_probeId}; {_stopState}; " +
                 $"testhost PID={Environment.ProcessId}, cwd={Environment.CurrentDirectory}; " +
@@ -102,7 +106,8 @@ public sealed class NativeConsoleLaunchTests : IDisposable {
             _stopState = $"before kill: root holders={DirectoryHolders(_root)}";
             _log.WriteLine($"Probe PID={_probeId}; {_stopState}");
             if (!process.HasExited) process.Kill(entireProcessTree: true);
-            await process.WaitForExitAsync();
+            using var exitTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            await process.WaitForExitAsync(exitTimeout.Token);
             _stopState += $"; WaitForExitAsync completed; HasExited={process.HasExited}; ExitCode={process.ExitCode}; " +
                 $"after exit: root holders={DirectoryHolders(_root)}";
             _log.WriteLine(_stopState);
@@ -188,6 +193,23 @@ public sealed class NativeConsoleLaunchTests : IDisposable {
             Called = true;
             if (OperatingSystem.IsWindows()) Assert.False(File.Exists(output));
             return true;
+        }
+    }
+
+    // A signaled process can still have a current-directory handle that denies DELETE.
+    private static void WaitForDeleteAccess(string path) {
+        const uint deleteAccess = 0x10000, shareReadWriteDelete = 7, openExisting = 3, backupSemantics = 0x02000000;
+        const int sharingViolation = 32;
+        var timeout = TimeSpan.FromSeconds(5);
+        if (!SpinWait.SpinUntil(() => {
+            using var directory = CreateFileW(path, deleteAccess, shareReadWriteDelete, IntPtr.Zero,
+                openExisting, backupSemantics, IntPtr.Zero);
+            if (!directory.IsInvalid) return true;
+            var error = Marshal.GetLastWin32Error();
+            if (error == sharingViolation) return false;
+            throw new IOException($"Cannot open {path} for DELETE: Win32 {error}.");
+        }, timeout)) {
+            throw new IOException($"Timed out after {timeout} waiting for DELETE access to {path}: Win32 {sharingViolation}.");
         }
     }
 

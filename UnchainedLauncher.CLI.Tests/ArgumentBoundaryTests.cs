@@ -8,6 +8,7 @@ using UnchainedLauncher.Core.Utilities;
 using Xunit;
 using static LanguageExt.Prelude;
 
+using UnchainedLauncher.CLI.Tests.Configuration.Yaml;
 namespace UnchainedLauncher.CLI.Tests;
 
 public sealed class ArgumentBoundaryTests : IDisposable {

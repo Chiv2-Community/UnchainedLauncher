@@ -4,7 +4,9 @@ using UnchainedLauncher.CLI.Launching;
 using UnchainedLauncher.Core.Services.Mods;
 using Xunit;
 
-namespace UnchainedLauncher.CLI.Tests;
+using UnchainedLauncher.CLI.Tests.Configuration.Yaml;
+using UnchainedLauncher.CLI.Tests.Configuration.Maps;
+namespace UnchainedLauncher.CLI.Tests.Configuration;
 
 public sealed class SettingsResolutionTests : IDisposable {
     private readonly string _root = Path.Combine(Environment.GetEnvironmentVariable("TMPDIR") ?? (OperatingSystem.IsLinux() ? "/tmp/opencode" : Path.GetTempPath()), "settings-resolution-" + Guid.NewGuid().ToString("N"));

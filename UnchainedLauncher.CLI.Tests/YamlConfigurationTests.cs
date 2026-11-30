@@ -7,6 +7,7 @@ using UnchainedLauncher.Core.JsonModels;
 using UnchainedLauncher.Core.Services.Mods.Registry;
 using Xunit;
 
+using UnchainedLauncher.CLI.Tests.Configuration.Yaml;
 namespace UnchainedLauncher.CLI.Tests;
 
 [Collection("Installation directory")]

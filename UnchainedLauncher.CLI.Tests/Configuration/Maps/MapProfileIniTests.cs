@@ -6,7 +6,8 @@ using UnchainedLauncher.Core.Services.Mods;
 using Xunit;
 using YamlDotNet.RepresentationModel;
 
-namespace UnchainedLauncher.CLI.Tests;
+using UnchainedLauncher.CLI.Tests.Configuration.Yaml;
+namespace UnchainedLauncher.CLI.Tests.Configuration.Maps;
 
 public sealed class MapProfileIniTests : IDisposable {
     private readonly string _root = Path.Combine(Path.GetTempPath(), "map profile ini " + Guid.NewGuid().ToString("N"));

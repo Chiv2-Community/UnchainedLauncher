@@ -1,7 +1,7 @@
 using UnchainedLauncher.CLI.Configuration;
 using Xunit;
 
-namespace UnchainedLauncher.CLI.Tests;
+namespace UnchainedLauncher.CLI.Tests.Configuration.Yaml;
 
 public sealed class YamlIncludeTests : IDisposable {
     private readonly string _directory = Path.Combine(

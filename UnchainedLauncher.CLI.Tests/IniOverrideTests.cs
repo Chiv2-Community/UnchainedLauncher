@@ -4,6 +4,7 @@ using UnchainedLauncher.CLI.Configuration;
 using UnchainedLauncher.Core.Services.Processes.Chivalry;
 using Xunit;
 
+using UnchainedLauncher.CLI.Tests.Configuration.Yaml;
 namespace UnchainedLauncher.CLI.Tests;
 
 public sealed class IniOverrideTests : IDisposable {

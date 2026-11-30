@@ -6,6 +6,7 @@ using UnchainedLauncher.Core.Services.Mods.Registry;
 using UnchainedLauncher.Core.Services.Processes;
 using Xunit;
 
+using UnchainedLauncher.CLI.Tests.Configuration.Yaml;
 namespace UnchainedLauncher.CLI.Tests;
 
 public sealed class DllQueryAndLoadingTests : IDisposable {

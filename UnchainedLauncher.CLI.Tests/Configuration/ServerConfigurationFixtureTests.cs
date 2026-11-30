@@ -3,7 +3,7 @@ using UnchainedLauncher.CLI.Launching;
 using UnchainedLauncher.Core.Services.Mods;
 using Xunit;
 
-namespace UnchainedLauncher.CLI.Tests;
+namespace UnchainedLauncher.CLI.Tests.Configuration;
 
 public sealed class ServerConfigurationFixtureTests {
     private static string Fixtures => Path.Combine(AppContext.BaseDirectory, "test-resources", "server-configuration");

@@ -1,6 +1,6 @@
 using UnchainedLauncher.CLI.Commands;
 using UnchainedLauncher.CLI.Configuration;
-namespace UnchainedLauncher.CLI.Tests;
+namespace UnchainedLauncher.CLI.Tests.Configuration.Yaml;
 
 internal static class YamlTestResources {
     internal static ServerOptions Server(LauncherCommand command) => command is ServerGroupOptions group

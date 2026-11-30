@@ -5,6 +5,7 @@ using UnchainedLauncher.CLI.Launching.Proton;
 using UnchainedLauncher.Core.Utilities;
 using Xunit;
 
+using UnchainedLauncher.CLI.Tests.Configuration.Yaml;
 namespace UnchainedLauncher.CLI.Tests;
 
 public sealed class ProtonRuntimeTests : IDisposable {

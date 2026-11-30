@@ -1,7 +1,7 @@
 using UnchainedLauncher.CLI.Configuration;
 using YamlDotNet.RepresentationModel;
 
-namespace UnchainedLauncher.CLI.Tests;
+namespace UnchainedLauncher.CLI.Tests.Configuration.Maps;
 
 // Test-only model of the plugin's folder order; this does not validate native UE imports.
 internal static class NativeIniTestLayers {

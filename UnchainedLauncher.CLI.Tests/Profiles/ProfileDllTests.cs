@@ -3,6 +3,8 @@ using UnchainedLauncher.CLI.Configuration;
 using UnchainedLauncher.CLI.Launching;
 using UnchainedLauncher.Core.Services.Mods;
 using UnchainedLauncher.Core.Services.Mods.Registry;
+using UnchainedLauncher.Core.Services.Processes;
+using UnchainedLauncher.Core.Services.Processes.Chivalry.LaunchPreparers;
 using UnchainedLauncher.Core.Utilities;
 using Xunit;
 using static UnchainedLauncher.Core.Tests.Unit.Portable.Dlls.DllTestData;
@@ -33,9 +35,12 @@ public sealed class ProfileDllTests {
                     command, "--chivalry2-path", root, "--platform", "Steam", "--saved-dir-suffix", suffix]);
                 options.Shared.Assets = new ProfileAssetPaths(suffix, root);
                 var mods = ServerLauncher.CreateModManager(options, registry);
-                var session = ServerLauncher.CreateDllSession(options, registry, mods, client: http);
-                Assert.True((await session.PrepareLaunch(options.ToLaunchOptions())).IsSome);
-                var installed = Assert.Single(session.GetProtonDlls()).Path;
+                var preparer = DllLaunchPreparer.ForTargets(registry, mods, options.InstancePaths.Plugins,
+                    client: http, cacheDirectory: options.InstancePaths.DllCache);
+                var launch = options.ToLaunchOptions();
+                var prepared = (await preparer.PrepareLaunch(launch)).IfNone(launch);
+                Assert.NotNull(prepared.PreparedDlls);
+                var installed = Assert.Single(new DllInjector(prepared.PreparedDlls!).GetProtonDlls(command == "server")).Path;
                 Assert.True(MatchesFile(installed, release));
                 Assert.True(File.Exists(Path.Combine(options.InstancePaths.Plugins, "dll_manager.json")));
                 paths.Add(installed);
@@ -72,23 +77,25 @@ public sealed class ProfileDllTests {
             var initial = Parse(pin);
             var downloads = new DownloadHandler([1, 2, 3]);
             using var client = new HttpClient(downloads);
-            var initialSession = ServerLauncher.CreateDllSession(initial, registry, mods, client: client);
-            Assert.True((await initialSession.PrepareLaunch(initial.ToLaunchOptions())).IsSome);
-            var installed = Assert.Single(initialSession.GetProtonDlls()).Path;
+            var preparer = DllLaunchPreparer.ForTargets(registry, mods, initial.InstancePaths.Plugins,
+                client: client, cacheDirectory: initial.InstancePaths.DllCache);
+            var launch = initial.ToLaunchOptions();
+            var prepared = (await preparer.PrepareLaunch(launch)).IfNone(launch);
+            Assert.NotNull(prepared.PreparedDlls);
+            var installed = Assert.Single(new DllInjector(prepared.PreparedDlls!).GetProtonDlls(command == "server")).Path;
             Assert.True(MatchesFile(installed, older));
 
             var unpinned = Parse("--no-plugin-update");
             Assert.False(unpinned.ToLaunchOptions().CheckForDependencyUpdates);
             var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-                ServerLauncher.CreateDllSession(unpinned, registry, mods, client: client).PrepareLaunch(unpinned.ToLaunchOptions()));
+                preparer.PrepareLaunch(unpinned.ToLaunchOptions()));
             Assert.Contains("Automatic plugin downloads are disabled; missing registered DLL", error.Message);
             Assert.Contains("UnchainedPlugin:2.0.0", error.Message);
             Assert.True(MatchesFile(installed, older));
 
             if (!OperatingSystem.IsLinux()) File.Delete(installed);
             var pinned = Parse(["--no-plugin-update", .. pin]);
-            Assert.True((await ServerLauncher.CreateDllSession(pinned, registry, mods, client: client)
-                .PrepareLaunch(pinned.ToLaunchOptions())).IsSome);
+            Assert.True((await preparer.PrepareLaunch(pinned.ToLaunchOptions())).IsSome);
             Assert.True(MatchesFile(installed, older));
             Assert.Equal(1, downloads.Requests);
         }

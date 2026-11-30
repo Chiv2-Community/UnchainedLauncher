@@ -1,7 +1,12 @@
 using System.Diagnostics;
 using System.Text.Json;
+using UnchainedLauncher.Core.Services.Mods;
+using UnchainedLauncher.Core.Services.Mods.Registry;
 using UnchainedLauncher.Core.Services.Processes;
+using UnchainedLauncher.Core.Services.Processes.Chivalry;
+using UnchainedLauncher.Core.Services.Processes.Chivalry.LaunchPreparers;
 using UnchainedLauncher.Core.Utilities;
+using static UnchainedLauncher.Core.Tests.Unit.Portable.Dlls.DllTestData;
 
 namespace UnchainedLauncher.Core.Tests.Unit.Portable.Processes;
 
@@ -62,6 +67,42 @@ public sealed class SuspendedLaunchTests : IDisposable {
         var result = launcher.Launch(_directory, "", _ => { called = true; return true; });
         Assert.True(result.IsLeft);
         Assert.False(called);
+    }
+
+    [Theory]
+    [InlineData("missing")]
+    [InlineData("corrupt")]
+    [InlineData("invalid-image")]
+    public async Task PreparedDllFailuresNeverResumeTheNativeMainThread(string failure) {
+        if (!OperatingSystem.IsWindows()) return;
+        var release = Release("Chiv2-Community/UnchainedPlugin");
+        var package = Path.Combine(_directory, "dll_db", "packages", release.Organization);
+        Directory.CreateDirectory(package);
+        File.WriteAllText(Path.Combine(package, release.Name + ".json"), SerializePackage(release));
+        var registry = new AggregateModRegistry(new LocalModRegistry(_directory));
+        var assets = new ProfileAssetPaths("BeforeResume", _directory);
+        var mods = new ModManager(registry, assets.CreatePakDir(_directory), []);
+        using var http = new HttpClient(new DownloadHandler([1, 2, 3]));
+        var options = TestLaunch.Server with { ServerLaunchOptions = default };
+        var prepared = (await DllLaunchPreparer.ForTargets(registry, mods, assets.Plugins,
+            client: http, cacheDirectory: assets.DllCache).PrepareLaunch(options)).IfNone(options);
+        var manager = Assert.IsType<UnchainedLauncher.Core.Services.Dlls.DllManager>(prepared.PreparedDlls);
+        var injector = new DllInjector(manager);
+        var dll = Assert.Single(injector.GetProtonDlls()).Path;
+        if (failure == "missing") File.Delete(dll);
+        if (failure == "corrupt") File.WriteAllBytes(dll, [3, 2, 1]);
+        var output = Path.Combine(_directory, "never-resumed.json");
+        Directory.CreateDirectory(Path.Combine(_directory, FilePaths.BinDir));
+        var launcher = new UnchainedChivalry2Launcher(
+            Chivalry2LaunchPreparer.Create<LaunchOptions>(launch => launch),
+            new ProcessLauncher(Probe), _directory, injector);
+        var result = await launcher.TryLaunch(prepared with { LaunchArgs = ArgumentEscaper.Escape(output) });
+        Assert.True(result.IsLeft);
+        Assert.False(File.Exists(output));
+        // Failed injection closed every validated file handle.
+        if (File.Exists(dll)) {
+            using var released = File.Open(dll, FileMode.Open, FileAccess.Write, FileShare.None);
+        }
     }
 
 }

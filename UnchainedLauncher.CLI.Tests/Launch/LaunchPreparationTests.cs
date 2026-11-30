@@ -5,6 +5,7 @@ using UnchainedLauncher.Core.JsonModels.ModMetadata;
 using UnchainedLauncher.Core.Services.Dlls;
 using UnchainedLauncher.Core.Services.Mods;
 using UnchainedLauncher.Core.Services.Mods.Registry;
+using UnchainedLauncher.Core.Services.Processes;
 using UnchainedLauncher.Core.Services.Processes.Chivalry.LaunchPreparers;
 using UnchainedLauncher.Core.Utilities;
 using UnchainedLauncher.UnrealModScanner.JsonModels;
@@ -45,9 +46,9 @@ public sealed class LaunchPreparationTests : IDisposable {
         foreach (var name in unknownSigs) File.WriteAllText(Path.Combine(manager.PakDir.DirPath, name), "unknown " + name);
         using var stop = new CancellationTokenSource();
         using var client = new HttpClient(new DownloadHandler(() => { if (cancelDuringDllDownload) stop.Cancel(); }));
-        var session = new DllLaunchSession(registry, manager, request.InstancePaths.Plugins, client: client,
+        var dlls = DllLaunchPreparer.ForTargets(registry, manager, request.InstancePaths.Plugins, client: client,
             cacheDirectory: Path.Combine(_directory, "dll-cache"));
-        var preparer = ServerLauncher.CreateLaunchPreparer(request, manager, session, stop.Token);
+        var preparer = ServerLauncher.CreateLaunchPreparer(request, manager, dlls, stop.Token);
         if (cancelDuringDllDownload) {
             await Assert.ThrowsAsync<OperationCanceledException>(() => preparer.PrepareLaunch(request.ToLaunchOptions()));
             Assert.Empty(Directory.GetFiles(manager.PakDir.DirPath, "*.pak"));
@@ -106,10 +107,10 @@ public sealed class LaunchPreparationTests : IDisposable {
 
         using var client = new HttpClient(new DownloadHandler());
         var plugins = Path.Combine(_directory, "plugins");
-        var session = new DllLaunchSession(registry, manager, plugins, client: client,
+        var dlls = DllLaunchPreparer.ForTargets(registry, manager, plugins, client: client,
             cacheDirectory: Path.Combine(_directory, "dll-cache"));
         var cachePath = request.InstancePaths.ModMetadata;
-        var preparer = ServerLauncher.CreateLaunchPreparer(request, manager, session);
+        var preparer = ServerLauncher.CreateLaunchPreparer(request, manager, dlls);
         if (hasTransitiveDependency && !dependencyPublished) {
             var error = await Assert.ThrowsAsync<InvalidOperationException>(() => preparer.PrepareLaunch(request.ToLaunchOptions()));
             Assert.Contains("Missing stable dependency: org/transitive", error.Message);
@@ -117,18 +118,21 @@ public sealed class LaunchPreparationTests : IDisposable {
             Assert.Empty(((PakDir)new ModManagerCodec(registry).Deserialize(File.ReadAllText(cachePath)).Result!.PakDir).ManagedPaks);
         }
         else {
-            Assert.True((await preparer.PrepareLaunch(request.ToLaunchOptions())).IsSome);
+            var options = request.ToLaunchOptions();
+            var prepared = (await preparer.PrepareLaunch(options)).IfNone(options);
+            Assert.NotNull(prepared.PreparedDlls);
             Assert.True(File.Exists(cachePath));
             var paks = Directory.GetFiles(request.InstancePaths.Paks, "*.pak");
             Assert.Equal(hasTransitiveDependency ? 3 : 2, paks.Length);
-            var plan = session.GetPakPlan();
-            Assert.Same(plan, session.GetPakPlan());
+            var plan = PakLaunchPlan.Create(manager);
+            Assert.Same(plan, PakLaunchPlan.Create(manager));
             Assert.Equal(hasTransitiveDependency ? new[] { "Unchained-Mods", "transitive", "required" }
                 : new[] { "Unchained-Mods", "required" }, plan.Releases.Select(release => release.Info.RepoName));
             Assert.All(paks, pak => Assert.Equal("signature", File.ReadAllText(Path.ChangeExtension(pak, ".sig"))));
             // The injection boundary must not freeze the pre-install snapshot after metadata changes.
             plan.Releases.Last().Info.Dependencies!.Add(new Dependency("https://github.com/org/changed-before-resume", "*"));
-            Assert.Contains("Missing stable dependency", Assert.Throws<InvalidOperationException>(() => session.GetProtonDlls()).Message);
+            Assert.Contains("Missing stable dependency", Assert.Throws<InvalidOperationException>(() =>
+                new DllInjector(prepared.PreparedDlls!).GetProtonDlls(prepared.ServerLaunchOptions.IsSome)).Message);
             Assert.Equal(paks, Directory.GetFiles(request.InstancePaths.Paks, "*.pak"));
         }
         Assert.Equal(!hasTransitiveDependency || dependencyPublished, File.Exists(Path.Combine(plugins, "dll_manager.json")));
@@ -180,10 +184,10 @@ public sealed class LaunchPreparationTests : IDisposable {
         var unknown = Path.Combine(request.InstancePaths.Paks, "unknown.pak");
         File.WriteAllText(unknown, "preserve unknown bytes");
         using var client = new HttpClient(new DownloadHandler());
-        var session = new DllLaunchSession(registry, manager, Path.Combine(_directory, "plugins"), client: client,
+        var dlls = DllLaunchPreparer.ForTargets(registry, manager, Path.Combine(_directory, "plugins"), client: client,
             cacheDirectory: Path.Combine(_directory, "dll-cache"));
         var cachePath = request.InstancePaths.ModMetadata;
-        var preparer = ServerLauncher.CreateLaunchPreparer(request, manager, session);
+        var preparer = ServerLauncher.CreateLaunchPreparer(request, manager, dlls);
         if (graph == "acyclic") {
             Assert.True((await preparer.PrepareLaunch(request.ToLaunchOptions())).IsSome);
             Assert.Equal(4, Directory.GetFiles(request.InstancePaths.Paks, "*.pak").Length);
@@ -225,10 +229,10 @@ public sealed class LaunchPreparationTests : IDisposable {
         AddPlugin(local, "org/shared", incompatible ? ">=2.0.0" : ">=1.0.0", "org/A");
         AddPlugin(local, "ORG/shared", "<2.0.0", "org/B");
 
-        string[] dlls = reverse ? ["org/B:v1.0.0", "org/A:v1.0.0"] : ["org/A:v1.0.0", "org/B:v1.0.0"];
+        string[] requestedDlls = reverse ? ["org/B:v1.0.0", "org/A:v1.0.0"] : ["org/A:v1.0.0", "org/B:v1.0.0"];
         var request = Parsed.Launch([
             "client", "--chivalry2-path", _directory, "--platform", "Steam",
-            "--dll", dlls[0], dlls[1],
+            "--dll", requestedDlls[0], requestedDlls[1],
             .. selectedTag is null ? Array.Empty<string>() : ["--mod", "org/shared:" + selectedTag]
         ]);
         request.Shared.Assets = new ProfileAssetPaths(request.Shared.SavedDirSuffix, _directory);
@@ -243,10 +247,10 @@ public sealed class LaunchPreparationTests : IDisposable {
         Assert.Equal(2, request.Shared.Core.EnabledDlls.Count);
         using var client = new HttpClient(new DownloadHandler());
         var plugins = Path.Combine(_directory, "plugins");
-        var session = new DllLaunchSession(registry, manager, plugins, client: client,
+        var dlls = DllLaunchPreparer.ForTargets(registry, manager, plugins, client: client,
             cacheDirectory: Path.Combine(_directory, "dll-cache"));
         var cachePath = request.InstancePaths.ModMetadata;
-        var preparer = ServerLauncher.CreateLaunchPreparer(request, manager, session);
+        var preparer = ServerLauncher.CreateLaunchPreparer(request, manager, dlls);
 
         if (incompatible || selectedTag == "v2.0.0") {
             var error = await Assert.ThrowsAsync<InvalidOperationException>(() => preparer.PrepareLaunch(request.ToLaunchOptions()));

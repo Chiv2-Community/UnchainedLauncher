@@ -46,7 +46,7 @@ internal static class ServerLauncher {
             if (options.Proton != null) {
                 var prepared = await preparer.PrepareLaunch(request.ToLaunchOptions());
                 if (prepared.IsNone) throw new InvalidOperationException("Launch preparation was cancelled.");
-                return await ProtonGameLauncher.LaunchAsync(request, prepared.IfNone(request.ToLaunchOptions()), pluginUpdater, cancellationToken);
+                return await ProtonGameLauncher.LaunchAsync(request, prepared.IfNone(request.ToLaunchOptions()), pluginUpdater.GetProtonDlls(), cancellationToken);
             }
             return await NativeGameLauncher.LaunchAsync(executable, options.Chivalry2Path,
                 request.ToLaunchOptions(), preparer, pluginUpdater, forwardConsole: request is ServerOptions);

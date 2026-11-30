@@ -8,6 +8,14 @@ using UnchainedLauncher.Core.Utilities;
 namespace UnchainedLauncher.Core.Tests.Unit.Portable.Dlls;
 
 internal static class DllTestData {
+    internal static IReadOnlyList<DllRelease> Resolve(IReadOnlyList<DllCatalogEntry> packages,
+        IEnumerable<ReleaseCoordinates> requested, bool server, bool allowUnstable) {
+        var roots = requested.ToList();
+        if (!roots.Any(root => (root.Org + "/" + root.ModuleName).Equals(
+            UnchainedLauncher.Core.Services.Dlls.DllManager.DefaultPluginId, StringComparison.OrdinalIgnoreCase)))
+            roots.Insert(0, new("Chiv2-Community", "UnchainedPlugin", "latest"));
+        return DllTargetPlanner.Resolve(packages.SelectMany(package => package.Releases).ToArray(), roots, server, allowUnstable);
+    }
     internal static DllRelease Release(string id, string version = "v1.0.0", string target = "shared", params Dependency[] dependencies) =>
         new(id.Split('/')[0], id.Split('/')[1], Semver.SemVersion.Parse(version, Semver.SemVersionStyles.AllowV).ToString(),
             "https://example.test/plugin.dll", Convert.ToHexString(SHA256.HashData([1, 2, 3])).ToLowerInvariant(), 3,

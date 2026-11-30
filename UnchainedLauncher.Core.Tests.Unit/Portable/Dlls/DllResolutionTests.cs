@@ -2,7 +2,7 @@ using UnchainedLauncher.Core.JsonModels.ModMetadata;
 using UnchainedLauncher.Core.Services.Dlls;
 using UnchainedLauncher.Core.Services.Mods.Registry;
 using static UnchainedLauncher.Core.Tests.Unit.Portable.Dlls.DllTestData;
-using DllManager = UnchainedLauncher.Core.Services.Dlls.TargetedDllPlanner;
+using DllManager = UnchainedLauncher.Core.Tests.Unit.Portable.Dlls.DllTestData;
 
 namespace UnchainedLauncher.Core.Tests.Unit.Portable.Dlls;
 

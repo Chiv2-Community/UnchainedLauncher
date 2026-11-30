@@ -18,8 +18,10 @@ public sealed class LaunchPreparationTests : IDisposable {
     public LaunchPreparationTests() => Directory.CreateDirectory(_directory);
     public void Dispose() => Directory.Delete(_directory, recursive: true);
 
-    [Fact]
-    public async Task ProfilePreparationPreservesUnknownSignaturesAcrossLaunches() {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ProfilePreparationPreservesUnknownSignaturesAcrossLaunches(bool cancelDuringDllDownload) {
         var local = new LocalModRegistry(Path.Combine(_directory, "registry"));
         var source = Path.Combine(_directory, "payload.pak");
         File.WriteAllText(source, "payload");
@@ -41,10 +43,16 @@ public sealed class LaunchPreparationTests : IDisposable {
         Assert.False((await manager.UpdateModsList()).HasErrors);
         var unknownSigs = new[] { "UserBackup.sig", "mod_1_P.sig" };
         foreach (var name in unknownSigs) File.WriteAllText(Path.Combine(manager.PakDir.DirPath, name), "unknown " + name);
-        using var client = new HttpClient(new DownloadHandler());
+        using var stop = new CancellationTokenSource();
+        using var client = new HttpClient(new DownloadHandler(() => { if (cancelDuringDllDownload) stop.Cancel(); }));
         var session = new DllLaunchSession(registry, manager, request.InstancePaths.Plugins, client: client,
             cacheDirectory: Path.Combine(_directory, "dll-cache"));
-        var preparer = ServerLauncher.CreateLaunchPreparer(request, manager, session);
+        var preparer = ServerLauncher.CreateLaunchPreparer(request, manager, session, stop.Token);
+        if (cancelDuringDllDownload) {
+            await Assert.ThrowsAsync<OperationCanceledException>(() => preparer.PrepareLaunch(request.ToLaunchOptions()));
+            Assert.Empty(Directory.GetFiles(manager.PakDir.DirPath, "*.pak"));
+            return;
+        }
         ManagedPak[]? first = null;
         for (var i = 0; i < 2; i++) {
             Assert.True((await preparer.PrepareLaunch(request.ToLaunchOptions())).IsSome);
@@ -273,11 +281,13 @@ public sealed class LaunchPreparationTests : IDisposable {
         File.WriteAllText(Path.Combine(packages, parts[1] + ".json"), JsonHelpers.Serialize(new PluginPackage(dll.Info!, [dll])));
     }
 
-    private sealed class DownloadHandler : HttpMessageHandler {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) {
+    private sealed class DownloadHandler(Action? onDownload = null) : HttpMessageHandler {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) {
+            onDownload?.Invoke();
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) {
                 RequestMessage = request,
                 Content = new ByteArrayContent([1, 2, 3])
             });
+        }
     }
 }

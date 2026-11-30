@@ -68,21 +68,18 @@ public static class ServerLauncher {
             return pluginUpdater.GetPakPlan(roots);
         });
         var signing = SigPreparer.CreateForProfile(manager.PakDir, dialogue);
-        // Call preparers sequentially so each receives the previous result.
-        // The mutating manager checkpoints ownership, including partial installation.
-        return Chivalry2LaunchPreparer.Create<LaunchOptions>(async launch => {
+        var checkpoint = Chivalry2LaunchPreparer.Create<LaunchOptions>(launch => {
             cancellationToken.ThrowIfCancellationRequested();
-            var updated = await pluginUpdater.PrepareLaunch(launch);
-            cancellationToken.ThrowIfCancellationRequested();
-            if (updated.IsNone) return LanguageExt.Option<LaunchOptions>.None;
-            updated = await modInstaller.PrepareLaunch(updated.IfNone(launch));
-            cancellationToken.ThrowIfCancellationRequested();
-            if (updated.IsNone || (await signing.PrepareLaunch(LanguageExt.Unit.Default)).IsNone)
-                return LanguageExt.Option<LaunchOptions>.None;
-            cancellationToken.ThrowIfCancellationRequested();
-            InitializeServerProfile(request);
-            return updated;
+            return launch;
         });
+        return checkpoint.AndThen(pluginUpdater)
+            .AndThen(checkpoint).AndThen(modInstaller)
+            .AndThen(checkpoint).Sub(signing)
+            .AndThen(Chivalry2LaunchPreparer.Create<LaunchOptions>(launch => {
+                cancellationToken.ThrowIfCancellationRequested();
+                InitializeServerProfile(request);
+                return launch;
+            }));
     }
 
     internal static AggregateModRegistry CreateRegistry(CliLaunchOptions options) =>
@@ -108,12 +105,9 @@ public static class ServerLauncher {
         var writer = new StructuredINIWriter();
         if (!writer.BufferWrite(new TBLTitleScreen()) || !writer.BufferWrite(new TBLGameInstance()))
             throw new IOException("Could not initialize the server INI profile; refusing to launch.");
-        var files = new Dictionary<string, StructuredINIWriter>(StringComparer.OrdinalIgnoreCase) { ["Game"] = writer };
         Directory.CreateDirectory(directory);
-        foreach (var (file, contents) in files) {
-            var path = Path.Combine(directory, file + ".ini");
-            if (!contents.WriteOut(path)) throw new IOException($"Could not initialize server settings: {path}");
-        }
+        var path = Path.Combine(directory, "Game.ini");
+        if (!writer.WriteOut(path)) throw new IOException($"Could not initialize server settings: {path}");
     }
 
     // Several existing Core preparers use installation-relative paths.

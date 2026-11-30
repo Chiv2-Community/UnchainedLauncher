@@ -36,7 +36,8 @@ public class ServerLifecycleTests {
             "--local-ip", "127.0.0.1", "--query-port", port.ToString()]);
         using var stop = new CancellationTokenSource();
         var info = new ProcessStartInfo(OperatingSystem.IsWindows() ? "cmd.exe" : "/bin/sh") {
-            UseShellExecute = false, RedirectStandardInput = true,
+            UseShellExecute = false,
+            RedirectStandardInput = true,
             ArgumentList = { OperatingSystem.IsWindows() ? "/c" : "-c",
                 OperatingSystem.IsWindows() ? "set /p wait= & exit 229" : "read wait; exit 229" }
         };

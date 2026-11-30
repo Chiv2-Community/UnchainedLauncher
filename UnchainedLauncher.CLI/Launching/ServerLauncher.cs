@@ -35,7 +35,7 @@ internal static class ServerLauncher {
                 foreach (var problem in fetched.Errors) Console.Error.WriteLine(problem.Message);
                 throw new InvalidOperationException("Registry loading failed; refusing to launch with incomplete metadata.");
             }
-            ProfileLaunchPreparer.ValidateReleases(manager, options.Mods);
+            ProfileLaunchPreparer.ValidateReleases(manager, options.Core.EnabledReleases);
 
             if (options.Platform == InstallationType.Steam) {
                 var appIdPath = Path.Combine(options.Chivalry2Path, FilePaths.SteamAppIdPath);
@@ -57,7 +57,7 @@ internal static class ServerLauncher {
     internal static IChivalry2LaunchPreparer<LaunchOptions> CreateLaunchPreparer(CliLaunchOptions request,
         ModManager manager, DllLaunchSession pluginUpdater,
         CancellationToken cancellationToken = default) {
-        return ProfileLaunchPreparer.Create(manager, request.Shared.Mods, pluginUpdater, new ConsoleDialogue(), cancellationToken)
+        return ProfileLaunchPreparer.Create(manager, request.Shared.Core.EnabledReleases.ToArray(), pluginUpdater, new ConsoleDialogue(), cancellationToken)
             .AndThen(Chivalry2LaunchPreparer.Create<LaunchOptions>(launch => {
                 InitializeServerProfile(request);
                 return launch;
@@ -67,18 +67,18 @@ internal static class ServerLauncher {
     internal static ModManager CreateModManager(CliLaunchOptions request, AggregateModRegistry registry, CancellationToken cancellationToken = default) {
         return LegacyOwnershipMigration.LoadProfile(request.InstancePaths.ModMetadata, registry,
             request.InstancePaths.CreatePakDir(request.Shared.Chivalry2Path, cancellationToken: cancellationToken),
-            request.Shared.Mods.Distinct()).Manager;
+            request.Shared.Core.EnabledReleases).Manager;
     }
 
     internal static DllLaunchSession CreateDllSession(CliLaunchOptions request, AggregateModRegistry registry,
         IModManager manager, CancellationToken cancellationToken = default, HttpClient? client = null) =>
         new(registry, manager, request.InstancePaths.Plugins,
-            request.Shared.Dlls, request.Shared.UnsafeLoadAllDlls, cancellationToken, client, request.Shared.Assets.DllCache);
+            unsafeLoadAllDlls: request.Shared.UnsafeLoadAllDlls, cancellationToken: cancellationToken, client: client, cacheDirectory: request.InstancePaths.DllCache);
 
     internal static void InitializeServerProfile(CliLaunchOptions request, Func<string, string>? configPath = null) {
         if (request is not ServerOptions server) return;
 
-        var directory = configPath != null ? configPath(server.GameSavedDirSuffix)
+        var directory = configPath != null ? configPath(server.InstancePaths.Suffix)
             : Path.Combine(Path.GetDirectoryName(request.Shared.Assets.Root)!, "Config", "WindowsNoEditor");
         // Match the GUI's startup defaults without rewriting unrelated server or player settings.
         var writer = new StructuredINIWriter();
@@ -86,7 +86,7 @@ internal static class ServerLauncher {
             throw new IOException("Could not initialize the server INI profile; refusing to launch.");
         var files = new Dictionary<string, StructuredINIWriter>(StringComparer.OrdinalIgnoreCase) { ["Game"] = writer };
         server.Ini.BufferInto(files);
-        server.Settings.Rotation?.BufferInto(writer);
+        server.Rotation?.BufferInto(writer);
         IniPatches.Write(directory, files);
     }
 

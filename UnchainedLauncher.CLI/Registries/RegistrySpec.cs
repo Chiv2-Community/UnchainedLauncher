@@ -5,6 +5,7 @@ namespace UnchainedLauncher.CLI.Registries;
 
 public sealed record RegistrySpec(string Kind, string Location) {
     public static RegistrySpec Parse(string value, string? baseDirectory = null) {
+        ArgumentException.ThrowIfNullOrWhiteSpace(value);
         var parts = value.Split(':', 2);
         if (parts.Length != 2 || string.IsNullOrWhiteSpace(parts[1]))
             throw new ArgumentException("Registry must be github:owner/repo, local:<directory>, or config:<json-file>.");

@@ -109,9 +109,9 @@ public class RegistryAndReleaseTests : IDisposable {
         if (useYaml) {
             string Quote(string value) => "'" + value.Replace("'", "''") + "'";
             var yaml = new List<string> { "chiv2-path: " + Quote(install), "platform: Steam", "server:", "  mod-setup:", "    registries:" };
-            yaml.AddRange(options.Shared.Registries.Select(r => "      - " + Quote(r.Kind + ":" + r.Location)));
+            yaml.AddRange(options.Shared.RegistryOptions.Registries.Select(r => "      - " + Quote(r.Kind + ":" + r.Location)));
             yaml.Add("    mods:");
-            yaml.AddRange(options.Shared.Mods.Select(m => "      - " + Quote($"{m.Org}/{m.ModuleName}:{m.Version}")));
+            yaml.AddRange(options.Shared.Core.EnabledReleases.Select(m => "      - " + Quote($"{m.Org}/{m.ModuleName}:{m.Version}")));
             yaml.Add("  mod-actors:");
             yaml.AddRange(actors.Select(actor => "    - " + Quote(actor)));
             var config = Path.Combine(_directory, "launch.yaml");
@@ -125,9 +125,9 @@ public class RegistryAndReleaseTests : IDisposable {
         // Keep metadata deterministic/offline; assert the official production entry above,
         // then use all real local registries created by the production factory for installs.
         var offline = new AggregateModRegistry(aggregate.ModRegistries.OfType<LocalModRegistry>().Cast<IModRegistry>().ToArray());
-        var manager = new ModManager(offline, new PakDir(paks, []), options.Shared.Mods);
+        var manager = new ModManager(offline, new PakDir(paks, []), options.Shared.Core.EnabledReleases);
         Assert.False((await manager.UpdateModsList()).HasErrors);
-        ProfileLaunchPreparer.ValidateReleases(manager, options.Shared.Mods);
+        ProfileLaunchPreparer.ValidateReleases(manager, options.Shared.Core.EnabledReleases);
         var process = new CapturingProcessLauncher();
         await ServerLauncher.InInstallationDirectoryAsync(options, async () => {
             Assert.Equal(install, Directory.GetCurrentDirectory());

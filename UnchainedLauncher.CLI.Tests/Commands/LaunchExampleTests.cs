@@ -19,8 +19,8 @@ public class LaunchExampleTests {
             .. command == "server" ? new[] { "--starting-map", "FFA_Courtyard", "--server-mod", Actor } : []]);
         AssertDependencies(options.Shared);
         if (options is ServerOptions server) {
-            Assert.Equal("FFA_Courtyard", server.ToServerLaunchOptions().Map);
-            Assert.Equal([Actor], server.ToServerLaunchOptions().ServerMods);
+            Assert.Equal("FFA_Courtyard", server.ToLaunchOptions().ServerLaunchOptions.Single().Map);
+            Assert.Equal([Actor], server.ToLaunchOptions().ServerLaunchOptions.Single().ServerMods);
         }
     }
 
@@ -34,14 +34,14 @@ public class LaunchExampleTests {
         Assert.Equal(file == "servers.yaml" ? 2 : 1, servers.Count());
         Assert.All(servers, server => {
             AssertDependencies(server.Shared);
-            Assert.Equal("FFA_Courtyard", server.ToServerLaunchOptions().Map);
-            Assert.Equal([Actor], server.ToServerLaunchOptions().ServerMods);
+            Assert.Equal("FFA_Courtyard", server.ToLaunchOptions().ServerLaunchOptions.Single().Map);
+            Assert.Equal([Actor], server.ToLaunchOptions().ServerLaunchOptions.Single().ServerMods);
         });
     }
 
     private static void AssertDependencies(SharedLaunchOptions options) {
         Assert.Equal(new[] { new ReleaseCoordinates("Chiv2-Community", "Unchained-Mods", "v0.1.0"),
-            new ReleaseCoordinates("Chiv2-Community", "Chiv2Turbo", "v0.0.4") }, options.Mods);
-        Assert.Equal(new ReleaseCoordinates("Chiv2-Community", "UnchainedPlugin", "v1.0.0-RC3"), Assert.Single(options.Dlls));
+            new ReleaseCoordinates("Chiv2-Community", "Chiv2Turbo", "v0.0.4") }, options.Core.EnabledReleases);
+        Assert.Equal(new ReleaseCoordinates("Chiv2-Community", "UnchainedPlugin", "v1.0.0-RC3"), Assert.Single(options.Core.EnabledDlls));
     }
 }

@@ -30,9 +30,9 @@ public sealed class MapRotationTests : IDisposable {
               courtyard:
                 map-name: FFA_Courtyard
             """));
-        Assert.Equal(["FFA_Courtyard", "FFA_Wardenglade", "FFA_Courtyard"], options.Settings.Rotation!.Maps);
-        Assert.Equal(0, options.Settings.Rotation.StartIndex);
-        Assert.Equal("FFA_Courtyard", options.ToServerLaunchOptions().Map);
+        Assert.Equal(["FFA_Courtyard", "FFA_Wardenglade", "FFA_Courtyard"], options.Rotation!.Maps);
+        Assert.Equal(0, options.Rotation.StartIndex);
+        Assert.Equal("FFA_Courtyard", options.ToLaunchOptions().ServerLaunchOptions.Single().Map);
     }
 
     [Fact]
@@ -53,10 +53,10 @@ public sealed class MapRotationTests : IDisposable {
             """));
         var first = group.Servers[0].Options;
         var second = group.Servers[1].Options;
-        Assert.Equal(1, first.Settings.Rotation!.StartIndex);
-        Assert.Equal(0, second.Settings.Rotation!.StartIndex);
-        Assert.Equal("FFA_Wardenglade", first.ToServerLaunchOptions().Map);
-        Assert.Equal("FFA_Courtyard", second.ToServerLaunchOptions().Map);
+        Assert.Equal(1, first.Rotation!.StartIndex);
+        Assert.Equal(0, second.Rotation!.StartIndex);
+        Assert.Equal("FFA_Wardenglade", first.ToLaunchOptions().ServerLaunchOptions.Single().Map);
+        Assert.Equal("FFA_Courtyard", second.ToLaunchOptions().ServerLaunchOptions.Single().Map);
         foreach (var server in group.Servers) {
             var directory = Path.Combine(_root, server.Id);
             ServerLauncher.InitializeServerProfile(server.Options, _ => directory);
@@ -80,10 +80,10 @@ public sealed class MapRotationTests : IDisposable {
                 - map-name: FFA_Wardenglade
                 - map-name: /Game/Maps/Custom.Custom
             """));
-        Assert.Equal("FFA_Wardenglade", options.ToServerLaunchOptions().Map);
+        Assert.Equal("FFA_Wardenglade", options.ToLaunchOptions().ServerLaunchOptions.Single().Map);
         var path = Path.Combine(_root, "Game.ini");
         File.WriteAllText(path, $"; keep comment\n[{Section}]\n.MapList=Old\n+MapList=Other\nMapListIndex=9\nServerName=KeepName\nCustom=KeepValue\n[/Other]\nUntouched=yes\n");
-        options.Settings.Rotation!.Apply(_root);
+        options.Rotation!.Apply(_root);
         var text = File.ReadAllText(path);
         Assert.Contains("; keep comment", text);
         Assert.Contains("ServerName=KeepName", text);
@@ -95,15 +95,15 @@ public sealed class MapRotationTests : IDisposable {
         Assert.Equal(2, text.Split('\n').Count(line => line.TrimEnd('\r') == ".MapList=FFA_Wardenglade"));
         Assert.Contains(".MapList=/Game/Maps/Custom.Custom", text);
         Assert.Contains("MapListIndex=0", text);
-        options.Settings.Rotation.Apply(_root);
+        options.Rotation.Apply(_root);
         Assert.Equal(text, File.ReadAllText(path));
     }
 
     [Fact]
     public void OmittedRotationPreservesExistingMapListAndDefaultStartup() {
         var options = Assert.IsType<ServerOptions>(Parse("server: {}"));
-        Assert.Null(options.Settings.Rotation);
-        Assert.Equal("FFA_Courtyard", options.ToServerLaunchOptions().Map);
+        Assert.Null(options.Rotation);
+        Assert.Equal("FFA_Courtyard", options.ToLaunchOptions().ServerLaunchOptions.Single().Map);
         var path = Path.Combine(_root, "Game.ini");
         File.WriteAllText(path, $"[{Section}]\nMapList=KeepMap\nMapListIndex=7\n");
         ServerLauncher.InitializeServerProfile(options, _ => _root);

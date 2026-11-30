@@ -77,7 +77,7 @@ public class CommandLineOptionsTests {
     [InlineData("--help")]
     public void ValuesDoNotSelectHelpOrCommands(string value) {
         var launch = Assert.IsType<ServerOptions>(Parsed.Command(["server", "--name=" + value, "--chivalry2-path", ".", "--platform", "Steam"]));
-        Assert.Equal(value, launch.Settings.Name);
+        Assert.Equal(value, launch.ToLaunchOptions().ServerLaunchOptions.Single().Name);
         foreach (var verb in new[] { "mod-query", "dll-query" }) {
             var query = Assert.IsType<ModQueryOptions>(Parsed.Command([verb, "get", "org/id", "--version=" + value]));
             Assert.Equal(value, query.Version);
@@ -90,16 +90,23 @@ public class CommandLineOptionsTests {
     public void SequenceOptionsRetainValueOrder(string verb) {
         var launch = Parsed.Launch([verb, "--mod", "org/a:v1", "org/b:v2", "--dll", "org/c:v3", "org/d:v4", "--platform", "Steam",
             "--add-registry", "github:owner/repo", "--chivalry2-path", "."]);
-        Assert.Equal(new[] { "a", "b" }, launch.Shared.Mods.Select(m => m.ModuleName));
-        Assert.Equal(new[] { "c", "d" }, launch.Shared.Dlls.Select(m => m.ModuleName));
-        Assert.Single(launch.Shared.Registries);
+        Assert.Equal(new[] { "a", "b" }, launch.Shared.Core.EnabledReleases.Select(m => m.ModuleName));
+        Assert.Equal(new[] { "c", "d" }, launch.Shared.Core.EnabledDlls.Select(m => m.ModuleName));
+        Assert.Single(launch.Shared.RegistryOptions.Registries);
     }
 
     [Fact]
     public void ClientOnlyCreatesSetupForRequestedSelections() {
-        Assert.Null(new ClientVerb().ModSetup());
-        Assert.Equal(new[] { "org/id:v1" }, new ClientVerb { Dlls = ["org/id:v1"] }.ModSetup()!.Dlls);
-        Assert.Equal(new[] { "github:org/repo" }, new ClientVerb { Registries = ["github:org/repo"] }.ModSetup()!.Registries);
+        string[] client = ["client", "--chivalry2-path", ".", "--platform", "Steam"];
+        var defaults = Parsed.Launch(client);
+        Assert.Empty(defaults.ToLaunchOptions().EnabledDlls);
+        Assert.Empty(defaults.Shared.RegistryOptions.Registries);
+        var dll = Parsed.Launch([.. client, "--dll", "org/id:v1"]).ToLaunchOptions();
+        Assert.Equal("v1", Assert.Single(dll.EnabledDlls).Version);
+        Assert.Empty(dll.EnabledReleases);
+        var registry = Parsed.Launch([.. client, "--add-registry", "github:org/repo"]);
+        Assert.Equal("org/repo", Assert.Single(registry.Shared.RegistryOptions.Registries).Location);
+        Assert.Empty(registry.ToLaunchOptions().EnabledDlls);
     }
 
     [Fact]

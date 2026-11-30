@@ -144,7 +144,7 @@ public sealed class IniOverrideTests : IDisposable {
     [InlineData("ServerName: {type: raw, value: Custom}")]
     public void ExplicitServerNameIsNotShadowedByGeneratedName(string yaml) {
         var options = Parse(yaml);
-        Assert.DoesNotContain(options.ToServerLaunchOptions().ToCLIArgs(), arg => arg is UEINIParameter { Key: "ServerName" });
+        Assert.DoesNotContain(options.ToLaunchOptions().ServerLaunchOptions.Single().ToCLIArgs(), arg => arg is UEINIParameter { Key: "ServerName" });
     }
 
     [Fact]

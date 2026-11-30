@@ -18,7 +18,6 @@ public sealed class ServerStdioArgumentsTests {
     public void ConsoleSuppressionPreservesStandardCapture() {
         var options = Assert.IsType<ServerOptions>(Parsed.Launch([
             "server", "--chivalry2-path", ".", "--platform", "Steam", "--no-spawn-console"]));
-        Assert.True(options.Settings.NoSpawnConsole);
         Assert.Contains("--attach-stdio", options.ToLaunchOptions().LaunchArgs);
         Assert.Contains("--no-spawn-console", options.ToLaunchOptions().LaunchArgs);
     }
@@ -29,7 +28,6 @@ public sealed class ServerStdioArgumentsTests {
         try {
             File.WriteAllText(path, "chiv2-path: .\nplatform: Steam\nserver:\n  no-spawn-console: true\n");
             var options = Assert.IsType<ServerOptions>(YamlConfiguration.Load(path, client: false));
-            Assert.True(options.Settings.NoSpawnConsole);
             Assert.Contains("--attach-stdio", options.ToLaunchOptions().LaunchArgs);
         }
         finally { File.Delete(path); }

@@ -101,7 +101,7 @@ public sealed class LaunchPreparationTests : IDisposable {
         var registry = new AggregateModRegistry(local);
         var manager = ServerLauncher.CreateModManager(request, registry);
         Assert.False((await manager.UpdateModsList()).HasErrors);
-        ProfileLaunchPreparer.ValidateReleases(manager, request.Shared.Mods);
+        ProfileLaunchPreparer.ValidateReleases(manager, request.Shared.Core.EnabledReleases);
         Assert.Empty(manager.EnabledModReleaseCoordinates);
 
         using var client = new HttpClient(new DownloadHandler());
@@ -238,12 +238,12 @@ public sealed class LaunchPreparationTests : IDisposable {
         var registry = new AggregateModRegistry(local);
         var manager = ServerLauncher.CreateModManager(request, registry);
         Assert.False((await manager.UpdateModsList()).HasErrors);
-        ProfileLaunchPreparer.ValidateReleases(manager, request.Shared.Mods);
+        ProfileLaunchPreparer.ValidateReleases(manager, request.Shared.Core.EnabledReleases);
         var original = manager.EnabledModReleaseCoordinates.ToArray();
-        Assert.Equal(2, request.Shared.Dlls.Count);
+        Assert.Equal(2, request.Shared.Core.EnabledDlls.Count);
         using var client = new HttpClient(new DownloadHandler());
         var plugins = Path.Combine(_directory, "plugins");
-        var session = new DllLaunchSession(registry, manager, plugins, request.Shared.Dlls, client: client,
+        var session = new DllLaunchSession(registry, manager, plugins, client: client,
             cacheDirectory: Path.Combine(_directory, "dll-cache"));
         var cachePath = request.InstancePaths.ModMetadata;
         var preparer = ServerLauncher.CreateLaunchPreparer(request, manager, session);

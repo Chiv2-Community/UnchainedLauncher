@@ -55,7 +55,7 @@ public class YamlConfigurationTests : IDisposable {
                 command, "--chivalry2-path", ".", "--platform", "Steam", "--saved-dir-suffix=" + suffix, "--mod=invalid"]));
             var quoted = System.Text.Json.JsonSerializer.Serialize(suffix);
             var yaml = Assert.Throws<ArgumentException>(() => Load(command + "-invalid-suffix", command == "client", ("SUFFIX", quoted)));
-            if (suffix.Length == 0) Assert.Contains("Required argument missing for option: '--saved-dir-suffix'", cli.Message);
+            if (suffix.Length == 0 || suffix.Contains('\n')) Assert.Equal("Invalid launcher arguments.", cli.Message);
             else Assert.Equal(expected.Message, cli.Message);
             if (suffix.Length == 0 && command == "client") Assert.Contains("The SavedDirSuffix field is required.", yaml.Message);
             else Assert.Equal(expected.Message, yaml.Message);

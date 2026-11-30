@@ -32,6 +32,8 @@ jobs:
       run: sudo apt-get update && sudo apt-get install -y clang lld
     - name: Test native helper
       run: cargo test --locked --manifest-path UnchainedLauncher.ProtonHelper/Cargo.toml
+    - name: Test portable Core services
+      run: dotnet test UnchainedLauncher.Core.Tests.Unit -c Release -p:PortableBuild=true
     - name: Test native CLI
       run: dotnet test UnchainedLauncher.CLI.Tests -c Release
     - name: Publish native CLI and Windows Proton helper

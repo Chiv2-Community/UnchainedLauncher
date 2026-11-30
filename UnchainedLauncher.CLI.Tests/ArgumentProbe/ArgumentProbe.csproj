@@ -1,8 +1,15 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
+    <!-- Core.Tests.Unit sets win-x64 on the referencing project, including during cross-builds. -->
+    <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
   </PropertyGroup>
+  <Target Name="GetArgumentProbeFiles" Returns="@(ArgumentProbeFiles)">
+    <ItemGroup>
+      <ArgumentProbeFiles Include="$(TargetDir)*" />
+    </ItemGroup>
+  </Target>
 </Project>

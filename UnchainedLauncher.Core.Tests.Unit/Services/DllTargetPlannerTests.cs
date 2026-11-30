@@ -55,12 +55,16 @@ public class DllTargetPlannerTests {
     [InlineData(false)]
     [InlineData(true)]
     public void PakRequirementsAreIntersectedWithoutMutatingSelections(bool conflict) {
-        var first = Plugin("first") with { Info = Plugin("first").Info! with {
-            ModDependencies = [new("https://github.com/org/pak", conflict ? ">=2.0.0" : ">=1.0.0")]
-        } };
-        var second = Plugin("second") with { Info = Plugin("second").Info! with {
-            ModDependencies = [new("https://github.com/org/pak", "<2.0.0")]
-        } };
+        var first = Plugin("first") with {
+            Info = Plugin("first").Info! with {
+                ModDependencies = [new("https://github.com/org/pak", conflict ? ">=2.0.0" : ">=1.0.0")]
+            }
+        };
+        var second = Plugin("second") with {
+            Info = Plugin("second").Info! with {
+                ModDependencies = [new("https://github.com/org/pak", "<2.0.0")]
+            }
+        };
         var older = Pak("1.0.0");
         var newer = Pak("2.0.0");
         if (conflict)
@@ -79,6 +83,8 @@ public class DllTargetPlannerTests {
     private static DllRelease Plugin(string name, string version = "1.0.0", params Dependency[] dependencies) =>
         new("org", name, version, "https://example.test/plugin.dll", new string('a', 64), 3,
             new PluginInfo(name, "test", []) {
-                RepoUrl = "https://github.com/org/" + name, Target = "shared", PluginDependencies = dependencies.ToList()
+                RepoUrl = "https://github.com/org/" + name,
+                Target = "shared",
+                PluginDependencies = dependencies.ToList()
             }, "v" + version);
 }

@@ -1,6 +1,5 @@
 using CommandLine;
 using System.Text.RegularExpressions;
-using UnchainedLauncher.CLI.Configuration;
 using UnchainedLauncher.CLI.Registries;
 using UnchainedLauncher.Core.Services.Mods.Registry;
 

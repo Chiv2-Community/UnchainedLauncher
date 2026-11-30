@@ -91,7 +91,7 @@ public class ManagedInventoryTests : IDisposable {
         });
     }
 
-    private string Paks => Path.Combine(_root, FilePaths.PakDir);
+    private string Paks => Path.GetFullPath(Path.Combine(_root, FilePaths.PakDir));
     private string OwnerConfig => Path.Combine(_root, FilePaths.ModCachePath, "test_owner.json");
     private ModManager Manager(IModRegistry registry, ReleaseCoordinates[] selected) =>
         LegacyOwnershipMigration.LoadProfile(OwnerConfig, registry,

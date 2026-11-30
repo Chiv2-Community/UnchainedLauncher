@@ -10,38 +10,33 @@ namespace UnchainedLauncher.CLI;
 
 public static class Program {
     public static async Task<int> Main(string[] args) {
-        CliCommandOptions command;
+        LanguageExt.Either<string, LauncherCommand> parsed;
         try {
-            command = CommandLineOptions.Parse(args);
+            parsed = CommandLineOptions.Parse(args);
         }
         catch (ArgumentException ex) {
             Console.Error.WriteLine(ex.Message);
             Console.Error.WriteLine("Use '--help' for usage.");
             return 2;
         }
-        if (command is HelpCommand help) { Console.Write(help.HelpText); return 0; }
-        if (command is CliLaunchOptions { Shared.Dlls.Count: > 0 }) {
+        return await parsed.Match(RunAsync, help => { Console.WriteLine(help); return Task.FromResult(0); });
+    }
+
+    internal static Task PrepareAsync(CliLaunchOptions launch, CancellationToken token) {
+        if (launch.Shared.Dlls.Count > 0) {
             Console.Error.WriteLine("Resolving explicitly selected DLL releases from dll_db; native code will execute in the game.");
             Console.Error.WriteLine("Tracking: https://github.com/Chiv2-Community/UnchainedLauncher/issues/149");
         }
-        if (command is CliLaunchOptions { Shared.UnsafeLoadAllDlls: true })
+        if (launch.Shared.UnsafeLoadAllDlls)
             Console.Error.WriteLine("DANGER: explicitly enabled injection of ALL DLLs recursively in Plugins; arbitrary native code will execute in the game.");
+        return ProtonRuntime.ConfigureAsync(launch, token);
+    }
+
+    private static async Task<int> RunAsync(LauncherCommand command) {
         using var stop = new CancellationTokenSource();
         ConsoleCancelEventHandler handler = (_, e) => { e.Cancel = true; stop.Cancel(); };
         Console.CancelKeyPress += handler;
-        try {
-            if (command is ModQueryOptions query) {
-                var registry = query.RegistryOptions.CreateRegistry();
-                return query.Kind == RegistryPackageKind.Dll
-                    ? await DllQuery.RunAsync(query, registry, Console.Out, Console.Error, stop.Token)
-                    : await ModQuery.RunAsync(query, registry, Console.Out, Console.Error, stop.Token);
-            }
-            var options = (CliLaunchOptions)command;
-            await ProtonRuntime.ConfigureAsync(options, stop.Token);
-            using var instanceLease = options.InstancePaths.AcquireLease();
-            using var process = await ServerLauncher.LaunchAsync(options, stop.Token);
-            return await SuperviseAsync(options, process, stop);
-        }
+        try { return await command.RunAsync(stop); }
         catch (OperationCanceledException) when (stop.IsCancellationRequested) { return 0; }
         catch (Exception ex) {
             Console.Error.WriteLine(ex.Message);

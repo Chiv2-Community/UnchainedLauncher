@@ -9,10 +9,10 @@ public sealed class BaseCliScopeTests {
     [InlineData("client")]
     [InlineData("server")]
     public void LaunchConfigurationFilesAreNotAcceptedByTheBaseCli(string command) {
-        Assert.Throws<ArgumentException>(() => CommandLineOptions.Parse([
+        Assert.Throws<ArgumentException>(() => Parsed.Command([
             command, "--chivalry2-path", ".", "--platform", "Steam", "--config-path", "launch.yaml"]));
-        var help = Assert.IsType<HelpCommand>(CommandLineOptions.Parse([command, "--help"]));
-        Assert.DoesNotContain("--config-path", help.HelpText);
+        var help = Parsed.Help([command, "--help"]);
+        Assert.DoesNotContain("--config-path", help);
     }
 
     [Theory]
@@ -21,7 +21,7 @@ public sealed class BaseCliScopeTests {
     [InlineData("EGS")]
     [InlineData("EpicGamesStore")]
     public void PlatformAliasesDoNotRequireYamlParsing(string platform) {
-        var options = CliLaunchOptions.Parse(["client", "--chivalry2-path", ".", "--platform", platform]);
+        var options = Parsed.Launch(["client", "--chivalry2-path", ".", "--platform", platform]);
         Assert.Equal(platform.Equals("steam", StringComparison.OrdinalIgnoreCase)
             ? Core.JsonModels.InstallationType.Steam : Core.JsonModels.InstallationType.EpicGamesStore, options.Shared.Platform);
     }

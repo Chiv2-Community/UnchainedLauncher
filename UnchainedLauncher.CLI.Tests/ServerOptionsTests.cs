@@ -13,7 +13,7 @@ public class ServerOptionsTests {
 
     [Fact]
     public void DefaultsProduceHeadlessServerLaunch() {
-        var options = Assert.IsType<ServerOptions>(CliLaunchOptions.Parse(Args()));
+        var options = Assert.IsType<ServerOptions>(Parsed.Launch(Args()));
         var server = options.ToServerLaunchOptions();
         Assert.True(server.Headless);
         Assert.False(server.RegisterWithBackend);
@@ -36,12 +36,12 @@ public class ServerOptionsTests {
     [InlineData("EGS", InstallationType.EpicGamesStore)]
     [InlineData("EpicGamesStore", InstallationType.EpicGamesStore)]
     public void AcceptsPlatforms(string platform, InstallationType expected) {
-        Assert.Equal(expected, CliLaunchOptions.Parse(["server", "--chivalry2-path=.", $"--platform={platform}"]).Shared.Platform);
+        Assert.Equal(expected, Parsed.Launch(["server", "--chivalry2-path=.", $"--platform={platform}"]).Shared.Platform);
     }
 
     [Fact]
     public void RepeatedCoordinatesRegistriesAndActorsAreAccepted() {
-        var options = CliLaunchOptions.Parse(Args("--mod", "org/one:v1.2.3", "--mod=org/two:release-tag",
+        var options = Parsed.Launch(Args("--mod", "org/one:v1.2.3", "--mod=org/two:release-tag",
             "--dll", "org/plugin:v2", "--add-registry", "github:owner/repo",
             "--add-registry", "local:my registry", "--add-registry", "config:registries.json",
             "--server-mod", "/Game/Mods/Test.Test_C", "--server-mod", "/Game/Mods/Other.Other_C"));
@@ -55,7 +55,7 @@ public class ServerOptionsTests {
 
     [Fact]
     public void GameArgumentsAreEscapedAndNotParsedAsLauncherOptions() {
-        var options = CliLaunchOptions.Parse(Args("--", "-AUTH_PASSWORD=secret with spaces", "--mod", "game value"));
+        var options = Parsed.Launch(Args("--", "-AUTH_PASSWORD=secret with spaces", "--mod", "game value"));
         Assert.Empty(options.Shared.Mods);
         Assert.Equal(3, options.GameArguments.Count);
         Assert.Contains("\"-AUTH_PASSWORD=secret with spaces\"", options.ToLaunchOptions().LaunchArgs);
@@ -64,7 +64,7 @@ public class ServerOptionsTests {
 
     [Fact]
     public void ServerFieldsAreMappedToCoreOptions() {
-        var options = CliLaunchOptions.Parse(Args("--name", "Test Server", "--description", "Test MOTD", "--starting-map", "TO_Test",
+        var options = Parsed.Launch(Args("--name", "Test Server", "--description", "Test MOTD", "--starting-map", "TO_Test",
             "--password", "secret", "--local-ip", "127.0.0.2", "--game-port", "10001", "--ping-port", "10002",
             "--query-port", "10003", "--rcon-port", "10004", "--register", "--no-tui", "--no-plugin-update",
             "--allow-unstable-plugin", "--server-browser-backend", "https://example.test", "--saved-dir-suffix", "Test_1"));
@@ -100,32 +100,32 @@ public class ServerOptionsTests {
     [InlineData("--censor-mode", "invalid")]
     [InlineData("--discord-mention-admins", "maybe")]
     public void RejectsInvalidValues(string key, string value) {
-        Assert.Throws<ArgumentException>(() => CliLaunchOptions.Parse(Args(key, value)));
+        Assert.Throws<ArgumentException>(() => Parsed.Launch(Args(key, value)));
     }
 
     [Fact]
     public void RejectsMissingRequiredOptionsAndUnknownFlags() {
-        Assert.Throws<ArgumentException>(() => CliLaunchOptions.Parse(["server"]));
-        Assert.Throws<ArgumentException>(() => CliLaunchOptions.Parse(["server", "--chivalry2-path", "."]));
-        Assert.Throws<ArgumentException>(() => CliLaunchOptions.Parse(Args("--typo")));
-        Assert.Throws<ArgumentException>(() => CliLaunchOptions.Parse(Args("--starting-map")));
-        Assert.Throws<ArgumentException>(() => CliLaunchOptions.Parse(Args("--map", "TO_Test")));
-        Assert.Throws<ArgumentException>(() => CliLaunchOptions.Parse(Args("--no-tui=true")));
-        Assert.Throws<ArgumentException>(() => CliLaunchOptions.Parse(["client"]));
+        Assert.Throws<ArgumentException>(() => Parsed.Launch(["server"]));
+        Assert.Throws<ArgumentException>(() => Parsed.Launch(["server", "--chivalry2-path", "."]));
+        Assert.Throws<ArgumentException>(() => Parsed.Launch(Args("--typo")));
+        Assert.Throws<ArgumentException>(() => Parsed.Launch(Args("--starting-map")));
+        Assert.Throws<ArgumentException>(() => Parsed.Launch(Args("--map", "TO_Test")));
+        Assert.Throws<ArgumentException>(() => Parsed.Launch(Args("--no-tui=true")));
+        Assert.Throws<ArgumentException>(() => Parsed.Launch(["client"]));
     }
 
     [Fact]
     public void RejectsConflictingModVersionsAndDuplicateScalarOptions() {
-        Assert.Throws<ArgumentException>(() => CliLaunchOptions.Parse(Args("--mod", "org/mod:v1", "--mod", "org/mod:v2")));
-        Assert.Throws<ArgumentException>(() => CliLaunchOptions.Parse(Args("--starting-map", "one", "--starting-map", "two")));
+        Assert.Throws<ArgumentException>(() => Parsed.Launch(Args("--mod", "org/mod:v1", "--mod", "org/mod:v2")));
+        Assert.Throws<ArgumentException>(() => Parsed.Launch(Args("--starting-map", "one", "--starting-map", "two")));
     }
 
     [Fact]
     public void HelpDoesNotRequireInstallation() {
-        Assert.IsType<HelpCommand>(CommandLineOptions.Parse([]));
-        Assert.IsType<HelpCommand>(CommandLineOptions.Parse(["--help"]));
-        Assert.IsType<HelpCommand>(CommandLineOptions.Parse(["server", "--help"]));
-        var help = Assert.IsType<HelpCommand>(CommandLineOptions.Parse(["server", "--help"])).HelpText;
+        Parsed.Help([]);
+        Parsed.Help(["--help"]);
+        Parsed.Help(["server", "--help"]);
+        var help = Parsed.Help(["server", "--help"]);
         Assert.Contains("--starting-map", help);
         Assert.DoesNotContain("--map", help);
     }
@@ -139,7 +139,7 @@ public class ServerOptionsTests {
 
     [Fact]
     public void ExtendedServerArgumentsAreMappedToCore() {
-        var options = CliLaunchOptions.Parse(Args("--headless=false", "--no-desync-patch",
+        var options = Parsed.Launch(Args("--headless=false", "--no-desync-patch",
             "--censor-mode=standard", "--discord-bot-token=token",
             "--discord-general-channel-id=123", "--discord-mention-admins=false"));
         var server = Assert.IsType<ServerOptions>(options).ToServerLaunchOptions();
@@ -159,11 +159,11 @@ public class ServerOptionsTests {
     [InlineData("--headless=false")]
     [InlineData("--headless", "false")]
     public void RenderingRequiresExplicitlyDisablingDesyncPatch(params string[] arguments) {
-        var error = Assert.Throws<ArgumentException>(() => CliLaunchOptions.Parse(Args(arguments)));
+        var error = Assert.Throws<ArgumentException>(() => Parsed.Launch(Args(arguments)));
         Assert.Contains("headless", error.Message);
         Assert.Contains("--no-desync-patch", error.Message);
         Assert.DoesNotContain("YAML", error.Message);
-        var options = CliLaunchOptions.Parse(Args(arguments.Concat(["--no-desync-patch"]).ToArray()));
+        var options = Parsed.Launch(Args(arguments.Concat(["--no-desync-patch"]).ToArray()));
         var server = Assert.IsType<ServerOptions>(options).ToServerLaunchOptions();
         Assert.False(server.Headless);
         Assert.False(server.DesyncPatch);
@@ -175,14 +175,14 @@ public class ServerOptionsTests {
 
     [Fact]
     public void DefaultEnabledServerFlagsCanBeDisabledOnCommandLine() {
-        var options = CliLaunchOptions.Parse(Args("--no-desync-patch", "--no-backend-banlist"));
+        var options = Parsed.Launch(Args("--no-desync-patch", "--no-backend-banlist"));
         Assert.False(Assert.IsType<ServerOptions>(options).ToServerLaunchOptions().DesyncPatch);
         Assert.False(Assert.IsType<ServerOptions>(options).ToServerLaunchOptions().UseBackendBanlist);
     }
 
     [Fact]
     public void ClientLaunchDoesNotApplyServerDesyncCompatibilityPolicy() {
-        var options = Assert.IsType<ClientOptions>(CliLaunchOptions.Parse([
+        var options = Assert.IsType<ClientOptions>(Parsed.Launch([
             "client", "--chivalry2-path", ".", "--platform", "Steam"
         ]));
         var launch = options.ToLaunchOptions();
@@ -196,6 +196,6 @@ public class ServerOptionsTests {
     [InlineData("--desync-patch")]
     [InlineData("--use-backend-banlist")]
     public void DisableOptionsAreValueLessFlags(string flag) {
-        Assert.Throws<ArgumentException>(() => CliLaunchOptions.Parse(Args(flag)));
+        Assert.Throws<ArgumentException>(() => Parsed.Launch(Args(flag)));
     }
 }

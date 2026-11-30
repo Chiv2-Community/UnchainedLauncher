@@ -16,7 +16,7 @@ public sealed record RegistrySpec(string Kind, string Location) {
         }
         if (kind is "local" or "config") return new RegistrySpec(kind,
             baseDirectory is null ? Path.GetFullPath(parts[1]) : Path.GetFullPath(parts[1], baseDirectory));
-        throw new ArgumentException($"Unsupported registry kind: {kind}");
+        throw new ArgumentException("Expected a github, local or config registry.");
     }
 
     public IModRegistry Create() => Kind switch {

@@ -9,18 +9,18 @@ public class CommandLineOptionsTests {
     [InlineData("server")]
     [InlineData("client")]
     public void GeneratedHelpIsSpecificToTheCommand(string command) {
-        var options = Assert.IsType<HelpCommand>(CommandLineOptions.Parse([command, "--help"]));
-        Assert.Contains("--chivalry2-path", options.HelpText);
-        Assert.DoesNotContain("--config-path", options.HelpText);
-        Assert.Equal(command == "server", options.HelpText.Contains("--no-desync-patch"));
-        Assert.Equal(command == "server", options.HelpText.Contains("--discord-bot-token"));
+        var options = Parsed.Help([command, "--help"]);
+        Assert.Contains("--chivalry2-path", options);
+        Assert.DoesNotContain("--config-path", options);
+        Assert.Equal(command == "server", options.Contains("--no-desync-patch"));
+        Assert.Equal(command == "server", options.Contains("--discord-bot-token"));
     }
 
     [Fact]
     public void RootHelpListsBothCommands() {
-        var options = Assert.IsType<HelpCommand>(CommandLineOptions.Parse([]));
-        Assert.Contains("server", options.HelpText);
-        Assert.Contains("client", options.HelpText);
+        var options = Parsed.Help([]);
+        Assert.Contains("server", options);
+        Assert.Contains("client", options);
     }
 
     [Theory]
@@ -29,7 +29,7 @@ public class CommandLineOptionsTests {
     [InlineData("--game-port=7778")]
     [InlineData("--no-tui")]
     public void ServerSpecificOptionsAreRejectedByClient(string flag) {
-        Assert.Throws<ArgumentException>(() => CliLaunchOptions.Parse([
+        Assert.Throws<ArgumentException>(() => Parsed.Launch([
             "client", "--chivalry2-path", ".", "--platform", "Steam", flag
         ]));
     }
@@ -39,7 +39,7 @@ public class CommandLineOptionsTests {
     [InlineData("--no-plugin-update")]
     [InlineData("--name=test")]
     public void SingletonOptionsCannotBeRepeated(string flag) {
-        Assert.Throws<ArgumentException>(() => CliLaunchOptions.Parse([
+        Assert.Throws<ArgumentException>(() => Parsed.Launch([
             "server", "--chivalry2-path", ".", "--platform", "Steam", flag, flag
         ]));
     }
@@ -48,22 +48,84 @@ public class CommandLineOptionsTests {
     public void HelpAndInvalidCliAlsoUseOneLibraryParse() {
         foreach (var args in new string[][] { [], ["client", "--help"], ["server", "--platform=Invalid"] }) {
             var calls = 0;
-            CliCommandOptions Parse() => CommandLineOptions.Parse(args, (parser, tokens, verbs) => {
+            LanguageExt.Either<string, LauncherCommand> Parse() => CommandLineOptions.Parse(args, (parser, tokens, verbs) => {
                 calls++;
                 return parser.ParseArguments(tokens, verbs);
             });
-            if (args.Contains("--platform=Invalid")) Assert.Throws<ArgumentException>(Parse);
-            else Assert.IsType<HelpCommand>(Parse());
+            if (args.Contains("--platform=Invalid")) Assert.Throws<ArgumentException>(() => Parse());
+            else Assert.True(Parse().IsLeft);
             Assert.Equal(1, calls);
         }
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("client")]
+    [InlineData("server")]
+    [InlineData("mod-query")]
+    [InlineData("dll-query")]
+    [InlineData("mod-query list")]
+    [InlineData("mod-query get")]
+    [InlineData("mod-query versions")]
+    [InlineData("dll-query list")]
+    [InlineData("dll-query get")]
+    [InlineData("dll-query versions")]
+    public void HelpPathsMatchTheAdvertisedGrammar(string path) {
+        var words = path.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var text = Parsed.Help(["help", .. words]);
+        Assert.Equal(text, Parsed.Help([.. words, "--help"]));
+        Assert.Contains("Usage: UnchainedLauncher.CLI " + path, text);
+        Assert.DoesNotContain("Display version information", text);
+        Assert.DoesNotContain("--list", text);
+        Assert.DoesNotContain("--get", text);
+        Assert.DoesNotContain("--versions", text);
+    }
+
+    [Theory]
+    [InlineData("help")]
+    [InlineData("server")]
+    [InlineData("--help")]
+    public void ValuesDoNotSelectHelpOrCommands(string value) {
+        var launch = Assert.IsType<ServerOptions>(Parsed.Command(["server", "--name", value, "--chivalry2-path", ".", "--platform", "Steam"]));
+        Assert.Equal(value, launch.Settings.Name);
+        foreach (var verb in new[] { "mod-query", "dll-query" }) {
+            var query = Assert.IsType<ModQueryOptions>(Parsed.Command([verb, "get", "org/id", "--version", value]));
+            Assert.Equal(value, query.Version);
+        }
+    }
+
+    [Theory]
+    [InlineData("client")]
+    [InlineData("server")]
+    public void RepeatableSelectionsRetainOrderAcrossOtherOptions(string verb) {
+        var launch = Parsed.Launch([verb, "--mod", "org/a:v1", "--dll", "org/c:v3", "--platform", "Steam",
+            "--mod=org/b:v2", "--add-registry", "github:owner/repo", "--chivalry2-path", ".", "--dll:org/d:v4"]);
+        Assert.Equal(new[] { "a", "b" }, launch.Shared.Mods.Select(m => m.ModuleName));
+        Assert.Equal(new[] { "c", "d" }, launch.Shared.Dlls.Select(m => m.ModuleName));
+        Assert.Single(launch.Shared.Registries);
+    }
+
+    [Fact]
+    public void ClientOnlyCreatesSetupForRequestedSelections() {
+        Assert.Null(new ClientVerb().ModSetup());
+        Assert.Equal(new[] { "org/id:v1" }, new ClientVerb { Dlls = ["org/id:v1"] }.ModSetup()!.Dlls);
+        Assert.Equal(new[] { "github:org/repo" }, new ClientVerb { Registries = ["github:org/repo"] }.ModSetup()!.Registries);
+    }
+
+    [Fact]
+    public void BadTypedArgumentIdentifiesOptionWithoutEchoingValues() {
+        var error = Assert.Throws<ArgumentException>(() => Parsed.Command(["server", "--platform", "Steam", "--chivalry2-path", ".",
+            "--password", "secret1", "--game-port", "secret2"]));
+        Assert.Contains("game-port", error.Message);
+        Assert.DoesNotContain("secret", error.Message);
     }
 
     [Fact]
     public void GameArgumentsMustFollowSeparatorAndArePreservedExactly() {
         string[] prefix = ["server", "--chivalry2-path", ".", "--platform", "Steam"];
-        Assert.Throws<ArgumentException>(() => CliLaunchOptions.Parse([.. prefix, "unexpected"]));
+        Assert.Throws<ArgumentException>(() => Parsed.Launch([.. prefix, "unexpected"]));
         string[] forwarded = ["--help", "--config-path", "not-a-launcher-config", "-AUTH_PASSWORD=with spaces", "", "@game-file"];
-        var options = CliLaunchOptions.Parse([.. prefix, "--", .. forwarded]);
+        var options = Parsed.Launch([.. prefix, "--", .. forwarded]);
         Assert.Equal(forwarded, options.GameArguments);
     }
 }

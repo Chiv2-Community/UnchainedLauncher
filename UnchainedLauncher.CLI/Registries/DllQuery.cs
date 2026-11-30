@@ -6,7 +6,7 @@ using static UnchainedLauncher.CLI.Registries.ModQuery;
 
 namespace UnchainedLauncher.CLI.Registries;
 
-public static class DllQuery {
+internal static class DllQuery {
     public static async Task<int> RunAsync(ModQueryOptions options, AggregateModRegistry registry, TextWriter output, TextWriter error, CancellationToken token) {
         token.ThrowIfCancellationRequested();
         var catalog = await DllCatalog.ReadAsync(registry, token);

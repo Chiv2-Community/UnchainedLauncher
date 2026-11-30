@@ -12,7 +12,7 @@ public sealed class PluginLoggingTests : IDisposable {
     private readonly string _directory = Path.Combine(Path.GetTempPath(), "plugin logging " + Guid.NewGuid().ToString("N"));
 
     private CliLaunchOptions Request(string command = "server", params string[] arguments) {
-        var request = CliLaunchOptions.Parse([command, "--chivalry2-path", ".", "--platform", "Steam",
+        var request = Parsed.Launch([command, "--chivalry2-path", ".", "--platform", "Steam",
             "--saved-dir-suffix", "test-profile", "--", .. arguments]);
         request.Shared.Assets = new ProfileAssetPaths(request.Shared.SavedDirSuffix, _directory);
         return request;

@@ -6,9 +6,9 @@ namespace UnchainedLauncher.CLI.Commands;
 // Preserve the launcher's one-value token boundaries before grouping repeatable options.
 // Read only arity from the attributes; CommandLineParser owns conversion and binding.
 internal static class LauncherTokens {
-    public static List<string> Canonicalize(string[] args) {
+    public static List<string> Canonicalize(string[] args, out Dictionary<string, Type> options) {
         var result = new List<string>();
-        Dictionary<string, Type> options = [];
+        options = [];
         var query = false;
         for (var i = 0; i < args.Length; i++) {
             var token = args[i];
@@ -39,13 +39,14 @@ internal static class LauncherTokens {
 
     // Getopt mode binds each option-shaped value literally. Put positionals first so
     // a sequence cannot consume a stray argument; only list options may repeat.
-    public static IEnumerable<string> LibraryTokens(List<string> tokens) {
+    public static IEnumerable<string> LibraryTokens(List<string> tokens, Dictionary<string, Type> options) {
         var singletons = new HashSet<string>();
         foreach (var token in tokens.OrderBy(t => t.StartsWith("--", StringComparison.Ordinal))) {
             if (!token.StartsWith("--", StringComparison.Ordinal)) { yield return token; continue; }
             var split = token.IndexOf('=');
             var key = split < 0 ? token : token[..split];
-            if (key is not ("--mod" or "--dll" or "--server-mod" or "--add-registry") && !singletons.Add(key)) throw new ArgumentException("Duplicate launcher option.");
+            if (!options.TryGetValue(key, out var type)) throw new ArgumentException("Unknown option for this command.");
+            if (type != typeof(IEnumerable<string>) && !singletons.Add(key)) throw new ArgumentException($"Duplicate option: {key}.");
             yield return key;
             if (split < 0) continue;
             if (split == token.Length - 1) throw new ArgumentException($"Required argument missing for option: '{key}'.");

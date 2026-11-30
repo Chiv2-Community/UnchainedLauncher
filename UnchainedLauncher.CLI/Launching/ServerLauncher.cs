@@ -4,9 +4,9 @@ using UnchainedLauncher.CLI.Launching.Proton;
 using UnchainedLauncher.CLI.Terminal;
 using UnchainedLauncher.Core.INIModels.Game;
 using UnchainedLauncher.Core.JsonModels;
-using UnchainedLauncher.Core.Services.Dlls;
 using UnchainedLauncher.Core.Services.Mods;
 using UnchainedLauncher.Core.Services.Mods.Registry;
+using UnchainedLauncher.Core.Services.Processes;
 using UnchainedLauncher.Core.Services.Processes.Chivalry;
 using UnchainedLauncher.Core.Services.Processes.Chivalry.LaunchPreparers;
 using UnchainedLauncher.Core.Utilities;
@@ -40,23 +40,28 @@ internal static class ServerLauncher {
                 var appIdPath = Path.Combine(options.Chivalry2Path, FilePaths.SteamAppIdPath);
                 if (!File.Exists(appIdPath)) File.WriteAllText(appIdPath, "1824220");
             }
-            var pluginUpdater = CreateDllSession(request, registry, manager, cancellationToken);
-            var preparer = CreateLaunchPreparer(request, manager, pluginUpdater, cancellationToken);
+            var preparer = CreateLaunchPreparer(request, manager,
+                DllLaunchPreparer.ForTargets(registry, manager, request.InstancePaths.Plugins,
+                    cancellationToken, cacheDirectory: request.InstancePaths.DllCache), cancellationToken);
             var launch = request.ToLaunchOptions();
+            var result = await preparer.PrepareLaunch(launch);
+            if (result.IsNone) throw new InvalidOperationException("Launch preparation was cancelled.");
+            var prepared = result.IfNone(launch);
+            var injector = new DllInjector(prepared.PreparedDlls!, request.InstancePaths.Plugins, options.UnsafeLoadAllDlls);
             if (options.Proton != null) {
-                var prepared = await preparer.PrepareLaunch(launch);
-                if (prepared.IsNone) throw new InvalidOperationException("Launch preparation was cancelled.");
-                return await ProtonGameLauncher.LaunchAsync(request, prepared.IfNone(launch), pluginUpdater.GetProtonDlls(), cancellationToken);
+                return await ProtonGameLauncher.LaunchAsync(request, prepared,
+                    injector.GetProtonDlls(prepared.ServerLaunchOptions.IsSome), cancellationToken);
             }
             return await NativeGameLauncher.LaunchAsync(executable, options.Chivalry2Path,
-                launch, preparer, pluginUpdater, forwardConsole: request is ServerOptions);
+                prepared, Chivalry2LaunchPreparer.Create<LaunchOptions>(options => options), injector,
+                forwardConsole: request is ServerOptions);
         });
     }
 
     internal static IChivalry2LaunchPreparer<LaunchOptions> CreateLaunchPreparer(CliLaunchOptions request,
-        ModManager manager, DllLaunchSession pluginUpdater,
+        ModManager manager, IChivalry2LaunchPreparer<LaunchOptions> dlls,
         CancellationToken cancellationToken = default) {
-        return ProfileLaunchPreparer.Create(manager, request.Shared.Core.EnabledReleases.ToArray(), pluginUpdater, new ConsoleDialogue(), cancellationToken)
+        return ProfileLaunchPreparer.Create(manager, request.Shared.Core.EnabledReleases.ToArray(), dlls, new ConsoleDialogue(), cancellationToken)
             .AndThen(Chivalry2LaunchPreparer.Create<LaunchOptions>(launch => {
                 InitializeServerProfile(request);
                 return launch;
@@ -68,11 +73,6 @@ internal static class ServerLauncher {
             request.InstancePaths.CreatePakDir(request.Shared.Chivalry2Path, cancellationToken: cancellationToken),
             request.Shared.Core.EnabledReleases).Manager;
     }
-
-    internal static DllLaunchSession CreateDllSession(CliLaunchOptions request, AggregateModRegistry registry,
-        IModManager manager, CancellationToken cancellationToken = default, HttpClient? client = null) =>
-        new(registry, manager, request.InstancePaths.Plugins,
-            unsafeLoadAllDlls: request.Shared.UnsafeLoadAllDlls, cancellationToken: cancellationToken, client: client, cacheDirectory: request.InstancePaths.DllCache);
 
     internal static void InitializeServerProfile(CliLaunchOptions request, Func<string, string>? configPath = null) {
         if (request is not ServerOptions server) return;

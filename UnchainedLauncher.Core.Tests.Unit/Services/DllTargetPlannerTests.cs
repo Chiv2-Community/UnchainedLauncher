@@ -11,6 +11,17 @@ public class DllTargetPlannerTests {
         Assert.Empty(DllTargetPlanner.Resolve([Plugin("core")], [], false, false));
 
     [Fact]
+    public void ExactPinsRetainTagIdentityAndCanExplicitlySelectPrereleases() {
+        var release = Plugin("root", "2.0.0-rc.1");
+        Assert.Throws<InvalidOperationException>(() => DllTargetPlanner.Resolve([release],
+            [new("org", "root", release.Version)], false, false));
+        Assert.Same(release, Assert.Single(DllTargetPlanner.Resolve([release],
+            [new("org", "root", release.Tag!)], false, false)));
+        Assert.Throws<InvalidOperationException>(() => DllTargetPlanner.Resolve([release],
+            [new("org", "root", release.Tag!), new("ORG", "Root", "v1.0.0")], false, false));
+    }
+
+    [Fact]
     public void LaterRootsCanReselectDependenciesAndDiscardAbandonedEdges() {
         var older = Plugin("dependency");
         var leaf = Plugin("leaf");

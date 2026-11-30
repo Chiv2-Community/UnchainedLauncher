@@ -913,11 +913,14 @@ protocol; it is not a launch-YAML parser.
 ```text
 dotnet test UnchainedLauncher.CLI.Tests -c Debug
 dotnet test UnchainedLauncher.CLI.Tests -c Release
+dotnet test StructuredINI.Tests
+dotnet test UnchainedLauncher.Core.Tests.Unit -p:PortableBuild=true
 ```
 
-Tests cover parsing, Core option mapping, registry configuration, dependency checks,
-server output and cancellation without a game installation.
-Proton tests cover Steam metadata, library symlinks, tool/prefix overrides, private
-IPC directories, argument boundaries, and supervisor lifecycle.
-Windows and Linux CI test and publish the CLI separately from the GUI. Linux
-artifacts include the Windows Proton helper; CI does not launch the actual game.
+CLI tests cover command binding, registry query output, profile selection,
+Core launch wiring, YAML and INI configuration, server group streaming and Proton. The portable Core suite covers
+pak planning, cache publication, ownership recovery and DLL resolution. The
+default Windows Core suite also includes those tests.
+Portable tests and cross-builds are not proof of native Windows game behavior.
+Windows may require stopping peers before changing linked assets.
+CI builds the Windows Proton helper on Linux; tests do not launch the game.

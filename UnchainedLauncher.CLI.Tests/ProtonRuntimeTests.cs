@@ -40,7 +40,7 @@ public sealed class ProtonRuntimeTests : IDisposable {
         Assert.True(file.Length < 2 * 1024 * 1024, "The native helper must not bundle a second .NET runtime.");
     }
 
-    private CliLaunchOptions Options(params string[] extra) => CliLaunchOptions.Parse(
+    private CliLaunchOptions Options(params string[] extra) => Parsed.Launch(
         ["server", "--chivalry2-path", Game, "--platform", "Steam", "--steam-path", Steam,
          "--proton-helper", Helper, .. extra]);
 
@@ -102,7 +102,7 @@ public sealed class ProtonRuntimeTests : IDisposable {
         if (!OperatingSystem.IsLinux()) return;
         var alias = Path.Combine(_root, "library-alias");
         Directory.CreateSymbolicLink(alias, Library);
-        var options = CliLaunchOptions.Parse(["server", "--chivalry2-path",
+        var options = Parsed.Launch(["server", "--chivalry2-path",
             Path.Combine(alias, "steamapps/common/Chivalry 2"), "--platform", "Steam",
             "--steam-path", Steam, "--proton-helper", Helper]);
         Assert.Equal(Path.Combine(Library, "steamapps/compatdata/1824220"),
@@ -116,7 +116,7 @@ public sealed class ProtonRuntimeTests : IDisposable {
         Directory.CreateSymbolicLink(alias, Steam);
         var text = $"\"libraryfolders\" {{ \"0\" {{ \"path\" \"{Steam}\" }} \"1\" {{ \"path\" \"{Library}\" }} }}";
         Write(Path.Combine(Steam, "steamapps/libraryfolders.vdf"), text);
-        var options = CliLaunchOptions.Parse(["server", "--chivalry2-path", Game, "--platform", "Steam",
+        var options = Parsed.Launch(["server", "--chivalry2-path", Game, "--platform", "Steam",
             "--steam-path", alias, "--proton-helper", Helper]);
         Assert.EndsWith("Proton - Experimental/proton", ProtonRuntime.Discover(options.Shared, _ => null).Executable);
     }
@@ -281,7 +281,7 @@ public sealed class ProtonRuntimeTests : IDisposable {
         File.WriteAllText(path, text);
     }
 
-    private CliLaunchOptions EpicOptions(params string[] extra) => CliLaunchOptions.Parse(
+    private CliLaunchOptions EpicOptions(params string[] extra) => Parsed.Launch(
         ["server", "--chivalry2-path", Game, "--platform", "EGS", "--proton-helper", Helper, .. extra]);
 
     private (string Proton, string Compat) Heroic(string root, string? game = null, string type = "proton") {
@@ -396,7 +396,7 @@ public sealed class ProtonRuntimeTests : IDisposable {
     public void EpicAuthenticationArgumentsRemainLiteralForBothCommands(string command) {
         var auth = new[] { "-AUTH_LOGIN=unused", "-AUTH_PASSWORD=token value\\\"tail", "-AUTH_TYPE=exchangecode",
             "-epicapp=Peppermint", "-epicenv=Prod", "-EpicPortal" };
-        var options = CliLaunchOptions.Parse([command, "--chivalry2-path", Game, "--platform", "EGS", "--", .. auth]);
+        var options = Parsed.Launch([command, "--chivalry2-path", Game, "--platform", "EGS", "--", .. auth]);
         Assert.Equal(auth, options.GameArguments);
         Assert.Equal(UnchainedLauncher.Core.JsonModels.InstallationType.EpicGamesStore, options.Shared.Platform);
         foreach (var argument in auth) Assert.Contains(ArgumentEscaper.Escape(argument), options.ToLaunchOptions().LaunchArgs);

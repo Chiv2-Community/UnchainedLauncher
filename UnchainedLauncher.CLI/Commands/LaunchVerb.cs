@@ -30,7 +30,7 @@ internal abstract class LaunchVerb : RegistryVerb {
     [Option("dll", HelpText = "Select a registry DLL: organization/id:version.")] public IEnumerable<string> Dlls { get; set; } = [];
     [Value(0, Hidden = true)] public IEnumerable<string> Unexpected { get; set; } = [];
 
-    protected ModSetupConfiguration ModSetup() => new() { Mods = [.. Mods], Dlls = [.. Dlls], Registries = [.. Registries] };
+    internal ModSetupConfiguration? ModSetup() => !Mods.Any() && !Dlls.Any() && !Registries.Any() ? null : new() { Mods = [.. Mods], Dlls = [.. Dlls], Registries = [.. Registries] };
     public abstract CliLaunchOptions Build(string[] gameArgs);
 
     protected T Configure<T>(T config, string[] gameArgs) where T : LaunchConfiguration {

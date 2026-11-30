@@ -3,9 +3,14 @@ using UnchainedLauncher.CLI.Commands;
 
 namespace UnchainedLauncher.CLI.Configuration;
 
-public sealed record NamedServerOptions(string Id, ServerOptions Options);
+internal sealed record NamedServerOptions(string Id, ServerOptions Options);
 
-public sealed class ServerGroupOptions : CliCommandOptions {
+internal sealed class ServerGroupOptions : LauncherCommand {
+    internal override async Task<int> RunAsync(CancellationTokenSource stop) {
+        foreach (var server in Servers) await Program.PrepareAsync(server.Options, stop.Token);
+        return await Launching.ServerGroupRunner.RunAsync(this, stop);
+    }
+
     public IReadOnlyList<NamedServerOptions> Servers { get; }
     public bool NoTui { get; }
 

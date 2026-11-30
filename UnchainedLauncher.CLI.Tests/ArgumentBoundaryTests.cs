@@ -66,7 +66,7 @@ public sealed class ArgumentBoundaryTests : IDisposable {
     [Fact]
     public async Task NativePakDirectoryDoesNotRequireAProcessArgument() {
         var installation = Path.Combine(_directory, "Game With Spaces");
-        var options = CliLaunchOptions.Parse(["server", "--chivalry2-path", installation, "--platform", "Steam", "--local-ip", "127.0.0.1"]);
+        var options = Parsed.Launch(["server", "--chivalry2-path", installation, "--platform", "Steam", "--local-ip", "127.0.0.1"]);
         var expected = new List<string> { "TBL", "-server", "--attach-stdio", "--log4rs-yaml", options.InstancePaths.Logging };
         expected.AddRange(FirstRunArguments);
         expected.AddRange(["-saveddirsuffix=UnchainedCLI", "-unchained"]);
@@ -94,7 +94,7 @@ public sealed class ArgumentBoundaryTests : IDisposable {
     }
 
     private CliLaunchOptions Parse(string command, bool yaml, string[] arguments, string? serverValue = null) {
-        if (!yaml) return CliLaunchOptions.Parse([command, "--chivalry2-path", _directory, "--platform", "Steam",
+        if (!yaml) return Parsed.Launch([command, "--chivalry2-path", _directory, "--platform", "Steam",
             .. command == "server" ? new[] { "--local-ip", "127.0.0.1" } : [],
             .. serverValue is null ? System.Array.Empty<string>() : ["--name", serverValue, "--description", serverValue,
                 "--starting-map", serverValue, "--password", serverValue], "--", .. arguments]);

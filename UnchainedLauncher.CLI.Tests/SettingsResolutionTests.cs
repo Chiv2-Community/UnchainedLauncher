@@ -23,7 +23,7 @@ public sealed class SettingsResolutionTests : IDisposable {
         }
         return Path.Combine(_root, file);
     }
-    private CliCommandOptions Parse(string testCase, string file = "server.yaml") => YamlConfiguration.Load(Fixture(testCase, file), client: false);
+    private LauncherCommand Parse(string testCase, string file = "server.yaml") => YamlConfiguration.Load(Fixture(testCase, file), client: false);
     private ServerOptions LoadServer(string path) {
         var server = YamlTestResources.Server(YamlConfiguration.Load(path, client: false));
         server.Shared.Assets = new ProfileAssetPaths("Test", _root);

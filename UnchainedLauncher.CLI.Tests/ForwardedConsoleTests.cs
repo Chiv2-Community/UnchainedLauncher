@@ -24,15 +24,15 @@ public sealed class ForwardedConsoleTests {
     [InlineData("--attach-stdio")]
     [InlineData("-attach-stdio")]
     public void ServerLaunchAlwaysAttachesStdioWithoutDuplicatingExplicitArguments(string flag) {
-        var defaults = CliLaunchOptions.Parse(["server", "--chivalry2-path", ".", "--platform", "Steam"]);
+        var defaults = Parsed.Launch(["server", "--chivalry2-path", ".", "--platform", "Steam"]);
         Assert.Contains("--attach-stdio", defaults.ToLaunchOptions().LaunchArgs);
-        var passthrough = CliLaunchOptions.Parse(["server", "--chivalry2-path", ".", "--platform", "Steam", "--", flag]);
+        var passthrough = Parsed.Launch(["server", "--chivalry2-path", ".", "--platform", "Steam", "--", flag]);
         Assert.Equal(1, passthrough.ToLaunchOptions().LaunchArgs.Split(' ').Count(arg => arg is "--attach-stdio" or "-attach-stdio"));
     }
 
     [Fact]
     public void ConsoleSuppressionPreservesStandardCapture() {
-        var options = YamlTestResources.Server(CliLaunchOptions.Parse([
+        var options = YamlTestResources.Server(Parsed.Launch([
             "server", "--chivalry2-path", ".", "--platform", "Steam", "--no-spawn-console"]));
         Assert.True(options.Settings.NoSpawnConsole);
         Assert.Contains("--attach-stdio", options.ToLaunchOptions().LaunchArgs);

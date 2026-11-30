@@ -12,14 +12,14 @@ public sealed class ServerProfileTests : IDisposable {
         if (Directory.Exists(_directory)) Directory.Delete(_directory, recursive: true);
     }
 
-    private CliLaunchOptions Request(string command) => CliLaunchOptions.Parse([
+    private CliLaunchOptions Request(string command) => Parsed.Launch([
         command, "--chivalry2-path", _directory, "--platform", "Steam", "--saved-dir-suffix", "ServerProfileTest",
         .. command == "server" ? new[] { "--local-ip", "127.0.0.1" } : []
     ]);
 
     [Fact]
     public void ServerInitializesTheGameObservedHyphenStrippedProfile() {
-        var request = CliLaunchOptions.Parse(["server", "--chivalry2-path", _directory, "--platform", "Steam",
+        var request = Parsed.Launch(["server", "--chivalry2-path", _directory, "--platform", "Steam",
             "--saved-dir-suffix", "Host-court-yard", "--local-ip", "127.0.0.1"]);
         ServerLauncher.InitializeServerProfile(request, suffix => {
             Assert.Equal("Hostcourtyard", suffix);

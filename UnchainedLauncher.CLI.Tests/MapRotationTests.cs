@@ -12,12 +12,12 @@ public sealed class MapRotationTests : IDisposable {
     public MapRotationTests() => Directory.CreateDirectory(_root);
     public void Dispose() => Directory.Delete(_root, true);
 
-    private CliCommandOptions Parse(string fixture, params (string Token, string Value)[] replacements) {
+    private LauncherCommand Parse(string fixture, params (string Token, string Value)[] replacements) {
         var path = YamlTestResources.Write(_root, "map-rotation/" + fixture, replacements);
-        return CommandLineOptions.Parse(["server", "--config-path", path]);
+        return Parsed.Command(["server", "--config-path", path]);
     }
 
-    private CliCommandOptions ParseFixture(string testCase, string file = "server.yaml") => CommandLineOptions.Parse(["server", "--config-path",
+    private LauncherCommand ParseFixture(string testCase, string file = "server.yaml") => Parsed.Command(["server", "--config-path",
         Path.Combine(AppContext.BaseDirectory, "test-resources", "settings-resolution", testCase, file)]);
 
     [Fact]
@@ -37,7 +37,7 @@ public sealed class MapRotationTests : IDisposable {
     [Fact]
     public void OmittedRotationUsesTheDefaultStartupMap() {
         var path = Path.Combine(AppContext.BaseDirectory, "test-resources", "server-configuration", "startup-defaults", "input", "server.yaml");
-        var options = YamlTestResources.Server(CommandLineOptions.Parse(["server", "--config-path", path]));
+        var options = YamlTestResources.Server(Parsed.Command(["server", "--config-path", path]));
         Assert.Null(options.Settings.Rotation);
         Assert.Equal("FFA_Courtyard", options.ToServerLaunchOptions().Map);
     }
@@ -190,7 +190,7 @@ public sealed class MapRotationTests : IDisposable {
     [InlineData("dll-query")]
     public void InactiveSchemasSkipMapProfilesAndRotation(string command) {
         var path = YamlTestResources.Write(_root, "map-rotation/inactive");
-        var options = CommandLineOptions.Parse([command, .. command == "client" ? Array.Empty<string>() : ["list"], "--config-path", path]);
+        var options = Parsed.Command([command, .. command == "client" ? Array.Empty<string>() : ["list"], "--config-path", path]);
         Assert.NotNull(options);
     }
 }

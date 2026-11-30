@@ -15,7 +15,7 @@ using UnchainedLauncher.Core.Utilities;
 
 namespace UnchainedLauncher.CLI.Launching;
 
-public static class ServerLauncher {
+internal static class ServerLauncher {
     public static async Task<LaunchedGame> LaunchAsync(CliLaunchOptions request, CancellationToken cancellationToken) {
         var options = request.Shared;
         await ProtonRuntime.ConfigureAsync(request, cancellationToken);

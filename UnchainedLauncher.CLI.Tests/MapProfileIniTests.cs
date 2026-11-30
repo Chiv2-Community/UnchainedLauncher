@@ -11,9 +11,9 @@ namespace UnchainedLauncher.CLI.Tests;
 public sealed class MapProfileIniTests : IDisposable {
     private readonly string _root = Path.Combine(Path.GetTempPath(), "map profile ini " + Guid.NewGuid().ToString("N"));
 
-    private CliCommandOptions Parse(string fixture, params (string Token, string Value)[] replacements) {
+    private LauncherCommand Parse(string fixture, params (string Token, string Value)[] replacements) {
         var path = YamlTestResources.Write(_root, "map-profile-ini/" + fixture, replacements);
-        return CommandLineOptions.Parse(["server", "--config-path", path]);
+        return Parsed.Command(["server", "--config-path", path]);
     }
 
     private ServerOptions Server(string fixture, params (string Token, string Value)[] replacements) {
@@ -41,7 +41,7 @@ public sealed class MapProfileIniTests : IDisposable {
     [Fact]
     public async Task PublishesSeparateProfileAndIndexLayersWithoutBaselineCopies() {
         var path = Path.Combine(AppContext.BaseDirectory, "test-resources", "settings-resolution", "legacy-profile-arrays", "server.yaml");
-        var server = YamlTestResources.Server(CommandLineOptions.Parse(["server", "--config-path", path]));
+        var server = YamlTestResources.Server(Parsed.Command(["server", "--config-path", path]));
         server.Shared.Assets = new ProfileAssetPaths(server.Shared.SavedDirSuffix, _root);
         await MapProfileIni.PrepareAsync(server, CancellationToken.None);
         var directories = ProfileDirectories(server);

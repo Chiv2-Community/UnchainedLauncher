@@ -50,7 +50,7 @@ public sealed class SplitProcessMonitorTests {
         Console.SetOut(output);
         try {
             var path = YamlTestResources.Write(root, "monitor/servers");
-            var group = Assert.IsType<ServerGroupOptions>(CommandLineOptions.Parse(["server", "--config-path", path]));
+            var group = Assert.IsType<ServerGroupOptions>(Parsed.Command(["server", "--config-path", path]));
             foreach (var entry in group.Servers) entry.Options.Shared.Assets = new ProfileAssetPaths(entry.Id, root);
             var launches = 0;
             var queries = 0;

@@ -31,7 +31,7 @@ public class YamlConfigurationTests : IDisposable {
     [InlineData("-Host-one-", "Hostone")]
     public void CliAndYamlSuffixesUseTheSameProfileNormalization(string suffix, string normalized) {
         foreach (var command in new[] { "client", "server" }) {
-            var cli = CliLaunchOptions.Parse([command, "--chivalry2-path", ".", "--platform", "Steam", "--saved-dir-suffix=" + suffix]);
+            var cli = Parsed.Launch([command, "--chivalry2-path", ".", "--platform", "Steam", "--saved-dir-suffix=" + suffix]);
             var yaml = Load(command + "-suffix", command == "client", ("SUFFIX", System.Text.Json.JsonSerializer.Serialize(suffix)));
             foreach (var options in new[] { cli, yaml }) {
                 Assert.Equal(suffix, options.Shared.SavedDirSuffix);
@@ -52,7 +52,7 @@ public class YamlConfigurationTests : IDisposable {
     public void CliAndYamlRejectInvalidSuffixesAtTheProfileBoundary(string suffix) {
         var expected = Assert.Throws<ArgumentException>(() => new UnchainedLauncher.Core.Services.Mods.ProfileAssetPaths(suffix));
         foreach (var command in new[] { "client", "server" }) {
-            var cli = Assert.Throws<ArgumentException>(() => CliLaunchOptions.Parse([
+            var cli = Assert.Throws<ArgumentException>(() => Parsed.Launch([
                 command, "--chivalry2-path", ".", "--platform", "Steam", "--saved-dir-suffix=" + suffix, "--mod=invalid"]));
             var quoted = System.Text.Json.JsonSerializer.Serialize(suffix);
             var yaml = Assert.Throws<ArgumentException>(() => Load(command + "-invalid-suffix", command == "client", ("SUFFIX", quoted)));
@@ -73,7 +73,7 @@ public class YamlConfigurationTests : IDisposable {
     public void ServerRejectsIpv6DuringParsing(bool yaml, string address) {
         var error = Assert.Throws<ArgumentException>(() => yaml
             ? Load("local-ip", false, ("ADDRESS", address))
-            : CliLaunchOptions.Parse(["server", "--chivalry2-path", ".", "--platform", "Steam", "--local-ip", address]));
+            : Parsed.Launch(["server", "--chivalry2-path", ".", "--platform", "Steam", "--local-ip", address]));
         Assert.Contains("local-ip must be an IPv4 address", error.Message);
     }
 
@@ -89,7 +89,7 @@ public class YamlConfigurationTests : IDisposable {
     public void ServerAcceptsIpv4OverridesAndAutoDetection(bool yaml, string? address) {
         var options = Assert.IsType<ServerOptions>(yaml
             ? address is null ? Load("empty-server") : Load("local-ip", false, ("ADDRESS", address))
-            : CliLaunchOptions.Parse(["server", "--chivalry2-path", ".", "--platform", "Steam",
+            : Parsed.Launch(["server", "--chivalry2-path", ".", "--platform", "Steam",
                 .. address is null ? Array.Empty<string>() : ["--local-ip", address]]));
         Assert.Equal(AddressFamily.InterNetwork, IPAddress.Parse(options.Settings.LocalIp!).AddressFamily);
         if (address is not null) Assert.Equal(address, options.Settings.LocalIp);
@@ -125,9 +125,9 @@ public class YamlConfigurationTests : IDisposable {
         var response = Path.Combine(_directory, "ordinary.rsp");
         File.WriteAllText(response, "--name expanded --platform Invalid");
         foreach (var token in new[] { "@" + response, "@" + Path.Combine(_directory, "missing.rsp") }) {
-            var options = CliLaunchOptions.Parse(["server", "--chivalry2-path", ".", "--platform", "Steam", "--name", token]);
+            var options = Parsed.Launch(["server", "--chivalry2-path", ".", "--platform", "Steam", "--name", token]);
             Assert.Equal(token, Assert.IsType<ServerOptions>(options).Settings.Name);
-            Assert.Throws<ArgumentException>(() => CliLaunchOptions.Parse(["server", "--chivalry2-path", ".", "--platform", "Steam", token]));
+            Assert.Throws<ArgumentException>(() => Parsed.Launch(["server", "--chivalry2-path", ".", "--platform", "Steam", token]));
         }
     }
 
@@ -141,7 +141,7 @@ public class YamlConfigurationTests : IDisposable {
             ? [command, "--config-path", Write("defaults"), "--platform=Invalid", "--unknown"]
             : [command, "--chivalry2-path", ".", "--platform", "Steam"];
         var calls = 0;
-        var options = CommandLineOptions.Parse([.. args, "--", "@game-file", "--config-path", "not-config"], (parser, tokens, verbs) => {
+        var options = Parsed.Command([.. args, "--", "@game-file", "--config-path", "not-config"], (parser, tokens, verbs) => {
             calls++;
             Assert.DoesNotContain("@game-file", tokens);
             Assert.Contains(yaml ? typeof(ConfiguredLaunch) : command == "server" ? typeof(ServerVerb) : typeof(ClientVerb), verbs);
@@ -166,8 +166,8 @@ public class YamlConfigurationTests : IDisposable {
                 new[] { "--config-path=" + path, "--config-path=" + path },
                 new[] { "--config-path", path, "--config-path" }
             }) {
-                Assert.Throws<ArgumentException>(() => CliLaunchOptions.Parse([command, "--platform=Invalid", .. selectors]));
-                Assert.Throws<ArgumentException>(() => CliLaunchOptions.Parse([command, "--platform=Invalid", .. selectors, "--help"]));
+                Assert.Throws<ArgumentException>(() => Parsed.Launch([command, "--platform=Invalid", .. selectors]));
+                Assert.Throws<ArgumentException>(() => Parsed.Launch([command, "--platform=Invalid", .. selectors, "--help"]));
             }
         }
         Assert.Throws<ArgumentException>(() => YamlTestResources.ParseLaunch(["--config-path", path]));
@@ -316,7 +316,7 @@ public class YamlConfigurationTests : IDisposable {
     [InlineData("warmup-time")]
     public void IniFieldsAreNotExposedInYamlOrCommandLine(string field) {
         Assert.Throws<ArgumentException>(() => Load("unexposed-ini-field", false, ("FIELD", field)));
-        Assert.Throws<ArgumentException>(() => CliLaunchOptions.Parse(["server", "--chivalry2-path", ".", "--platform", "Steam", $"--{field}=1"]));
+        Assert.Throws<ArgumentException>(() => Parsed.Launch(["server", "--chivalry2-path", ".", "--platform", "Steam", $"--{field}=1"]));
         Assert.IsType<ClientOptions>(Load("unexposed-ini-field", true, ("FIELD", field)));
     }
 
@@ -419,7 +419,7 @@ public class YamlConfigurationTests : IDisposable {
 
     [Fact]
     public void DirectClientCommandHasNoServerOptions() {
-        var options = CliLaunchOptions.Parse(["client", "--chivalry2-path", _directory, "--platform", "EGS"]);
+        var options = Parsed.Launch(["client", "--chivalry2-path", _directory, "--platform", "EGS"]);
         Assert.IsType<ClientOptions>(options);
         Assert.True(options.ToLaunchOptions().ServerLaunchOptions.IsNone);
         Assert.Equal("TBL", options.ToLaunchOptions().LaunchArgs);
@@ -444,7 +444,7 @@ public class YamlConfigurationTests : IDisposable {
     [InlineData("1")]
     [InlineData("Unknown")]
     public void PlaceholderAndNumericPlatformsAreNotLaunchable(string platform) {
-        Assert.Throws<ArgumentException>(() => CliLaunchOptions.Parse(["client", "--chivalry2-path", ".", "--platform", platform]));
+        Assert.Throws<ArgumentException>(() => Parsed.Launch(["client", "--chivalry2-path", ".", "--platform", platform]));
         var path = Write("platform", ("PLATFORM", platform));
         Assert.Throws<ArgumentException>(() => YamlTestResources.ParseLaunch(["server", "--config-path", path]));
     }

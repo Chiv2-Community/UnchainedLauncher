@@ -139,7 +139,7 @@ public class ServerMonitorTests {
 
     [Fact]
     public void DashboardIncludesAllRunningServerGuiDataWithoutSecrets() {
-        var options = Assert.IsType<ServerOptions>(CommandLineOptions.Parse([
+        var options = Assert.IsType<ServerOptions>(Parsed.Command([
             "server", "--chivalry2-path", ".", "--platform", "Steam",
             "--name", "Parity server", "--local-ip", "192.0.2.1",
             "--game-port", "7000", "--query-port", "7001", "--ping-port", "7002", "--rcon-port", "7003",

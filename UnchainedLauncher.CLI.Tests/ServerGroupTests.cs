@@ -13,9 +13,9 @@ public sealed class ServerGroupTests : IDisposable {
     private readonly string _root = Path.Combine(System.Environment.GetEnvironmentVariable("TMPDIR") ?? Path.GetTempPath(),
         "server-group-" + Guid.NewGuid().ToString("N"));
 
-    private CliCommandOptions Parse(string fixture, string command = "server", params string[] extra) {
+    private LauncherCommand Parse(string fixture, string command = "server", params string[] extra) {
         var path = YamlTestResources.Write(_root, "server-group/" + fixture);
-        return CommandLineOptions.Parse([command, "--config-path", path, .. extra]);
+        return Parsed.Command([command, "--config-path", path, .. extra]);
     }
 
     private ServerGroupOptions Group() {
@@ -78,7 +78,7 @@ public sealed class ServerGroupTests : IDisposable {
         Assert.Null(typeof(ServerConfiguration).GetProperty("Server"));
         Assert.IsType<ClientOptions>(Parse(fixture, "client"));
         var path = YamlTestResources.Write(_root, "server-group/" + fixture);
-        Assert.IsType<ModQueryOptions>(CommandLineOptions.Parse(["mod-query", "list", "--config-path", path]));
+        Assert.IsType<ModQueryOptions>(Parsed.Command(["mod-query", "list", "--config-path", path]));
     }
 
     [Theory]
@@ -98,7 +98,7 @@ public sealed class ServerGroupTests : IDisposable {
         Assert.Equal("server", entry.Id);
         Assert.Equal("server", entry.Options.Shared.SavedDirSuffix);
         Assert.Equal("FFA_Courtyard", entry.Options.Settings.StartingMap);
-        var cli = Assert.IsType<ServerOptions>(CommandLineOptions.Parse(["server", "--chivalry2-path", ".", "--platform", "Steam"]));
+        var cli = Assert.IsType<ServerOptions>(Parsed.Command(["server", "--chivalry2-path", ".", "--platform", "Steam"]));
         Assert.Equal("UnchainedCLI", cli.Shared.SavedDirSuffix);
         Assert.Equal("FFA_Courtyard", cli.Settings.StartingMap);
     }
@@ -122,15 +122,15 @@ public sealed class ServerGroupTests : IDisposable {
     public void DuplicatePortsAndCaseInsensitiveProfilesAreRejected() {
         var path = YamlTestResources.Write(_root, "server-group/servers");
         File.WriteAllText(path, File.ReadAllText(path).Replace("7007", "7000"));
-        Assert.Throws<ArgumentException>(() => CommandLineOptions.Parse(["server", "--config-path", path]));
+        Assert.Throws<ArgumentException>(() => Parsed.Command(["server", "--config-path", path]));
         var profiles = YamlTestResources.Write(_root, "server-group/profile-collision", ("FIRST", "SAME"), ("SECOND", "same"));
-        Assert.Throws<ArgumentException>(() => CommandLineOptions.Parse(["server", "--config-path", profiles]));
+        Assert.Throws<ArgumentException>(() => Parsed.Command(["server", "--config-path", profiles]));
     }
 
     [Fact]
     public void ProfilesThatCollideAfterGameHyphenRemovalAreRejected() {
         var path = YamlTestResources.Write(_root, "server-group/profile-collision", ("FIRST", "Host-one"), ("SECOND", "Hostone"));
-        Assert.Throws<ArgumentException>(() => CommandLineOptions.Parse(["server", "--config-path", path]));
+        Assert.Throws<ArgumentException>(() => Parsed.Command(["server", "--config-path", path]));
     }
 
     [Fact]
@@ -158,8 +158,8 @@ public sealed class ServerGroupTests : IDisposable {
     [Fact]
     public void ClientAndRegistryQueriesSkipInactiveServersSchema() {
         var path = YamlTestResources.Write(_root, "server-group/inactive");
-        Assert.IsType<ClientOptions>(CommandLineOptions.Parse(["client", "--config-path", path]));
-        Assert.IsType<ModQueryOptions>(CommandLineOptions.Parse(["mod-query", "list", "--config-path", path]));
+        Assert.IsType<ClientOptions>(Parsed.Command(["client", "--config-path", path]));
+        Assert.IsType<ModQueryOptions>(Parsed.Command(["mod-query", "list", "--config-path", path]));
     }
 
     private sealed class PendingQuery : IA2S {

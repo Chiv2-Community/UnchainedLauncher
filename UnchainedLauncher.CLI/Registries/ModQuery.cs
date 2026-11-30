@@ -5,7 +5,7 @@ using UnchainedLauncher.Core.Services.Mods.Registry;
 
 namespace UnchainedLauncher.CLI.Registries;
 
-public static class ModQuery {
+internal static class ModQuery {
     public static async Task<int> RunAsync(ModQueryOptions options, IModRegistry registry, TextWriter output, TextWriter error, CancellationToken cancellationToken) {
         cancellationToken.ThrowIfCancellationRequested();
         if (options.Operation == ModQueryOperation.List) {

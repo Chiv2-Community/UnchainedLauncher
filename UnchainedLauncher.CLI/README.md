@@ -14,6 +14,11 @@ Profile-local paks use the game's native `Saved_<suffix>/Paks` search directory.
 It uses Core for mod installation, plugin updates, signature preparation,
 process launching, DLL injection, and A2S queries.
 
+Use `help` or `--help` for the command list. `help server` and `server --help`
+show the same options. For registry commands, use `help mod-query`,
+`help dll-query get`, or `mod-query versions --help`. Query operations are verbs,
+not switches. Repeat list options once per value; singleton options cannot repeat.
+
 ## Build and run
 
 Install the .NET 10 SDK. From the repository root:
@@ -340,7 +345,8 @@ dotnet run --project UnchainedLauncher.CLI -- server --config-path "C:\Configs\s
 
 `--config-path` (or `--config-path=...`) replaces **all other launcher and game
 arguments except the required `client`/`server` subcommand**. There are no CLI
-overrides or merging. Put all intended options in the file. A `--config-path`
+overrides or merging. This includes `--help`: use `help server` or `help client`
+without the selector to inspect usage without loading the file. Put all intended options in the file. A `--config-path`
 token after the game-argument separator `--` is just a game argument, not a
 configuration selector. Relative installation and local/config registry paths
 in YAML are resolved relative to the YAML file, not the caller's working directory.

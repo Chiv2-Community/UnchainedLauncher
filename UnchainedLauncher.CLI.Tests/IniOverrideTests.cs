@@ -15,7 +15,7 @@ public sealed class IniOverrideTests : IDisposable {
 
     private ServerOptions Parse(string fixture, params (string Token, string Value)[] replacements) {
         var path = YamlTestResources.Write(_directory, "ini-overrides/" + fixture, replacements);
-        return YamlTestResources.Server(CommandLineOptions.Parse(["server", "--config-path", path]));
+        return YamlTestResources.Server(Parsed.Command(["server", "--config-path", path]));
     }
 
     [Fact]

@@ -13,7 +13,7 @@ public class LocalAddressDetectorTests {
     public async Task QueryUsesIpv4LoopbackForLocalAndWildcardAddresses(string address) {
         using var listener = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
         var port = ((IPEndPoint)listener.Client.LocalEndPoint!).Port;
-        var options = Assert.IsType<ServerOptions>(CliLaunchOptions.Parse([
+        var options = Assert.IsType<ServerOptions>(Parsed.Launch([
             "server", "--chivalry2-path", ".", "--platform", "Steam", "--local-ip", address, "--query-port", port.ToString()
         ]));
         var query = ServerLauncher.CreateQuery(options).InfoAsync();
@@ -48,10 +48,10 @@ public class LocalAddressDetectorTests {
 
     [Fact]
     public void ExplicitOverrideIsNotReplacedAndClientDoesNotGetServerLocalIp() {
-        var server = CliLaunchOptions.Parse(["server", "--chivalry2-path", ".", "--platform", "Steam", "--local-ip=192.168.50.10"]);
+        var server = Parsed.Launch(["server", "--chivalry2-path", ".", "--platform", "Steam", "--local-ip=192.168.50.10"]);
         Assert.Equal("192.168.50.10", Assert.IsType<ServerOptions>(server).Settings.LocalIp);
         Assert.Contains("--local-ip 192.168.50.10", Assert.IsType<ServerOptions>(server).ToServerLaunchOptions().ToCLIArgs().Select(arg => arg.Rendered));
-        var client = CliLaunchOptions.Parse(["client", "--chivalry2-path", ".", "--platform", "Steam"]);
+        var client = Parsed.Launch(["client", "--chivalry2-path", ".", "--platform", "Steam"]);
         Assert.IsType<ClientOptions>(client);
         Assert.True(client.ToLaunchOptions().ServerLaunchOptions.IsNone);
     }

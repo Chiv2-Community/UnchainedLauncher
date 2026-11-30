@@ -18,26 +18,26 @@ public sealed class DllQueryAndLoadingTests : IDisposable {
     [InlineData("server")]
     public void UnsafePermissionIsExplicitAndHiddenFromGeneratedHelp(string command) {
         string[] args = [command, "--chivalry2-path", ".", "--platform", "Steam"];
-        Assert.False(CliLaunchOptions.Parse(args).Shared.UnsafeLoadAllDlls);
-        Assert.True(CliLaunchOptions.Parse([.. args, UnsafeDllLoading.FlagName]).Shared.UnsafeLoadAllDlls);
-        Assert.False(CliLaunchOptions.Parse([.. args, "--", UnsafeDllLoading.FlagName]).Shared.UnsafeLoadAllDlls);
-        var help = Assert.IsType<HelpCommand>(CommandLineOptions.Parse([command, "--help"]));
-        Assert.DoesNotContain(UnsafeDllLoading.FlagName, help.HelpText);
+        Assert.False(Parsed.Launch(args).Shared.UnsafeLoadAllDlls);
+        Assert.True(Parsed.Launch([.. args, UnsafeDllLoading.FlagName]).Shared.UnsafeLoadAllDlls);
+        Assert.False(Parsed.Launch([.. args, "--", UnsafeDllLoading.FlagName]).Shared.UnsafeLoadAllDlls);
+        var help = Parsed.Help([command, "--help"]);
+        Assert.DoesNotContain(UnsafeDllLoading.FlagName, help);
     }
 
     [Fact]
     public void UnsafePermissionSurvivesAuthoritativeYamlOnlyWhenExplicitlyOnCommandLine() {
         var path = YamlTestResources.Write(_directory, "registry/defaults");
-        Assert.False(CliLaunchOptions.Parse(["client", "--config-path", path]).Shared.UnsafeLoadAllDlls);
-        Assert.True(CliLaunchOptions.Parse(["client", "--config-path", path, UnsafeDllLoading.FlagName]).Shared.UnsafeLoadAllDlls);
-        Assert.False(CliLaunchOptions.Parse(["client", "--config-path", path, "--saved-dir-suffix", UnsafeDllLoading.FlagName]).Shared.UnsafeLoadAllDlls);
+        Assert.False(Parsed.Launch(["client", "--config-path", path]).Shared.UnsafeLoadAllDlls);
+        Assert.True(Parsed.Launch(["client", "--config-path", path, UnsafeDllLoading.FlagName]).Shared.UnsafeLoadAllDlls);
+        Assert.False(Parsed.Launch(["client", "--config-path", path, "--saved-dir-suffix", UnsafeDllLoading.FlagName]).Shared.UnsafeLoadAllDlls);
         YamlTestResources.Write(_directory, "registry/unsafe-launch");
-        Assert.Throws<ArgumentException>(() => CliLaunchOptions.Parse(["client", "--config-path", path]));
+        Assert.Throws<ArgumentException>(() => Parsed.Launch(["client", "--config-path", path]));
     }
 
     [Fact]
     public void OptionValueIsNotAPermissionToken() {
-        var server = Assert.IsType<ServerOptions>(CliLaunchOptions.Parse(["server", "--chivalry2-path", ".", "--platform", "Steam", "--name", UnsafeDllLoading.FlagName]));
+        var server = Assert.IsType<ServerOptions>(Parsed.Launch(["server", "--chivalry2-path", ".", "--platform", "Steam", "--name", UnsafeDllLoading.FlagName]));
         Assert.Equal(UnsafeDllLoading.FlagName, server.Settings.Name);
         Assert.False(server.Shared.UnsafeLoadAllDlls);
     }
@@ -47,15 +47,15 @@ public sealed class DllQueryAndLoadingTests : IDisposable {
     [InlineData("--unsafe-very-dangerous-load-all-dlls=false")]
     public void PermissionIsAValueLessFlagEvenWhenYamlIgnoresOtherArguments(string flag) {
         var path = YamlTestResources.Write(_directory, "registry/defaults");
-        Assert.Throws<ArgumentException>(() => CliLaunchOptions.Parse(["server", "--config-path", path, flag]));
+        Assert.Throws<ArgumentException>(() => Parsed.Launch(["server", "--config-path", path, flag]));
         Assert.Throws<ArgumentException>(() => UnsafeDllLoading.ParseGuiArguments([flag]));
     }
 
     [Fact]
     public void DuplicatePermissionAndQueryPermissionAreRejected() {
-        Assert.Throws<ArgumentException>(() => CliLaunchOptions.Parse(["client", "--chivalry2-path", ".", "--platform", "Steam", UnsafeDllLoading.FlagName, UnsafeDllLoading.FlagName]));
+        Assert.Throws<ArgumentException>(() => Parsed.Launch(["client", "--chivalry2-path", ".", "--platform", "Steam", UnsafeDllLoading.FlagName, UnsafeDllLoading.FlagName]));
         Assert.Throws<ArgumentException>(() => UnsafeDllLoading.ParseGuiArguments([UnsafeDllLoading.FlagName, UnsafeDllLoading.FlagName]));
-        Assert.Throws<ArgumentException>(() => CommandLineOptions.Parse(["dll-query", "list", UnsafeDllLoading.FlagName]));
+        Assert.Throws<ArgumentException>(() => Parsed.Command(["dll-query", "list", UnsafeDllLoading.FlagName]));
     }
 
     [Fact]
@@ -112,30 +112,30 @@ public sealed class DllQueryAndLoadingTests : IDisposable {
     [InlineData("versions")]
     public void DllCommandsReuseOneParserAndHidePermissionInHelp(string operation) {
         var count = 0;
-        var help = Assert.IsType<HelpCommand>(CommandLineOptions.Parse(["dll-query", operation, "--help"], (parser, tokens, verbs) => {
+        var help = Parsed.Help(["dll-query", operation, "--help"], (parser, tokens, verbs) => {
             count++;
             return parser.ParseArguments(tokens, verbs);
-        }));
+        });
         Assert.Equal(1, count);
-        Assert.DoesNotContain(UnsafeDllLoading.FlagName, help.HelpText);
-        Assert.Contains("--add-registry", help.HelpText);
+        Assert.DoesNotContain(UnsafeDllLoading.FlagName, help);
+        Assert.Contains("--add-registry", help);
     }
 
     [Fact]
     public async Task DllQueryReadsExistingSchemaAndShowsIndependentDependencyKinds() {
         var local = Registry();
         var registry = new AggregateModRegistry(local, local);
-        var list = Assert.IsType<ModQueryOptions>(CommandLineOptions.Parse(["dll-query", "list"]));
+        var list = Assert.IsType<ModQueryOptions>(Parsed.Command(["dll-query", "list"]));
         Assert.Equal(RegistryPackageKind.Dll, list.Kind);
         var output = new StringWriter();
         Assert.Equal(0, await DllQuery.RunAsync(list, registry, output, new StringWriter(), CancellationToken.None));
         Assert.Contains("org/plugin\tExample plugin\tv2.0.0", output.ToString());
-        var detail = Assert.IsType<ModQueryOptions>(CommandLineOptions.Parse(["dll-query", "get", "org/plugin", "--version", "v1.0.0"]));
+        var detail = Assert.IsType<ModQueryOptions>(Parsed.Command(["dll-query", "get", "org/plugin", "--version", "v1.0.0"]));
         output = new StringWriter();
         Assert.Equal(0, await DllQuery.RunAsync(detail, registry, output, new StringWriter(), CancellationToken.None));
         foreach (var expected in new[] { "Version: v1.0.0", "Target: shared", "DLL file: Example.dll", "Hash (SHA-256): " + new string('a', 64), "Size: 12345 bytes", "org/native: >=1.0.0", "org/pak: ^1.0.0", "Release notes: Notes" })
             Assert.Contains(expected, output.ToString());
-        var versions = Assert.IsType<ModQueryOptions>(CommandLineOptions.Parse(["dll-query", "versions", "org/plugin"]));
+        var versions = Assert.IsType<ModQueryOptions>(Parsed.Command(["dll-query", "versions", "org/plugin"]));
         output = new StringWriter();
         Assert.Equal(0, await DllQuery.RunAsync(versions, registry, output, new StringWriter(), CancellationToken.None));
         Assert.Contains("v3.0.0-rc.1", output.ToString());
@@ -145,7 +145,7 @@ public sealed class DllQueryAndLoadingTests : IDisposable {
     [Fact]
     public async Task MissingAndMalformedDllMetadataAreReportedWithoutLoadingAnything() {
         var registry = new AggregateModRegistry(Registry());
-        var query = Assert.IsType<ModQueryOptions>(CommandLineOptions.Parse(["dll-query", "get", "org/missing"]));
+        var query = Assert.IsType<ModQueryOptions>(Parsed.Command(["dll-query", "get", "org/missing"]));
         Assert.Equal(1, await DllQuery.RunAsync(query, registry, new StringWriter(), new StringWriter(), CancellationToken.None));
         File.WriteAllText(Path.Combine(_directory, "dll_db", "packages", "org", "plugin.json"), "{}");
         var catalog = await DllCatalog.ReadAsync(registry, CancellationToken.None);
@@ -157,13 +157,13 @@ public sealed class DllQueryAndLoadingTests : IDisposable {
     public void DllQueryUsesConfiguredRegistriesAndQueryYamlCannotGrantUnsafePermission() {
         Registry();
         var path = YamlTestResources.Write(_directory, "registry/dll-query");
-        var query = Assert.IsType<ModQueryOptions>(CommandLineOptions.Parse(["dll-query", "get", "org/plugin", "--config-path", path, "--version", "v1.0.0"]));
+        var query = Assert.IsType<ModQueryOptions>(Parsed.Command(["dll-query", "get", "org/plugin", "--config-path", path, "--version", "v1.0.0"]));
         Assert.Equal(RegistryPackageKind.Dll, query.Kind);
         Assert.Equal(_directory, Assert.Single(query.RegistryOptions.Registries).Location.TrimEnd(Path.DirectorySeparatorChar));
         Assert.Equal("v1.0.0", query.Version);
         Assert.Equal(2, query.RegistryOptions.CreateRegistry().ModRegistries.Count);
         YamlTestResources.Write(_directory, "registry/unsafe-query");
-        Assert.Throws<ArgumentException>(() => CommandLineOptions.Parse(["dll-query", "list", "--config-path", path]));
+        Assert.Throws<ArgumentException>(() => Parsed.Command(["dll-query", "list", "--config-path", path]));
     }
 
     [Theory]

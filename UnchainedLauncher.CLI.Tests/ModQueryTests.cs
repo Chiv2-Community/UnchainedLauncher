@@ -13,7 +13,7 @@ public sealed class ModQueryTests : IDisposable {
     public ModQueryTests() => Directory.CreateDirectory(_directory);
     public void Dispose() => Directory.Delete(_directory, recursive: true);
 
-    private ModQueryOptions Parse(params string[] args) => Assert.IsType<ModQueryOptions>(CommandLineOptions.Parse(["mod-query", .. args]));
+    private ModQueryOptions Parse(params string[] args) => Assert.IsType<ModQueryOptions>(Parsed.Command(["mod-query", .. args]));
 
     [Fact]
     public void QueriesNeedNoGameInstallationAndAlwaysIncludeOfficialRegistry() {
@@ -28,7 +28,7 @@ public sealed class ModQueryTests : IDisposable {
         var calls = 0;
         var args = new List<string> { "mod-query", "get", "org/mod", "--version=v1.0.0" };
         for (var i = 0; i < 12; i++) args.Add($"--add-registry=github:owner/repo{i}");
-        var query = Assert.IsType<ModQueryOptions>(CommandLineOptions.Parse(args.ToArray(), (parser, tokens, verbs) => {
+        var query = Assert.IsType<ModQueryOptions>(Parsed.Command(args.ToArray(), (parser, tokens, verbs) => {
             calls++;
             return parser.ParseArguments(tokens, verbs);
         }));
@@ -70,7 +70,7 @@ public sealed class ModQueryTests : IDisposable {
         File.WriteAllText(path, yaml);
         var entries = Directory.GetFileSystemEntries(_directory, "*", SearchOption.AllDirectories).Order().ToArray();
 
-        var query = Assert.IsType<ModQueryOptions>(CommandLineOptions.Parse([command, "get", "org/mod", "--version", "v1.0.0", "--config-path", path]));
+        var query = Assert.IsType<ModQueryOptions>(Parsed.Command([command, "get", "org/mod", "--version", "v1.0.0", "--config-path", path]));
         Assert.Equal(command == "dll-query" ? RegistryPackageKind.Dll : RegistryPackageKind.Mod, query.Kind);
         Assert.Equal("org", query.Mod!.Org);
         Assert.Equal("v1.0.0", query.Version);
@@ -94,7 +94,7 @@ public sealed class ModQueryTests : IDisposable {
     public void QueryProjectionRetainsStrictSecretSafeErrors(string command, string invalid) {
         var path = Path.Combine(_directory, "query.yaml");
         File.WriteAllText(path, "mod-setup: {registries: []}\n" + invalid);
-        var error = Assert.Throws<ArgumentException>(() => CommandLineOptions.Parse([command, "list", "--config-path", path]));
+        var error = Assert.Throws<ArgumentException>(() => Parsed.Command([command, "list", "--config-path", path]));
         Assert.DoesNotContain("secret-value", error.Message);
     }
 
@@ -130,16 +130,16 @@ public sealed class ModQueryTests : IDisposable {
     [InlineData("mod-query", "list", "--config-path")]
     [InlineData("mod-query", "list", "--config-path=a", "--config-path=b")]
     [InlineData("mod-query", "list", "--", "game-args")]
-    public void InvalidQueryInputIsRejected(params string[] args) => Assert.Throws<ArgumentException>(() => CommandLineOptions.Parse(args));
+    public void InvalidQueryInputIsRejected(params string[] args) => Assert.Throws<ArgumentException>(() => Parsed.Command(args));
 
     [Theory]
     [InlineData("list")]
     [InlineData("get")]
     [InlineData("versions")]
     public async Task HelpDoesNotAccessRegistries(string operation) {
-        var result = Assert.IsType<HelpCommand>(CommandLineOptions.Parse(["mod-query", operation, "--help"]));
-        Assert.Contains("--add-registry", result.HelpText);
-        Assert.Contains("--config-path", result.HelpText);
+        var result = Parsed.Help(["mod-query", operation, "--help"]);
+        Assert.Contains("--add-registry", result);
+        Assert.Contains("--config-path", result);
         Assert.Equal(0, await Program.Main(["mod-query", operation, "--help"]));
     }
 

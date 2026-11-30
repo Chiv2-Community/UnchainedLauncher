@@ -15,7 +15,7 @@ public class LaunchExampleTests {
     [InlineData("client")]
     [InlineData("server")]
     public void DirectLaunchExamplesSelectPakAndDllDependencies(string command) {
-        var options = CliLaunchOptions.Parse([command, "--chivalry2-path", ".", "--platform", "Steam",
+        var options = Parsed.Launch([command, "--chivalry2-path", ".", "--platform", "Steam",
             "--dll", Plugin, "--mod", Framework, "--mod", Mod,
             .. command == "server" ? new[] { "--starting-map", "FFA_Courtyard", "--server-mod", Actor } : []]);
         AssertDependencies(options.Shared);
@@ -29,7 +29,7 @@ public class LaunchExampleTests {
     [InlineData("server.yaml")]
     [InlineData("servers.yaml")]
     public void YamlLaunchExamplesSelectPakDllAndActorDependencies(string file) {
-        var command = CommandLineOptions.Parse(["server", "--config-path", Path.Combine(AppContext.BaseDirectory, "examples", file)]);
+        var command = Parsed.Command(["server", "--config-path", Path.Combine(AppContext.BaseDirectory, "examples", file)]);
         var servers = Assert.IsType<ServerGroupOptions>(command).Servers.Select(entry => entry.Options);
         Assert.Equal(file == "servers.yaml" ? 2 : 1, servers.Count());
         Assert.All(servers, server => {

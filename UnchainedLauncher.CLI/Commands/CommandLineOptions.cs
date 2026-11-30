@@ -11,14 +11,13 @@ internal static class CommandLineOptions {
     public static Either<string, LauncherCommand> Parse(string[] args) => args switch {
         ["mod-query", .. var operation] => ParseQuery(operation, RegistryPackageKind.Mod),
         ["dll-query", .. var operation] => ParseQuery(operation, RegistryPackageKind.Dll),
-        [] => RootHelp(),
-        _ => ParseLaunch(args)
+        ["client" or "server", ..] => ParseLaunch(args),
+        _ => RootHelp()
     };
 
     private static Either<string, LauncherCommand> ParseLaunch(string[] args) {
         var separator = Array.IndexOf(args, "--");
         var inputs = separator < 0 ? args : args[..separator];
-        if (inputs is ["--help"]) return RootHelp();
         var parsed = ReadVerbs(inputs, Root);
         if (parsed is Parsed<object> { Value: LaunchVerb launch })
             return launch.Build(inputs, separator < 0 ? [] : args[(separator + 1)..]);

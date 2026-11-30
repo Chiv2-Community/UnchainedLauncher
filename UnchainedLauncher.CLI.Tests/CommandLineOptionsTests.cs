@@ -59,7 +59,7 @@ public class CommandLineOptionsTests {
     public void HelpPathsMatchTheAdvertisedGrammar(string path) {
         var words = path.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         var text = Parsed.Help([.. words, "--help"]);
-        Assert.Throws<ArgumentException>(() => CommandLineOptions.Parse(["help", .. words]));
+        Assert.Equal(Parsed.Help([]), Parsed.Help(["help", .. words]));
         if (path.Contains("query")) Assert.Contains(words.Length == 1 ? "versions" : "--add-registry", text);
         else Assert.Contains(words.Length == 0 ? "server" : "--chivalry2-path", text);
         Assert.DoesNotContain("Display version information", text);

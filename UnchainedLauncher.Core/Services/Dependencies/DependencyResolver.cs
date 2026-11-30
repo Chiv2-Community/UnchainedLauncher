@@ -36,6 +36,7 @@ public static class DependencyResolver {
         IReadOnlyList<ReleaseCoordinates> selectedPaks, IReadOnlyList<ReleaseCoordinates> selectedDlls,
         DependencyResolutionSettings settings, bool server = false,
         AvailableDependencies? available = null, CancellationToken cancellationToken = default) {
+        cancellationToken.ThrowIfCancellationRequested();
         var catalog = paks.Select(pak => new Candidate(Kind.Pak, Id(ReleaseCoordinates.FromRelease(pak)),
                 pak.Tag, pak.Version, pak.Info.EffectiveModDependencies, pak.Info.EffectivePluginDependencies, pak, null))
             .Concat(dlls.Where(dll => dll.Info?.Target is null or "shared" || dll.Info.Target == (server ? "server" : "client"))
@@ -54,10 +55,10 @@ public static class DependencyResolver {
                 throw new InvalidOperationException($"Conflicting {root.Kind} pins: {root.Id}");
             pins[root.Key] = root.Version;
         }
-        var localPaks = (available?.Paks ?? []).Select(coordinate => Id(coordinate) + ":" + coordinate.Version)
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var localDlls = (available?.Dlls ?? []).Select(coordinate => Id(coordinate) + ":" + coordinate.Version)
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var localPaks = (available?.Paks ?? []).Select(coordinate => LocalKey(Id(coordinate), coordinate.Version))
+            .ToHashSet(StringComparer.Ordinal);
+        var localDlls = (available?.Dlls ?? []).Select(coordinate => LocalKey(Id(coordinate), coordinate.Version))
+            .ToHashSet(StringComparer.Ordinal);
         var chosen = new Dictionary<string, Candidate>(StringComparer.OrdinalIgnoreCase);
         ResolvedDependencies? result = null;
         if (!Search(roots, out var error)) throw new InvalidOperationException(error);
@@ -100,7 +101,7 @@ public static class DependencyResolver {
             foreach (var candidate in candidates.Where(candidate => Accept(candidate, requirement))
                          .Where(candidate => !pinned || candidate.Tag == pin)
                          .Where(candidate => pinned || candidate.Version?.IsRelease == true || unstable && candidate.Version != null)
-                         .Where(candidate => explicitSelection || autoDownload || local.Contains(candidate.Id + ":" + candidate.Tag))) {
+                         .Where(candidate => explicitSelection || autoDownload || local.Contains(LocalKey(candidate.Id, candidate.Tag)))) {
                 chosen.Add(candidate.Key, candidate);
                 var next = candidate.Paks.Select(dependency => Edge(Kind.Pak, dependency))
                     .Concat(candidate.Dlls.Select(dependency => Edge(Kind.Dll, dependency)))
@@ -136,6 +137,7 @@ public static class DependencyResolver {
     }
 
     private static string Id(ReleaseCoordinates coordinate) => coordinate.Org + "/" + coordinate.ModuleName;
+    private static string LocalKey(string id, string tag) => id.ToUpperInvariant() + ":" + tag;
     private static Requirement Edge(Kind kind, Dependency dependency) =>
         new(kind, dependency.Organization + "/" + dependency.RepoName, dependency.Version, false);
     private static bool Accept(Candidate candidate, Requirement requirement) => requirement.Exact

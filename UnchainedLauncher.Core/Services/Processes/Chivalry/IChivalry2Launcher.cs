@@ -1,6 +1,7 @@
 using LanguageExt;
 using LanguageExt.Common;
 using System.Diagnostics;
+using UnchainedLauncher.Core.Services.Dependencies;
 using UnchainedLauncher.Core.Services.Mods.Registry;
 using UnchainedLauncher.Core.Utilities;
 
@@ -50,6 +51,7 @@ public record LaunchOptions(
     Option<ServerLaunchOptions> ServerLaunchOptions
 ) {
     public IReadOnlyList<ReleaseCoordinates> EnabledDlls { get; init; } = [];
+    public DependencyResolutionSettings Dependencies { get; init; } = new();
     public IReadOnlyList<CLIArg> ToCLIArgs() {
         var args = new List<CLIArg> {
             new RawArgs(LaunchArgs),

@@ -138,7 +138,7 @@ public sealed class DllResolutionTests {
         if (reverse) Array.Reverse(roots);
         var error = Assert.Throws<InvalidOperationException>(() => DllManager.Resolve(
             [Package(core), Package(dependency), Package(plugin)], roots, false, false));
-        Assert.StartsWith("Cyclic DLL dependency:", error.Message);
+        Assert.StartsWith("Dll dependencies contain a cycle:", error.Message);
     }
 
     [Fact]
@@ -171,7 +171,7 @@ public sealed class DllResolutionTests {
         DllCatalogEntry[] packages = [Package(core), Package(older, newer), Package(first), Package(second)];
         if (conflict) {
             var error = Assert.Throws<InvalidOperationException>(() => DllManager.Resolve(packages, roots, false, false));
-            Assert.Equal("Conflicting DLL requirements: org/dependency", error.Message);
+            Assert.StartsWith("Incompatible Dll dependency: org/dependency", error.Message);
         }
         else Assert.Equal(reverse ? new[] { core, older, second, first } : new[] { core, older, first, second },
             DllManager.Resolve(packages, roots, false, false));
@@ -231,8 +231,8 @@ public sealed class DllResolutionTests {
         var core = Release("Chiv2-Community/UnchainedPlugin", dependencies: [new Dependency("https://github.com/org/dependency", ">=2.0.0")]);
         DllCatalogEntry[] packages = missingPackage ? [Package(core)] : [Package(core), Package(Release("org/dependency"))];
         var error = Assert.Throws<InvalidOperationException>(() => DllManager.Resolve(packages, [], false, false));
-        Assert.Equal(missingPackage ? "DLL package not found: org/dependency"
-            : "DLL release not found for launch target: org/dependency:>=2.0.0", error.Message);
+        Assert.Equal(missingPackage ? "Missing Dll dependency for launch target: org/dependency"
+            : "No compatible Dll dependency: org/dependency >=2.0.0", error.Message);
     }
 
     [Theory]

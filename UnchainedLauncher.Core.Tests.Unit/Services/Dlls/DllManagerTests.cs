@@ -993,7 +993,7 @@ namespace UnchainedLauncher.Core.Tests.Unit.Services.Dlls {
             };
             var prepare = typeof(DllManager).GetMethod("PrepareAsync",
                 System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
-            await Assert.ThrowsAsync<IOException>(() => (Task)prepare.Invoke(manager, [false, false, publishing, CancellationToken.None])!);
+            await Assert.ThrowsAsync<IOException>(() => (Task)prepare.Invoke(manager, [false, false, publishing, CancellationToken.None, null])!);
             Assert.True(reached);
             Assert.Equal("unknown user version", File.ReadAllText(installed));
             Assert.Equal(_binary, File.ReadAllBytes(cache));

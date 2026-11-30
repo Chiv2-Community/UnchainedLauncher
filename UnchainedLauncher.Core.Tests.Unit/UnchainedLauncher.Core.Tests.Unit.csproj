@@ -48,7 +48,7 @@
   <ItemGroup Condition="'$(PortableBuild)' == 'true'">
     <Compile Include="Usings.cs" />
     <Compile Include="Portable/**/*.cs" />
-    <Compile Include="Services/DllTargetPlannerTests.cs" />
+    <Compile Include="Services/DependencyResolverTests.cs" />
   </ItemGroup>
   <ItemGroup Condition="'$(PortableBuild)' != 'true'">
     <Content Include="TestData/**/*">

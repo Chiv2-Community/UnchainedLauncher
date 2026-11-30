@@ -1,4 +1,5 @@
 using UnchainedLauncher.Core.JsonModels.ModMetadata;
+using UnchainedLauncher.Core.Services.Dlls;
 using UnchainedLauncher.Core.Services.Mods;
 using UnchainedLauncher.Core.Services.Mods.Registry;
 
@@ -110,7 +111,13 @@ public sealed class PakLaunchPlanTests : IDisposable {
         Assert.Equal([leaf, root], first.Releases);
         root.Info.Dependencies!.Clear();
         root.Info.PluginDependencies!.Add(Requires("leaf"));
-        var second = PakLaunchPlan.Create(manager);
+        Assert.Throws<InvalidOperationException>(() => PakLaunchPlan.Create(manager));
+        using var http = new HttpClient();
+        var plugin = new DllRelease("org", "leaf", "1.0.0", "https://example.test/leaf.dll",
+            new string('a', 64), 3, Tag: "v1.0.0");
+        var plugins = DllManager.CreateForLaunch(Path.Combine(_paks.FullName, "Plugins"),
+            [plugin], [plugin], http, () => []);
+        var second = PakLaunchPlan.Create(manager, plugins: plugins);
         Assert.NotSame(first, second);
         Assert.Equal([root], second.Releases);
     }

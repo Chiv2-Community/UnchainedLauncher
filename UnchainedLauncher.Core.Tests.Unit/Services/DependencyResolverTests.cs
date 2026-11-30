@@ -22,8 +22,8 @@ public class DependencyResolverTests {
         var leaf = Dll("leaf");
         var result = DependencyResolver.Resolve([first, second], [plugin, leaf],
             [Pin("first")], [], new());
-        Assert.Equal(new[] { first, second }.ToHashSet(), result.Paks.ToHashSet());
-        Assert.Equal(new[] { plugin, leaf }.ToHashSet(), result.Dlls.ToHashSet());
+        Assert.True(new[] { first, second }.ToHashSet().SetEquals(result.Paks));
+        Assert.True(new[] { plugin, leaf }.ToHashSet().SetEquals(result.Dlls));
     }
 
     [Fact]
@@ -136,6 +136,25 @@ public class DependencyResolverTests {
     }
 
     [Fact]
+    public void DownloadPolicyCanChooseAnOlderLocallyAvailableDependency() {
+        var pak = Pak("pak", dlls: [Dep("plugin", ">=1.0.0")]);
+        var older = Dll("plugin");
+        var newer = Dll("plugin", "2.0.0");
+        var result = DependencyResolver.Resolve([pak], [older, newer], [Pin("pak")], [],
+            new(AutomaticallyDownloadDllDependencies: false),
+            available: new([], [Pin("plugin", older.Tag!)]));
+        Assert.Same(older, Assert.Single(result.Dlls));
+    }
+
+    [Fact]
+    public void SameKindCycleCanBacktrackToAnAcyclicRelease() {
+        var older = Dll("plugin");
+        var cyclic = Dll("plugin", "2.0.0", dlls: [Dep("plugin", ">=1.0.0")]);
+        Assert.Same(older, Assert.Single(DependencyResolver.Resolve([], [older, cyclic], [],
+            [Pin("plugin")], new()).Dlls));
+    }
+
+    [Fact]
     public void PrereleaseAndTargetPoliciesApplyAcrossKinds() {
         var pak = Pak("pak", dlls: [Dep("plugin", ">=1.0.0")]);
         var unstable = Dll("plugin", "2.0.0-rc.1");
@@ -145,6 +164,17 @@ public class DependencyResolverTests {
         var server = Dll("plugin") with { Info = Dll("plugin").Info! with { Target = "server" } };
         Assert.Throws<InvalidOperationException>(() => DependencyResolver.Resolve([pak], [server], [Pin("pak")], [], new()));
         Assert.Single(DependencyResolver.Resolve([pak], [server], [Pin("pak")], [], new(), server: true).Dlls);
+    }
+
+    [Fact]
+    public void PakPrereleasesRequirePermissionUnlessExplicitlyPinned() {
+        var pak = Pak("pak", "2.0.0-rc.1");
+        var dll = Dll("plugin", paks: [Dep("pak", ">=1.0.0")]);
+        Assert.Throws<InvalidOperationException>(() => DependencyResolver.Resolve([pak], [dll], [], [Pin("plugin")], new()));
+        Assert.Same(pak, Assert.Single(DependencyResolver.Resolve([pak], [dll], [], [Pin("plugin")],
+            new(AllowUnstablePaks: true)).Paks));
+        Assert.Same(pak, Assert.Single(DependencyResolver.Resolve([pak], [dll], [Pin("pak", pak.Tag)],
+            [Pin("plugin")], new()).Paks));
     }
 
     [Theory]
@@ -175,7 +205,9 @@ public class DependencyResolverTests {
     private static DllRelease Dll(string name, string version = "1.0.0", Dependency[]? paks = null, Dependency[]? dlls = null) =>
         new("org", name, version, "https://example.test/plugin.dll", new string('a', 64), 3,
             new PluginInfo(name, "test", []) {
-                RepoUrl = "https://github.com/org/" + name, Target = "shared",
-                ModDependencies = paks, PluginDependencies = dlls
+                RepoUrl = "https://github.com/org/" + name,
+                Target = "shared",
+                ModDependencies = paks,
+                PluginDependencies = dlls
             }, "v" + version);
 }

@@ -232,7 +232,7 @@ namespace UnchainedLauncher.Core.Services.Mods {
 
         /// <summary>
         /// Best-effort UI projection; tolerates incomplete metadata and ignores version constraints.
-        /// Launch preparation must use PakLaunchPlan instead.
+        /// Launch preparation must use the shared dependency resolver instead.
         /// </summary>
         public static IEnumerable<Release> GetEnabledAndDependencyReleases(this IModManager modManager, bool includeDependencies = true,
             IEnumerable<Release>? roots = null) {
@@ -328,7 +328,8 @@ namespace UnchainedLauncher.Core.Services.Mods {
         public static IAsyncEnumerable<Either<Error, ManagedPak>> InstallMods(
             this IModManager modManager,
             IReadOnlyList<Release> sortedReleases,
-            Option<AccumulatedMemoryProgress> progress) {
+            Option<AccumulatedMemoryProgress> progress,
+            Func<Release, bool>? allowDownload = null) {
 
             // Create install requests with download writers
             var installRequests = sortedReleases
@@ -336,9 +337,9 @@ namespace UnchainedLauncher.Core.Services.Mods {
                     var coords = ReleaseCoordinates.FromRelease(release);
                     return new ModInstallRequest(
                         coords,
-                        outputPath => modManager.ModRegistry
-                            .DownloadPak(coords, outputPath)
-                            .MapLeft(e => Error.New(e)),
+                        outputPath => allowDownload?.Invoke(release) == false
+                            ? LeftAsync<Error, FileWriter>(Error.New($"Automatic dependency downloads are disabled: {coords}"))
+                            : modManager.ModRegistry.DownloadPak(coords, outputPath).MapLeft(e => Error.New(e)),
                         release.ReleaseHash
                     );
                 });

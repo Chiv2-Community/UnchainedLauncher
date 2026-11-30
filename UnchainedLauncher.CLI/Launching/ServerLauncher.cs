@@ -1,5 +1,4 @@
 using StructuredINI;
-using System.Net;
 using UnchainedLauncher.CLI.Configuration;
 using UnchainedLauncher.CLI.Launching.Proton;
 using UnchainedLauncher.CLI.Terminal;
@@ -10,7 +9,6 @@ using UnchainedLauncher.Core.Services.Mods;
 using UnchainedLauncher.Core.Services.Mods.Registry;
 using UnchainedLauncher.Core.Services.Processes.Chivalry;
 using UnchainedLauncher.Core.Services.Processes.Chivalry.LaunchPreparers;
-using UnchainedLauncher.Core.Services.Server.A2S;
 using UnchainedLauncher.Core.Utilities;
 
 namespace UnchainedLauncher.CLI.Launching;
@@ -49,7 +47,7 @@ internal static class ServerLauncher {
             if (options.Proton != null) {
                 var prepared = await preparer.PrepareLaunch(request.ToLaunchOptions());
                 if (prepared.IsNone) throw new InvalidOperationException("Launch preparation was cancelled.");
-                return await ProtonGameLauncher.LaunchAsync(request, prepared.IfNone(request.ToLaunchOptions()), pluginUpdater, cancellationToken, output, error);
+                return await ProtonGameLauncher.LaunchAsync(request, prepared.IfNone(request.ToLaunchOptions()), pluginUpdater.GetProtonDlls(), cancellationToken, output, error);
             }
             return await NativeGameLauncher.LaunchAsync(executable, options.Chivalry2Path,
                 request.ToLaunchOptions(), preparer, pluginUpdater, forwardConsole: request is ServerOptions, output, error);
@@ -137,11 +135,5 @@ internal static class ServerLauncher {
         }
         if (manager.GetLatestRelease(CommonMods.UnchainedMods).IsNone)
             throw new InvalidOperationException("The registry must provide a stable Chiv2-Community/Unchained-Mods release.");
-    }
-
-    public static IA2S CreateQuery(ServerOptions options) {
-        var address = options.Settings.LocalIp is null ? IPAddress.Loopback : IPAddress.Parse(options.Settings.LocalIp);
-        if (address.Equals(IPAddress.Any)) address = IPAddress.Loopback;
-        return new A2S(new IPEndPoint(address, options.Settings.QueryPort));
     }
 }

@@ -4,9 +4,9 @@ using UnchainedLauncher.Core.Services.Processes.Chivalry;
 
 namespace UnchainedLauncher.CLI.Commands;
 
-[Verb("server", HelpText = "Launch and monitor an Unchained server.")]
+[Verb("server", HelpText = "Launch an Unchained server and stream its output.")]
 internal sealed class ServerVerb : LaunchVerb {
-    [Option("no-spawn-console", HelpText = "Prevent plugin console creation without attaching stdout/stderr.")] public bool NoSpawnConsole { get; set; }
+    [Option("no-spawn-console", HelpText = "Prevent plugin console creation while keeping stdout/stderr attached.")] public bool NoSpawnConsole { get; set; }
     [Option("name", HelpText = "Server name.")] public string? Name { get; set; }
     [Option("description", HelpText = "Description / MOTD.")] public string? Description { get; set; }
     [Option("starting-map", Min = 1, Max = 1, HelpText = "Initial map.")] public IEnumerable<string> StartingMap { get; set; } = [];

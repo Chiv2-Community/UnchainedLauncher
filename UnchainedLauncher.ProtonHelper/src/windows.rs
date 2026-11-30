@@ -291,6 +291,9 @@ pub(super) fn launch(request: &Request, directory: &Path) -> Result<u32> {
                     let mut code = 0;
                     GetExitCodeProcess(game.process.0, &mut code)?;
                     game.finished = true;
+                    if request.server {
+                        fs::write(directory.join("exit-code"), code.to_string())?;
+                    }
                     return Ok(code);
                 }
                 WAIT_TIMEOUT => {}

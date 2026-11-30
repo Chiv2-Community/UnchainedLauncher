@@ -5,7 +5,7 @@ using UnchainedLauncher.Core.Services.Processes.Chivalry;
 using Xunit;
 
 using UnchainedLauncher.CLI.Tests.Configuration.Yaml;
-namespace UnchainedLauncher.CLI.Tests;
+namespace UnchainedLauncher.CLI.Tests.Configuration.Ini;
 
 public sealed class IniOverrideTests : IDisposable {
     private readonly string _directory = Path.Combine(Environment.GetEnvironmentVariable("TMPDIR") ?? Path.GetTempPath(), "ini-overrides-" + Guid.NewGuid().ToString("N"));

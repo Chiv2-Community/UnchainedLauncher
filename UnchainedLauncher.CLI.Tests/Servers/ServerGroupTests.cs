@@ -5,7 +5,7 @@ using UnchainedLauncher.CLI.Launching;
 using Xunit;
 
 using UnchainedLauncher.CLI.Tests.Configuration.Yaml;
-namespace UnchainedLauncher.CLI.Tests;
+namespace UnchainedLauncher.CLI.Tests.Servers;
 
 [Collection("Installation directory")]
 public sealed class ServerGroupTests : IDisposable {

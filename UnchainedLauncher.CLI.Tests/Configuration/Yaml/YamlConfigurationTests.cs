@@ -7,8 +7,7 @@ using UnchainedLauncher.Core.JsonModels;
 using UnchainedLauncher.Core.Services.Mods.Registry;
 using Xunit;
 
-using UnchainedLauncher.CLI.Tests.Configuration.Yaml;
-namespace UnchainedLauncher.CLI.Tests;
+namespace UnchainedLauncher.CLI.Tests.Configuration.Yaml;
 
 [Collection("Installation directory")]
 public class YamlConfigurationTests : IDisposable {
@@ -336,7 +335,7 @@ public class YamlConfigurationTests : IDisposable {
         Assert.False(options.Shared.UpdatePlugin);
         Assert.True(options.Shared.AllowUnstablePlugin);
         var plain = Load("empty-packages");
-        var official = Assert.Single(ServerLauncher.CreateRegistry(plain).ModRegistries);
+        var official = Assert.Single(plain.Shared.RegistryOptions.CreateRegistry().ModRegistries);
         Assert.IsType<GithubModRegistry>(official);
         Assert.Equal("Chiv2-Community", ((GithubModRegistry)official).Organization);
     }

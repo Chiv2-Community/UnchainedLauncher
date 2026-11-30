@@ -17,7 +17,6 @@ internal static class ServerLauncher {
     public static async Task<LaunchedGame> LaunchAsync(CliLaunchOptions request, CancellationToken cancellationToken,
         Stream? output = null, Stream? error = null) {
         var options = request.Shared;
-        await ProtonRuntime.ConfigureAsync(request, cancellationToken);
         var executable = Path.Combine(options.Chivalry2Path, FilePaths.GameBinPath);
         var basePakPath = Path.Combine(options.Chivalry2Path, FilePaths.PakDir);
         if (!File.Exists(executable)) throw new FileNotFoundException("Chivalry 2 shipping executable was not found. Check --chivalry2-path.", executable);
@@ -26,7 +25,7 @@ internal static class ServerLauncher {
         await PluginLogging.PrepareAsync(request, cancellationToken);
         await MapProfileIni.PrepareAsync(request, cancellationToken);
 
-        var registry = CreateRegistry(request);
+        var registry = options.RegistryOptions.CreateRegistry();
 
         return await InInstallationDirectoryAsync(request, async () => {
             // Ownership/cache come from this profile; selection comes only from the request.
@@ -38,7 +37,7 @@ internal static class ServerLauncher {
                 foreach (var problem in fetched.Errors) Console.Error.WriteLine(problem.Message);
                 throw new InvalidOperationException("Registry loading failed; refusing to launch with incomplete metadata.");
             }
-            ValidateReleases(manager, options.Mods);
+            ProfileLaunchPreparer.ValidateReleases(manager, options.Mods);
 
             if (options.Platform == InstallationType.Steam) {
                 var appIdPath = Path.Combine(options.Chivalry2Path, FilePaths.SteamAppIdPath);
@@ -46,49 +45,30 @@ internal static class ServerLauncher {
             }
             var pluginUpdater = CreateDllSession(request, registry, manager, cancellationToken);
             var preparer = CreateLaunchPreparer(request, manager, pluginUpdater, cancellationToken);
+            var launch = request.ToLaunchOptions();
             if (options.Proton != null) {
-                var prepared = await preparer.PrepareLaunch(request.ToLaunchOptions());
+                var prepared = await preparer.PrepareLaunch(launch);
                 if (prepared.IsNone) throw new InvalidOperationException("Launch preparation was cancelled.");
-                return await ProtonGameLauncher.LaunchAsync(request, prepared.IfNone(request.ToLaunchOptions()), pluginUpdater.GetProtonDlls(), cancellationToken, output, error);
+                return await ProtonGameLauncher.LaunchAsync(request, prepared.IfNone(launch), pluginUpdater.GetProtonDlls(), cancellationToken, output, error);
             }
             return await NativeGameLauncher.LaunchAsync(executable, options.Chivalry2Path,
-                request.ToLaunchOptions(), preparer, pluginUpdater, forwardConsole: request is ServerOptions, output, error);
+                launch, preparer, pluginUpdater, forwardConsole: request is ServerOptions, output, error);
         });
     }
 
     internal static IChivalry2LaunchPreparer<LaunchOptions> CreateLaunchPreparer(CliLaunchOptions request,
         ModManager manager, DllLaunchSession pluginUpdater,
         CancellationToken cancellationToken = default) {
-        var dialogue = new ConsoleDialogue();
-        var modInstaller = new Chivalry2ModsInstaller(manager, dialogue, preparePlan: (roots, _) => {
-            ValidateRequestedReleases(manager, request.Shared.Mods);
-            foreach (var coordinate in request.Shared.Mods) {
-                if (!roots.Any(coordinate.Matches))
-                    throw new InvalidOperationException($"Requested mod pin changed during preparation: {coordinate}");
-            }
-            return pluginUpdater.GetPakPlan(roots);
-        });
-        var signing = SigPreparer.CreateForProfile(manager.PakDir, dialogue);
-        var checkpoint = Chivalry2LaunchPreparer.Create<LaunchOptions>(launch => {
-            cancellationToken.ThrowIfCancellationRequested();
-            return launch;
-        });
-        return checkpoint.AndThen(pluginUpdater)
-            .AndThen(checkpoint).AndThen(modInstaller)
-            .AndThen(checkpoint).Sub(signing)
+        return ProfileLaunchPreparer.Create(manager, request.Shared.Mods, pluginUpdater, new ConsoleDialogue(), cancellationToken)
             .AndThen(Chivalry2LaunchPreparer.Create<LaunchOptions>(launch => {
-                cancellationToken.ThrowIfCancellationRequested();
                 InitializeServerProfile(request);
                 return launch;
             }));
     }
 
-    internal static AggregateModRegistry CreateRegistry(CliLaunchOptions options) =>
-        options.Shared.RegistryOptions.CreateRegistry();
-
     internal static ModManager CreateModManager(CliLaunchOptions request, AggregateModRegistry registry, CancellationToken cancellationToken = default) {
         return LegacyOwnershipMigration.LoadProfile(request.InstancePaths.ModMetadata, registry,
-            request.InstancePaths.CreatePakDir(request.Shared.Chivalry2Path, cancellationToken),
+            request.InstancePaths.CreatePakDir(request.Shared.Chivalry2Path, cancellationToken: cancellationToken),
             request.Shared.Mods.Distinct()).Manager;
     }
 
@@ -132,17 +112,4 @@ internal static class ServerLauncher {
         }
     }
 
-    public static void ValidateReleases(IModManager manager, IEnumerable<ReleaseCoordinates> requested) {
-        ValidateRequestedReleases(manager, requested);
-        PakLaunchPlan.Create(manager);
-    }
-
-    private static void ValidateRequestedReleases(IModManager manager, IEnumerable<ReleaseCoordinates> requested) {
-        foreach (var coordinate in requested) {
-            if (manager.GetRelease(coordinate).IsNone)
-                throw new ArgumentException($"Requested mod release was not found: {coordinate.Org}/{coordinate.ModuleName}:{coordinate.Version}");
-        }
-        if (manager.GetLatestRelease(CommonMods.UnchainedMods).IsNone)
-            throw new InvalidOperationException("The registry must provide a stable Chiv2-Community/Unchained-Mods release.");
-    }
 }

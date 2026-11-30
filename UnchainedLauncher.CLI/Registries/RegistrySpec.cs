@@ -31,16 +31,9 @@ public sealed record RegistrySpec(string Kind, string Location) {
         // against the configuration's directory instead, without changing process CWD.
         var result = Core.Utilities.JsonHelpers.Deserialize<ModRegistryMetadata>(File.ReadAllText(Location));
         if (!result.Success) throw new ArgumentException($"Invalid registry configuration: {Location}", result.Exception);
-        return ModRegistryCodec.ToClassType(ResolvePaths(result.Result!, Path.GetDirectoryName(Location)!));
+        var directory = Path.GetDirectoryName(Location)!;
+        return ModRegistryCodec.ToClassType(result.Result!, path => RequireLocalDirectory(Path.GetFullPath(path, directory)));
     }
-
-    private static ModRegistryMetadata ResolvePaths(ModRegistryMetadata metadata, string directory) => metadata switch {
-        LocalModRegistryMetadata local => local with { PakReleaseDir = RequireLocalDirectory(Path.GetFullPath(local.PakReleaseDir, directory)) },
-        AggregateModRegistryMetadata aggregate => aggregate with {
-            Registries = aggregate.Registries.Select(r => ResolvePaths(r, directory)).ToArray()
-        },
-        _ => metadata
-    };
 
     private static string RequireLocalDirectory(string path) => Directory.Exists(path) ? path
         : throw new DirectoryNotFoundException($"Local registry directory does not exist: {path}");

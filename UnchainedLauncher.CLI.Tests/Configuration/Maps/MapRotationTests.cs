@@ -4,7 +4,7 @@ using UnchainedLauncher.CLI.Launching;
 using Xunit;
 
 using UnchainedLauncher.CLI.Tests.Configuration.Yaml;
-namespace UnchainedLauncher.CLI.Tests;
+namespace UnchainedLauncher.CLI.Tests.Configuration.Maps;
 
 public sealed class MapRotationTests : IDisposable {
     private readonly string _root = Path.Combine(Environment.GetEnvironmentVariable("TMPDIR") ?? Path.GetTempPath(), "map-rotation-" + Guid.NewGuid().ToString("N"));

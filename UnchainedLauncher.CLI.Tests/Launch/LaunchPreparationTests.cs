@@ -49,8 +49,8 @@ public sealed class LaunchPreparationTests : IDisposable {
         using var stop = new CancellationTokenSource();
         using var client = new HttpClient(new DownloadHandler(() => { if (cancelDuringDllDownload) stop.Cancel(); }));
         async Task<LanguageExt.Option<LaunchOptions>> Prepare() {
-            var result = await ProfileLaunchPreparer.PrepareAsync(request.ToLaunchOptions(), manager, registry,
-                request.InstancePaths.Plugins, new ConsoleDialogue(), stop.Token, client, Path.Combine(_directory, "dll-cache"));
+            var result = await new Chivalry2ModsInstaller(request.InstancePaths.Plugins, manager, new ConsoleDialogue(),
+                stop.Token, client, Path.Combine(_directory, "dll-cache")).PrepareAsync(request.ToLaunchOptions());
             return result is null ? LanguageExt.Option<LaunchOptions>.None : result.Options;
         }
         if (cancelDuringDllDownload) {
@@ -106,7 +106,7 @@ public sealed class LaunchPreparationTests : IDisposable {
         var registry = new AggregateModRegistry(local);
         var manager = ServerLauncher.CreateModManager(request, registry);
         Assert.False((await manager.UpdateModsList()).HasErrors);
-        ProfileLaunchPreparer.ValidateReleases(manager, request.Shared.Core.EnabledReleases);
+        Chivalry2ModsInstaller.ValidateReleases(manager, request.Shared.Core.EnabledReleases);
         Assert.Empty(manager.EnabledModReleaseCoordinates);
 
         using var client = new HttpClient(new DownloadHandler());
@@ -114,9 +114,8 @@ public sealed class LaunchPreparationTests : IDisposable {
         DllManager? dlls = null;
         using var diagnostics = new StringWriter();
         async Task<LanguageExt.Option<LaunchOptions>> Prepare() {
-            var result = await ProfileLaunchPreparer.PrepareAsync(request.ToLaunchOptions(), manager, registry, plugins,
-                new ConsoleDialogue(new StringReader(""), diagnostics, () => false),
-                client: client, cacheDirectory: Path.Combine(_directory, "dll-cache"));
+            var result = await new Chivalry2ModsInstaller(plugins, manager, new ConsoleDialogue(new StringReader(""), diagnostics, () => false),
+                client: client, cacheDirectory: Path.Combine(_directory, "dll-cache")).PrepareAsync(request.ToLaunchOptions());
             dlls = result?.Dlls;
             return result is null ? LanguageExt.Option<LaunchOptions>.None : result.Options;
         }
@@ -145,7 +144,6 @@ public sealed class LaunchPreparationTests : IDisposable {
                 new DllInjector(dlls!).GetProtonDlls(prepared.ServerLaunchOptions.IsSome)).Message);
             Assert.Equal(paks, Directory.GetFiles(request.InstancePaths.Paks, "*.pak"));
         }
-        Assert.Equal(!hasTransitiveDependency || dependencyPublished, File.Exists(Path.Combine(plugins, "dll_manager.json")));
         Assert.Equal(!hasTransitiveDependency || dependencyPublished, manager.EnabledModReleaseCoordinates.Any(coordinate =>
             coordinate.Org == "org" && coordinate.ModuleName == "required" && coordinate.Version == "v1.0.0"));
     }
@@ -183,22 +181,22 @@ public sealed class LaunchPreparationTests : IDisposable {
         var selected = new ReleaseCoordinates("org", "a", "v1.0.0");
         if (validateDirectly) {
             manager.EnableModRelease(selected);
-            if (graph == "acyclic") ProfileLaunchPreparer.ValidateReleases(manager, [selected]);
+            if (graph == "acyclic") Chivalry2ModsInstaller.ValidateReleases(manager, [selected]);
             else Assert.Contains("cycle", Assert.Throws<InvalidOperationException>(() =>
                 PakLaunchPlan.Create(manager)).Message);
             Assert.Empty(Directory.GetFiles(request.InstancePaths.Paks, "*.pak"));
             return;
         }
-        ProfileLaunchPreparer.ValidateReleases(manager, []);
+        Chivalry2ModsInstaller.ValidateReleases(manager, []);
 
         var unknown = Path.Combine(request.InstancePaths.Paks, "unknown.pak");
         File.WriteAllText(unknown, "preserve unknown bytes");
         using var client = new HttpClient(new DownloadHandler());
         using var diagnostics = new StringWriter();
         async Task<LanguageExt.Option<LaunchOptions>> Prepare() {
-            var result = await ProfileLaunchPreparer.PrepareAsync(request.ToLaunchOptions(), manager, registry,
-                Path.Combine(_directory, "plugins"), new ConsoleDialogue(new StringReader(""), diagnostics, () => false), client: client,
-                cacheDirectory: Path.Combine(_directory, "dll-cache"));
+            var result = await new Chivalry2ModsInstaller(Path.Combine(_directory, "plugins"), manager,
+                new ConsoleDialogue(new StringReader(""), diagnostics, () => false),
+                client: client, cacheDirectory: Path.Combine(_directory, "dll-cache")).PrepareAsync(request.ToLaunchOptions());
             return result is null ? LanguageExt.Option<LaunchOptions>.None : result.Options;
         }
         var cachePath = request.InstancePaths.ModMetadata;
@@ -256,16 +254,15 @@ public sealed class LaunchPreparationTests : IDisposable {
         var registry = new AggregateModRegistry(local);
         var manager = ServerLauncher.CreateModManager(request, registry);
         Assert.False((await manager.UpdateModsList()).HasErrors);
-        ProfileLaunchPreparer.ValidateReleases(manager, request.Shared.Core.EnabledReleases);
+        Chivalry2ModsInstaller.ValidateReleases(manager, request.Shared.Core.EnabledReleases);
         var original = manager.EnabledModReleaseCoordinates.ToArray();
         Assert.Equal(2, request.Shared.Core.EnabledDlls.Count);
         using var client = new HttpClient(new DownloadHandler());
         var plugins = Path.Combine(_directory, "plugins");
         using var diagnostics = new StringWriter();
         async Task<LanguageExt.Option<LaunchOptions>> Prepare() {
-            var result = await ProfileLaunchPreparer.PrepareAsync(request.ToLaunchOptions(), manager, registry, plugins,
-                new ConsoleDialogue(new StringReader(""), diagnostics, () => false),
-                client: client, cacheDirectory: Path.Combine(_directory, "dll-cache"));
+            var result = await new Chivalry2ModsInstaller(plugins, manager, new ConsoleDialogue(new StringReader(""), diagnostics, () => false),
+                client: client, cacheDirectory: Path.Combine(_directory, "dll-cache")).PrepareAsync(request.ToLaunchOptions());
             return result is null ? LanguageExt.Option<LaunchOptions>.None : result.Options;
         }
         var cachePath = request.InstancePaths.ModMetadata;
@@ -279,7 +276,6 @@ public sealed class LaunchPreparationTests : IDisposable {
             var saved = new ModManagerCodec(registry).Deserialize(File.ReadAllText(cachePath)).Result!;
             Assert.Equal(original, saved.EnabledModReleaseCoordinates);
             Assert.Empty(Assert.IsType<PakDir>(saved.PakDir).ManagedPaks);
-            Assert.False(File.Exists(Path.Combine(plugins, "dll_manager.json")));
         }
         else {
             Assert.True((await Prepare()).IsSome);
@@ -287,7 +283,6 @@ public sealed class LaunchPreparationTests : IDisposable {
             Assert.Single(manager.EnabledModReleaseCoordinates.Where(c => c.ModuleName == "shared"));
             Assert.Equal(3, Directory.GetFiles(request.InstancePaths.Paks, "*.pak").Length);
             Assert.True(File.Exists(cachePath));
-            Assert.True(File.Exists(Path.Combine(plugins, "dll_manager.json")));
         }
     }
 

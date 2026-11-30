@@ -3,7 +3,7 @@ using log4net;
 using UnchainedLauncher.Core.Services.Dlls;
 
 namespace UnchainedLauncher.Core.Services.Processes.Chivalry.LaunchPreparers {
-    public sealed partial class DllLaunchPreparer(DllManager manager, IUserDialogueSpawner dialogue) : IChivalry2LaunchPreparer<LaunchOptions> {
+    public sealed class DllLaunchPreparer(DllManager manager, IUserDialogueSpawner dialogue) : IChivalry2LaunchPreparer<LaunchOptions> {
         public async Task<Option<LaunchOptions>> PrepareLaunch(LaunchOptions options) {
             try {
                 var server = options.ServerLaunchOptions.IsSome;

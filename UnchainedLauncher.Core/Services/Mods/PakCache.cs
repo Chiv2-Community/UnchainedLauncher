@@ -12,16 +12,25 @@ namespace UnchainedLauncher.Core.Services.Mods;
 public sealed class PakCache(string root) {
     public string Root { get; } = Path.GetFullPath(root);
 
+    public bool Contains(string hash) {
+        try { Validate(ObjectPath(hash), hash); return true; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+    }
+
+    private string ObjectPath(string hash) {
+        if (!Regex.IsMatch(hash, "\\A[a-fA-F0-9]{128}\\z"))
+            throw new InvalidDataException("A SHA-512 release hash is required for cached paks.");
+        return Path.Combine(Root, hash.ToLowerInvariant(), "mod.pak");
+    }
+
     public EitherAsync<Error, Unit> Install(ModInstallRequest request, string destination,
         Option<IProgress<double>> progress, CancellationToken cancellationToken = default) => TryAsync(async () => {
             cancellationToken.ThrowIfCancellationRequested();
-            var hash = request.Hash?.ToLowerInvariant();
-            if (hash is null || !Regex.IsMatch(hash, "\\A[a-f0-9]{128}\\z"))
-                throw new InvalidDataException("A SHA-512 release hash is required for cached paks.");
-            var directory = Path.Combine(Root, hash);
+            var hash = request.Hash?.ToLowerInvariant() ?? "";
+            var cached = ObjectPath(hash);
+            var directory = Path.GetDirectoryName(cached)!;
             Directory.CreateDirectory(directory);
             using var lease = await AssetCacheFiles.LockAsync(Path.Combine(directory, ".lock"), cancellationToken);
-            var cached = Path.Combine(directory, "mod.pak");
             if (!File.Exists(cached)) {
                 var temporary = cached + "." + Guid.NewGuid().ToString("N") + ".tmp";
                 try {
@@ -68,7 +77,7 @@ public sealed class PakCache(string root) {
         }
     }
 
-    private static void Validate(string path, string expected) {
+    internal static void Validate(string path, string expected) {
         using var stream = File.OpenRead(path);
         if (!Convert.ToHexString(SHA512.HashData(stream)).Equals(expected, StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException($"Pak hash mismatch: {path}");

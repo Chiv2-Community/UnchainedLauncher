@@ -351,7 +351,7 @@ public class ManagedInventoryTests : IDisposable {
 
     private static async Task Prepare(ModManager manager, LaunchOptions launch) {
         Assert.False((await manager.UpdateModsList()).HasErrors);
-        ProfileLaunchPreparer.ValidateReleases(manager, manager.EnabledModReleaseCoordinates);
+        Chivalry2ModsInstaller.ValidateReleases(manager, manager.EnabledModReleaseCoordinates);
         var dialogue = new InventoryDialogue();
         Assert.True((await new Chivalry2ModsInstaller(manager, dialogue).PrepareLaunch(launch)).IsSome);
         Assert.True((await SigPreparer.Create(manager.PakDir, dialogue).PrepareLaunch(LanguageExt.Unit.Default)).IsSome);

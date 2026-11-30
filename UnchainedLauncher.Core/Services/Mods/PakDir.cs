@@ -23,6 +23,14 @@ namespace UnchainedLauncher.Core.Services.Mods {
         private static readonly ILog Logger = LogManager.GetLogger(nameof(PakDir));
 
         public IEnumerable<ManagedPak> ManagedPaks => _managedPaks;
+        public bool IsAvailableLocally(Release release) {
+            foreach (var pak in _managedPaks.Where(pak => pak.Coordinates == ReleaseCoordinates.FromRelease(release))) {
+                try { PakCache.Validate(Path.Combine(DirPath, pak.PakFileName), release.ReleaseHash); return true; }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            }
+            return CachePath != null && new PakCache(CachePath).Contains(release.ReleaseHash);
+        }
+
         private readonly List<ManagedPak> _managedPaks;
         internal List<ManagedPak> PendingPublications { get; } = [];
         public event EventHandler? OwnershipChanged;

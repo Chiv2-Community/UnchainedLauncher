@@ -6,6 +6,7 @@ using UnchainedLauncher.Core.Services.Mods.Registry;
 using UnchainedLauncher.Core.Services.Processes;
 using UnchainedLauncher.Core.Services.Processes.Chivalry.LaunchPreparers;
 using UnchainedLauncher.Core.Tests.Unit.Portable.Paks;
+using UnchainedLauncher.Core.Utilities;
 using UnchainedLauncher.UnrealModScanner.JsonModels;
 using static UnchainedLauncher.Core.Tests.Unit.Portable.Dlls.DllTestData;
 
@@ -44,7 +45,8 @@ public sealed class ProfileDependencyPreparationTests {
                 }
             };
             var end = Release("org/end") with { DllFileName = "end.dll" };
-            foreach (var plugin in new[] { core, bridge, end }) {
+            var spare = Release("org/spare") with { DllFileName = "spare.dll" };
+            foreach (var plugin in new[] { core, bridge, end, spare }) {
                 var directory = Path.Combine(local.RegistryPath, "dll_db", "packages", plugin.Organization);
                 Directory.CreateDirectory(directory);
                 await File.WriteAllTextAsync(Path.Combine(directory, plugin.Name + ".json"), SerializePackage(plugin));
@@ -78,25 +80,41 @@ public sealed class ProfileDependencyPreparationTests {
             });
             using var http = new HttpClient(downloads);
             var dialogue = new InventoryDialogue();
+            var guiSelection = Path.Combine(root, FilePaths.DllManagerConfigPath);
+            Directory.CreateDirectory(Path.GetDirectoryName(guiSelection)!);
+            const string savedSelection = "{\"org/spare\":\"9.0.0\"}";
+            await File.WriteAllTextAsync(guiSelection, savedSelection);
+            var installer = new Chivalry2ModsInstaller(Path.Combine(root, "plugins"), mods, dialogue, client: http, cacheDirectory: dllCache);
             if (removeCacheAfterResolution) {
                 var failure = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-                    ProfileLaunchPreparer.PrepareAsync(options, mods, registry, Path.Combine(root, "plugins"),
-                        dialogue, client: http, cacheDirectory: dllCache));
+                    installer.PrepareAsync(options));
                 Assert.Contains("Automatic plugin downloads are disabled", failure.Message);
                 Assert.Equal(1, downloads.Requests);
                 Assert.Empty(paks.ManagedPaks);
                 return;
             }
-            var result = await ProfileLaunchPreparer.PrepareAsync(options, mods, registry,
-                Path.Combine(root, "plugins"), dialogue, client: http, cacheDirectory: dllCache);
+            var result = await installer.PrepareAsync(options);
             if (succeeds) {
                 Assert.True(result != null, string.Join("\n", dialogue.Messages));
                 Assert.Equal(3, paks.ManagedPaks.Count());
-                Assert.Equal(new[] { core.Id, bridge.Id, end.Id }.Order(), result!.Dlls.EnabledSelections.Keys.Order());
+                Assert.NotNull(result!.Dlls);
+                Assert.Same(options, result.Options);
+                Assert.Equal(new[] { core.Id, bridge.Id, end.Id }.Order(), result.Dlls!.EnabledSelections.Keys.Order());
                 Assert.Equal(3, new DllInjector(result.Dlls).GetProtonDlls(server: true).Count);
                 Assert.Equal(cached ? 1 : 3, downloads.Requests);
                 Assert.All(paks.ManagedPaks, pak => Assert.True(File.Exists(
                     Path.ChangeExtension(Path.Combine(paks.DirPath, pak.PakFileName), ".sig"))));
+                var changed = options with { EnabledDlls = [new("org", "spare", spare.Tag!)] };
+                var next = await installer.PrepareAsync(changed);
+                Assert.NotNull(next);
+                Assert.Same(changed, next!.Options);
+                Assert.Contains(spare.Id, next.Dlls!.EnabledSelections.Keys);
+                var restored = await installer.PrepareAsync(options);
+                Assert.NotNull(restored);
+                Assert.DoesNotContain(spare.Id, restored!.Dlls!.EnabledSelections.Keys);
+                Assert.DoesNotContain(spare.Id, result.Dlls.EnabledSelections.Keys);
+                Assert.Equal(3, new DllInjector(restored.Dlls).GetProtonDlls(server: true).Count);
+                Assert.Equal(cached ? 2 : 4, downloads.Requests);
             }
             else {
                 Assert.Null(result);
@@ -107,6 +125,7 @@ public sealed class ProfileDependencyPreparationTests {
                 Assert.Equal(new[] { coordinate }, mods.EnabledModReleaseCoordinates);
                 Assert.False(Directory.Exists(Path.Combine(root, "plugins")));
             }
+            Assert.Equal(savedSelection, await File.ReadAllTextAsync(guiSelection));
 
             Release Pak(string id, Dependency? plugin = null) => new("v1.0.0", hash, "payload.pak", DateTime.UnixEpoch,
                 new ModInfo("https://github.com/" + id, id.Split('/')[1], "test", null, null, [], [],

@@ -25,6 +25,7 @@
   <ItemGroup>
     <ProjectReference Include="..\UnchainedLauncher.Core\UnchainedLauncher.Core.csproj"/>
     <ProjectReference Condition="'$(PortableBuild)' != 'true'" Include="..\UnchainedLauncher.GUI\UnchainedLauncher.GUI.csproj"/>
+    <Compile Remove="ArgumentProbe/**/*.cs" />
 
     <PackageReference Include="FluentAssertions" Version="8.0.1"/>
     <PackageReference Include="JetBrains.Annotations" Version="2025.1.0-eap1"/>
@@ -62,5 +63,5 @@
     </Content>
   </ItemGroup>
 
-  <Import Project="../UnchainedLauncher.CLI.Tests/ArgumentProbe.targets" />
+  <Import Project="ArgumentProbe.targets" />
 </Project>

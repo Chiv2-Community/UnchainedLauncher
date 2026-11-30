@@ -11,8 +11,6 @@
     <Content Include="../test-resources/server-configuration/**/*" Link="test-resources/server-configuration/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../test-resources/settings-resolution/**/*" Link="test-resources/settings-resolution/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../test-resources/yaml-tests/**/*" Link="test-resources/yaml-tests/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
-    <Compile Remove="ArgumentProbe\**\*.cs" />
-    <None Remove="ArgumentProbe\**" />
     <Compile Include="../UnchainedLauncher.Core.Tests.Unit/Portable/Dlls/DllTestData.cs" Link="Profiles/DllTestData.cs" />
     <Compile Include="../UnchainedLauncher.Core.Tests.Unit/Portable/Processes/NativeProbeFixture.cs" Link="Native/NativeProbeFixture.cs" />
     <ProjectReference Include="..\UnchainedLauncher.CLI\UnchainedLauncher.CLI.csproj" />
@@ -23,5 +21,5 @@
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
   </ItemGroup>
-  <Import Project="ArgumentProbe.targets" />
+  <Import Project="../UnchainedLauncher.Core.Tests.Unit/ArgumentProbe.targets" />
 </Project>

@@ -10,7 +10,7 @@ internal sealed class ServerVerb : LaunchVerb {
     [Option("no-spawn-console", HelpText = "Prevent plugin console creation without attaching stdout/stderr.")] public bool NoSpawnConsole { get; set; }
     [Option("name", HelpText = "Server name.")] public string? Name { get; set; }
     [Option("description", HelpText = "Description / MOTD.")] public string? Description { get; set; }
-    [Option("starting-map", HelpText = "Initial map.")] public string? StartingMap { get; set; }
+    [Option("starting-map", Min = 1, Max = 1, HelpText = "Initial map.")] public IEnumerable<string> StartingMap { get; set; } = [];
     [Option("password", HelpText = "Server password.")] public string? Password { get; set; }
     [Option("local-ip", HelpText = "Override auto-detected local IPv4 (VPN/multi-NIC).")] public string? LocalIp { get; set; }
     [Option("game-port", HelpText = "Game port.")] public int? GamePort { get; set; }
@@ -41,7 +41,7 @@ internal sealed class ServerVerb : LaunchVerb {
         settings.NoSpawnConsole = NoSpawnConsole;
         settings.Name = Name ?? settings.Name;
         settings.Description = Description ?? settings.Description;
-        settings.StartingMap = StartingMap ?? settings.StartingMap;
+        settings.StartingMap = StartingMap.SingleOrDefault() ?? settings.StartingMap;
         settings.Password = Password;
         settings.LocalIp = LocalIp;
         settings.GamePort = GamePort ?? settings.GamePort;

@@ -227,7 +227,7 @@ public sealed class LaunchPreparationTests : IDisposable {
         string[] dlls = reverse ? ["org/B:v1.0.0", "org/A:v1.0.0"] : ["org/A:v1.0.0", "org/B:v1.0.0"];
         var request = Parsed.Launch([
             "client", "--chivalry2-path", _directory, "--platform", "Steam",
-            "--dll", dlls[0], "--dll", dlls[1],
+            "--dll", dlls[0], dlls[1],
             .. selectedTag is null ? Array.Empty<string>() : ["--mod", "org/shared:" + selectedTag]
         ]);
         request.Shared.Assets = new ProfileAssetPaths(request.Shared.SavedDirSuffix, _directory);

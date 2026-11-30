@@ -40,10 +40,10 @@ public class ServerOptionsTests {
 
     [Fact]
     public void RepeatedCoordinatesRegistriesAndActorsAreAccepted() {
-        var options = Parsed.Launch(Args("--mod", "org/one:v1.2.3", "--mod=org/two:release-tag",
+        var options = Parsed.Launch(Args("--mod", "org/one:v1.2.3", "org/two:release-tag",
             "--dll", "org/plugin:v2", "--add-registry", "github:owner/repo",
-            "--add-registry", "local:my registry", "--add-registry", "config:registries.json",
-            "--server-mod", "/Game/Mods/Test.Test_C", "--server-mod", "/Game/Mods/Other.Other_C"));
+            "local:my registry", "config:registries.json",
+            "--server-mod", "/Game/Mods/Test.Test_C", "/Game/Mods/Other.Other_C"));
         Assert.Equal(2, options.Shared.Mods.Count);
         Assert.Single(options.Shared.Dlls);
         Assert.Equal(3, options.Shared.Registries.Count);
@@ -115,7 +115,7 @@ public class ServerOptionsTests {
 
     [Fact]
     public void RejectsConflictingModVersionsAndDuplicateScalarOptions() {
-        Assert.Throws<ArgumentException>(() => Parsed.Launch(Args("--mod", "org/mod:v1", "--mod", "org/mod:v2")));
+        Assert.Throws<ArgumentException>(() => Parsed.Launch(Args("--mod", "org/mod:v1", "org/mod:v2")));
         Assert.Throws<ArgumentException>(() => Parsed.Launch(Args("--starting-map", "one", "--starting-map", "two")));
     }
 

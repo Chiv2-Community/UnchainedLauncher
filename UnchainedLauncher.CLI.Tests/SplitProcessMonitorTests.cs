@@ -22,7 +22,7 @@ public sealed class SplitProcessMonitorTests {
             await fixture.ExitSupervisorAsync();
         }));
         ServerHistory? final = null;
-        await monitor.RunAsync((_, history) => final = history.Snapshot(stopped: game.HasExited),
+        await monitor.RunAsync((_, history) => final = history,
             CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(10));
 
         Assert.True(queried);

@@ -68,7 +68,7 @@ public sealed class ForwardedConsoleTests {
     }
 
     [Fact]
-    public async Task ReceiverQueueAndHistorySnapshotsAreBounded() {
+    public async Task ReceiverQueueAndHistoryAreBounded() {
         using var console = new ForwardedConsole();
         var text = string.Join("\n", Enumerable.Range(0, ForwardedConsole.MaxLines + 20).Select(i => "line " + i)) + "\nlast";
         using var stream = new MemoryStream(Encoding.UTF8.GetBytes(text));
@@ -79,10 +79,9 @@ public sealed class ForwardedConsoleTests {
         Assert.True(lines.Count <= ForwardedConsole.MaxLines + 1);
         var history = new ServerHistory();
         history.AddConsole(Enumerable.Range(0, 2000).Select(i => "history " + i));
-        var snapshot = history.Snapshot();
+        Assert.Equal(ServerHistory.MaxConsoleLines, history.ConsoleLines.Count);
+        Assert.Equal("history 1999", history.ConsoleLines.Last().Text);
         history.AddConsole(["newer"]);
-        Assert.Equal(ServerHistory.MaxConsoleLines, snapshot.ConsoleLines.Count);
-        Assert.Equal("history 1999", snapshot.ConsoleLines.Last().Text);
         Assert.Equal("newer", history.ConsoleLines.Last().Text);
         Assert.Equal(lines.Count, lines.Distinct().Count());
     }

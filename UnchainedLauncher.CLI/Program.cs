@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using UnchainedLauncher.CLI.Commands;
 using UnchainedLauncher.CLI.Configuration;
 using UnchainedLauncher.CLI.Launching;
@@ -50,9 +49,6 @@ public static class Program {
         }
         finally { Console.CancelKeyPress -= handler; }
     }
-
-    internal static Task<int> SuperviseAsync(CliLaunchOptions options, Process process, CancellationTokenSource stop) =>
-        SuperviseAsync(options, new LaunchedGame(process), stop);
 
     internal static async Task<int> SuperviseAsync(CliLaunchOptions options, LaunchedGame process, CancellationTokenSource stop) {
         if (options is ClientOptions) {

@@ -14,7 +14,7 @@ public sealed class ConsoleTailTests {
     [InlineData("immediate")]
     [InlineData("query")]
     [InlineData("cancel")]
-    public async Task FinalRenderAndSnapshotContainReceivedTail(string timing) {
+    public async Task FinalRenderAndHistoryContainReceivedTail(string timing) {
         using var receiver = new ForwardedConsole();
         using var process = Process.Start(new ProcessStartInfo(OperatingSystem.IsWindows() ? "cmd.exe" : "/bin/sh") {
             UseShellExecute = false,
@@ -32,18 +32,15 @@ public sealed class ConsoleTailTests {
         });
         if (timing == "immediate") { await process.WaitForExitAsync(); await ReadTail(receiver); }
         var monitor = new ServerMonitor(game, query);
-        ServerHistory? snapshot = null;
         var output = new StringWriter();
         var original = Console.Out;
         Console.SetOut(output);
         using var dashboard = new ServerDashboard(false);
         try {
             await monitor.RunAsync((sample, history) => {
-                snapshot = history.Snapshot(stopped: game.HasExited);
                 dashboard.Render(game.Id, sample, history);
             }, stop.Token).WaitAsync(TimeSpan.FromSeconds(5));
             Assert.Contains(monitor.History.ConsoleLines, line => line.Text.EndsWith("fatal-tail"));
-            Assert.Contains(snapshot!.ConsoleLines, line => line.Text.EndsWith("fatal-tail"));
             Assert.Contains("fatal-tail", output.ToString());
             Assert.Empty(receiver.Drain());
         }

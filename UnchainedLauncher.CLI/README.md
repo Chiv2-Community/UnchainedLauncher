@@ -18,7 +18,7 @@ Use `--help` for the command list. Append `--help` to a command or query operati
 `server --help`, `mod-query --help`, or `dll-query get --help`. Query operations are verbs,
 not switches. Put query options after the operation and package ID. For multiple
 registries, use one `--add-registry` followed by space-separated specifications.
-Use `--version=--example` for an option-shaped tag. Launch list options repeat once per value.
+Use `--version=--example` for an option-shaped tag. Launch lists also take one option followed by space-separated values.
 
 ## Build and run
 
@@ -40,7 +40,7 @@ dotnet run --project UnchainedLauncher.CLI -c Release -- server `
   --starting-map FFA_Courtyard `
   --dll Chiv2-Community/UnchainedPlugin:v1.0.0-RC3 `
   --mod Chiv2-Community/Unchained-Mods:v0.1.0 `
-  --mod Chiv2-Community/Chiv2Turbo:v0.0.4 `
+        Chiv2-Community/Chiv2Turbo:v0.0.4 `
   --server-mod /Game/Mods/AgMods/Chiv2Turbo/Chiv2Turbo.Chiv2Turbo_C
 ```
 
@@ -347,7 +347,8 @@ dotnet run --project UnchainedLauncher.CLI -- server --config-path "C:\Configs\s
 `--config-path` (or `--config-path=...`) replaces **all other launcher and game
 arguments except the required `client`/`server` subcommand**. There are no CLI
 overrides or merging. This includes `--help`: use `server --help` or `client --help`
-without the selector to inspect usage without loading the file. Put all intended options in the file. A `--config-path`
+without the selector to inspect usage without loading the file. Place the selector directly
+after the subcommand to avoid ambiguity with values of ignored options. A `--config-path`
 token after the game-argument separator `--` is just a game argument, not a
 configuration selector. Relative installation and local/config registry paths
 in YAML are resolved relative to the YAML file, not the caller's working directory.
@@ -744,12 +745,10 @@ UnchainedLauncher.CLI.exe client --chivalry2-path "C:\Games\Chivalry 2" --platfo
 ## Registries and mods
 
 The official `github:Chiv2-Community/C2ModRegistry` registry is always included.
-For launches, repeat `--add-registry` to add any combination of Core's supported registry types:
+Pass additional registries together after one `--add-registry`:
 
 ```text
---add-registry github:owner/repository
---add-registry "local:C:\ModRegistry"
---add-registry "config:C:\Configs\registries.json"
+--add-registry github:owner/repository "local:C:\ModRegistry" "config:C:\Configs\registries.json"
 ```
 
 - `github:` reads the repository's `main/package_db` layout, just like the GUI.
@@ -773,8 +772,7 @@ Example aggregate configuration:
 Request pak releases using their repository identity and **exact release tag**:
 
 ```text
---mod organization/mod-id:v1.2.3
---mod organization/another-mod:v2.0.0
+--mod organization/mod-id:v1.2.3 organization/another-mod:v2.0.0
 ```
 
 Display names are not IDs. Core builds one validated, dependency-first pak plan
@@ -852,7 +850,8 @@ pass it when starting `UnchainedLauncher.GUI.exe`; for the CLI, pass it to a
 checkbox, is never saved in settings, and is not accepted as a YAML property.
 It must be explicitly present before `--`, even with `--config-path`; unlike
 ordinary YAML-overridden launch settings, this process-local permission is
-honored only from the actual command line. After `--` it is only a game argument
+honored only from the actual command line. With YAML, place it immediately after
+the subcommand or config path so it cannot be mistaken for an ignored option’s value. After `--` it is only a game argument
 and grants no permission. It is rejected for query commands.
 
 The unsafe escape hatch also includes retained managed releases; it can load

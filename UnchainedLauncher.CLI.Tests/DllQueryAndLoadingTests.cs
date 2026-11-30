@@ -30,6 +30,9 @@ public sealed class DllQueryAndLoadingTests : IDisposable {
         var path = YamlTestResources.Write(_directory, "registry/defaults");
         Assert.False(Parsed.Launch(["client", "--config-path", path]).Shared.UnsafeLoadAllDlls);
         Assert.True(Parsed.Launch(["client", "--config-path", path, UnsafeDllLoading.FlagName]).Shared.UnsafeLoadAllDlls);
+        Assert.True(Parsed.Launch(["client", UnsafeDllLoading.FlagName, "--config-path=" + path]).Shared.UnsafeLoadAllDlls);
+        Assert.False(Parsed.Launch(["client", "--config-path", path, "--unknown", UnsafeDllLoading.FlagName]).Shared.UnsafeLoadAllDlls);
+        Assert.False(Parsed.Launch(["client", "--config-path", path, "--", UnsafeDllLoading.FlagName]).Shared.UnsafeLoadAllDlls);
         Assert.False(Parsed.Launch(["client", "--config-path", path, "--saved-dir-suffix", UnsafeDllLoading.FlagName]).Shared.UnsafeLoadAllDlls);
         YamlTestResources.Write(_directory, "registry/unsafe-launch");
         Assert.Throws<ArgumentException>(() => Parsed.Launch(["client", "--config-path", path]));

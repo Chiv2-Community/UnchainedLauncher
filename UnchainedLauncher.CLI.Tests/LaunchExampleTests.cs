@@ -16,7 +16,7 @@ public class LaunchExampleTests {
     [InlineData("server")]
     public void DirectLaunchExamplesSelectPakAndDllDependencies(string command) {
         var options = Parsed.Launch([command, "--chivalry2-path", ".", "--platform", "Steam",
-            "--dll", Plugin, "--mod", Framework, "--mod", Mod,
+            "--dll", Plugin, "--mod", Framework, Mod,
             .. command == "server" ? new[] { "--starting-map", "FFA_Courtyard", "--server-mod", Actor } : []]);
         AssertDependencies(options.Shared);
         if (options is ServerOptions server) {

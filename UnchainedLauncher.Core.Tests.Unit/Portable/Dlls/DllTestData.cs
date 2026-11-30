@@ -2,6 +2,7 @@ using LanguageExt;
 using System.Security.Cryptography;
 using UnchainedLauncher.Core.JsonModels.ModMetadata;
 using UnchainedLauncher.Core.Services.Dlls;
+using UnchainedLauncher.Core.Services.Dependencies;
 using UnchainedLauncher.Core.Services.Mods.Registry;
 using UnchainedLauncher.Core.Utilities;
 
@@ -14,7 +15,8 @@ internal static class DllTestData {
         if (!roots.Any(root => (root.Org + "/" + root.ModuleName).Equals(
             UnchainedLauncher.Core.Services.Dlls.DllManager.DefaultPluginId, StringComparison.OrdinalIgnoreCase)))
             roots.Insert(0, new("Chiv2-Community", "UnchainedPlugin", "latest"));
-        return DllTargetPlanner.Resolve(packages.SelectMany(package => package.Releases).ToArray(), roots, server, allowUnstable);
+        return DependencyResolver.Resolve([], packages.SelectMany(package => package.Releases).ToArray(),
+            [], roots, new(AllowUnstableDlls: allowUnstable), server).Dlls;
     }
     internal static DllRelease Release(string id, string version = "v1.0.0", string target = "shared", params Dependency[] dependencies) =>
         new(id.Split('/')[0], id.Split('/')[1], Semver.SemVersion.Parse(version, Semver.SemVersionStyles.AllowV).ToString(),
@@ -52,10 +54,11 @@ internal static class DllTestData {
         return (historical, current, registry);
     }
 
-    internal sealed class DownloadHandler(byte[] bytes) : HttpMessageHandler {
+    internal sealed class DownloadHandler(byte[] bytes, Action? onDownload = null) : HttpMessageHandler {
         public int Requests { get; private set; }
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) {
             Requests++;
+            onDownload?.Invoke();
             return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK) { RequestMessage = request, Content = new ByteArrayContent(bytes) });
         }
     }

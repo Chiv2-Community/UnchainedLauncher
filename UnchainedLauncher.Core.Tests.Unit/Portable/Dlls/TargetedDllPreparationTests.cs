@@ -222,7 +222,7 @@ public sealed class TargetedDllPreparationTests {
             if (modernOverride) Assert.NotNull(await Prepare());
             else {
                 var error = await Assert.ThrowsAsync<InvalidOperationException>(Prepare);
-                Assert.Contains("DLL pak dependency unavailable", error.Message);
+                Assert.Contains("Missing Pak dependency", error.Message);
                 Assert.False(Directory.Exists(assets.Plugins));
             }
         }

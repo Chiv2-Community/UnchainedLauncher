@@ -27,7 +27,7 @@ namespace UnchainedLauncher.Core.Services.Dlls {
         private readonly Dictionary<string, string> _enabled;
         private readonly object _gate = new();
         private bool _defaultPending;
-        private readonly Func<IReadOnlyList<UnchainedLauncher.Core.JsonModels.ModMetadata.Release>> _modReleases;
+        private readonly Func<bool, IReadOnlyList<UnchainedLauncher.Core.JsonModels.ModMetadata.Release>> _modReleases;
         public IReadOnlyList<DllRelease> Releases { get; private set; } = [];
         public event EventHandler? SelectionChanged;
 
@@ -35,7 +35,7 @@ namespace UnchainedLauncher.Core.Services.Dlls {
             Func<IReadOnlyList<UnchainedLauncher.Core.JsonModels.ModMetadata.Release>>? modReleases = null,
             Func<IReadOnlyList<string>>? registryUrls = null, string? cacheDirectory = null) {
             _registryUrls = registryUrls ?? (() => [DefaultDatabaseUrl]);
-            _modReleases = modReleases ?? (() => []);
+            _modReleases = _ => modReleases?.Invoke() ?? [];
             var plugins = Path.TrimEndingDirectorySeparator(Path.GetFullPath(pluginDirectory));
             _root = Path.Combine(plugins, "Managed");
             _legacyCliRoot = Path.Combine(plugins, ".dll-managed");
@@ -59,6 +59,13 @@ namespace UnchainedLauncher.Core.Services.Dlls {
                 Releases = ParseIndex(File.ReadAllText(_indexPath));
                 EnableDefault();
             }
+        }
+
+        public DllManager(string pluginDirectory, string? statePath, HttpClient http,
+            Func<bool, IReadOnlyList<UnchainedLauncher.Core.JsonModels.ModMetadata.Release>> resolvedMods,
+            Func<IReadOnlyList<string>>? registryUrls = null, string? cacheDirectory = null)
+            : this(pluginDirectory, statePath, http, modReleases: null, registryUrls, cacheDirectory) {
+            _modReleases = resolvedMods;
         }
 
         public static IReadOnlyList<DllRelease> ParseIndex(string json) {
@@ -273,7 +280,7 @@ namespace UnchainedLauncher.Core.Services.Dlls {
         private DllRelease[] SelectedReleases(bool server = false) {
             lock (_gate) {
                 var selected = EnabledForTarget(server);
-                DependencyValidator.Validate(_modReleases(), selected);
+                DependencyValidator.Validate(_modReleases(server), selected);
                 var ordered = new List<DllRelease>();
                 var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 var visiting = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -360,11 +367,12 @@ namespace UnchainedLauncher.Core.Services.Dlls {
             stream.Position = 0;
         }
 
-        public Task PrepareAsync(bool server = false, bool allowDownloads = true, CancellationToken cancellationToken = default) =>
-            PrepareAsync(server, allowDownloads, null, cancellationToken);
+        public Task PrepareAsync(bool server = false, bool allowDownloads = true, CancellationToken cancellationToken = default,
+            Func<DllRelease, bool>? allowDownload = null) =>
+            PrepareAsync(server, allowDownloads, null, cancellationToken, allowDownload);
 
         private async Task PrepareAsync(bool server, bool allowDownloads, Action<string>? activePublishing,
-            CancellationToken cancellationToken = default) {
+            CancellationToken cancellationToken = default, Func<DllRelease, bool>? allowDownload = null) {
             var selected = SelectedReleases(server);
             // Fill and validate the cache before changing any installed DLLs.
             foreach (var release in selected) {
@@ -386,7 +394,7 @@ namespace UnchainedLauncher.Core.Services.Dlls {
                     CopyValidated(installed, cache, release);
                     continue;
                 }
-                if (!allowDownloads)
+                if (!allowDownloads || allowDownload?.Invoke(release) == false)
                     throw new InvalidOperationException($"Automatic plugin downloads are disabled; missing registered DLL: {release.Key}");
                 var temp = cache + "." + Guid.NewGuid().ToString("N") + ".tmp";
                 try {

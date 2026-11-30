@@ -65,7 +65,7 @@ public class ServerOptionsTests {
     public void ServerFieldsAreMappedToCoreOptions() {
         var options = Parsed.Launch(Args("--name", "Test Server", "--description", "Test MOTD", "--starting-map", "TO_Test",
             "--password", "secret", "--local-ip", "127.0.0.2", "--game-port", "10001", "--ping-port", "10002",
-            "--query-port", "10003", "--rcon-port", "10004", "--register", "--no-tui", "--no-plugin-update",
+            "--query-port", "10003", "--rcon-port", "10004", "--register", "--no-plugin-update",
             "--allow-unstable-plugin", "--server-browser-backend", "https://example.test", "--saved-dir-suffix", "Test_1"));
         var server = Assert.IsType<ServerOptions>(options).ToServerLaunchOptions();
         Assert.Equal("Test Server", server.Name);
@@ -75,7 +75,6 @@ public class ServerOptionsTests {
         Assert.Equal("127.0.0.2", server.LocalIp.IfNone(""));
         Assert.Equal((10001, 10002, 10003, 10004), (server.GamePort, server.BeaconPort, server.QueryPort, server.RconPort));
         Assert.True(server.RegisterWithBackend);
-        Assert.True(Assert.IsType<ServerOptions>(options).NoTui);
         Assert.False(options.ToLaunchOptions().CheckForDependencyUpdates);
         Assert.True(options.ToLaunchOptions().AllowUnstablePluginReleases);
     }
@@ -109,7 +108,7 @@ public class ServerOptionsTests {
         Assert.Throws<ArgumentException>(() => Parsed.Launch(Args("--typo")));
         Assert.Throws<ArgumentException>(() => Parsed.Launch(Args("--starting-map")));
         Assert.Throws<ArgumentException>(() => Parsed.Launch(Args("--map", "TO_Test")));
-        Assert.Throws<ArgumentException>(() => Parsed.Launch(Args("--no-tui=true")));
+        Assert.Throws<ArgumentException>(() => Parsed.Launch(Args("--register=true")));
         Assert.Throws<ArgumentException>(() => Parsed.Launch(["client"]));
     }
 

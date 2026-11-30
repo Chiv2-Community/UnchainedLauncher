@@ -27,7 +27,6 @@ public class CommandLineOptionsTests {
     [InlineData("--no-desync-patch")]
     [InlineData("--name=test")]
     [InlineData("--game-port=7778")]
-    [InlineData("--no-tui")]
     public void ServerSpecificOptionsAreRejectedByClient(string flag) {
         Assert.Throws<ArgumentException>(() => Parsed.Launch([
             "client", "--chivalry2-path", ".", "--platform", "Steam", flag

@@ -334,7 +334,6 @@ public class YamlConfigurationTests : IDisposable {
         Assert.Equal("Test_1", options.Shared.SavedDirSuffix);
         Assert.False(options.Shared.UpdatePlugin);
         Assert.True(options.Shared.AllowUnstablePlugin);
-        Assert.True(Assert.IsType<ServerOptions>(options).NoTui);
         var plain = Load("empty-packages");
         var official = Assert.Single(ServerLauncher.CreateRegistry(plain).ModRegistries);
         Assert.IsType<GithubModRegistry>(official);

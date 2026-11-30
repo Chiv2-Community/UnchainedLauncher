@@ -5,9 +5,9 @@ using UnchainedLauncher.Core.Services.Processes.Chivalry;
 
 namespace UnchainedLauncher.CLI.Commands;
 
-[Verb("server", HelpText = "Launch and monitor an Unchained server.")]
+[Verb("server", HelpText = "Launch an Unchained server and stream its output.")]
 internal sealed class ServerVerb : LaunchVerb {
-    [Option("no-spawn-console", HelpText = "Prevent plugin console creation without attaching stdout/stderr.")] public bool NoSpawnConsole { get; set; }
+    [Option("no-spawn-console", HelpText = "Prevent plugin console creation while keeping stdout/stderr attached.")] public bool NoSpawnConsole { get; set; }
     [Option("name", HelpText = "Server name.")] public string? Name { get; set; }
     [Option("description", HelpText = "Description / MOTD.")] public string? Description { get; set; }
     [Option("starting-map", Min = 1, Max = 1, HelpText = "Initial map.")] public IEnumerable<string> StartingMap { get; set; } = [];
@@ -20,7 +20,6 @@ internal sealed class ServerVerb : LaunchVerb {
     [Option("headless", HelpText = "Run without rendering (true/false). Rendering requires --no-desync-patch.")] public bool? Headless { get; set; }
     [Option("censor-mode", HelpText = "none, standard, sex, or zealous.")] public CensorArg? CensorMode { get; set; }
     [Option("register", HelpText = "List in the server browser.")] public bool Register { get; set; }
-    [Option("no-tui", HelpText = "Periodic plain-text status instead of dashboard.")] public bool NoTui { get; set; }
     [Option("no-desync-patch", HelpText = "Disable the default-enabled desync patch.")] public bool NoDesyncPatch { get; set; }
     [Option("no-backend-banlist", HelpText = "Disable the default-enabled backend banlist.")] public bool NoBackendBanlist { get; set; }
     [Option("server-mod", HelpText = "Activate a blueprint class (separate from pak installation).")] public IEnumerable<string> ServerMod { get; set; } = [];
@@ -65,6 +64,6 @@ internal sealed class ServerVerb : LaunchVerb {
         };
         try { Validator.ValidateObject(settings, new ValidationContext(settings), validateAllProperties: true); }
         catch (ValidationException ex) { throw new ArgumentException(ex.Message); }
-        return new ServerOptions(new SharedLaunchOptions(launch, Directory.GetCurrentDirectory(), server: settings), settings, NoTui);
+        return new ServerOptions(new SharedLaunchOptions(launch, Directory.GetCurrentDirectory(), server: settings), settings);
     }
 }

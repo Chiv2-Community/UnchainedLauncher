@@ -1,8 +1,6 @@
 using System.Diagnostics;
 using System.Text.Json;
 using UnchainedLauncher.CLI.Configuration;
-using UnchainedLauncher.CLI.Terminal;
-using UnchainedLauncher.Core.Services.Dlls;
 using UnchainedLauncher.Core.Services.Processes;
 using UnchainedLauncher.Core.Services.Processes.Chivalry;
 using UnchainedLauncher.Core.Utilities;
@@ -11,23 +9,22 @@ namespace UnchainedLauncher.CLI.Launching.Proton;
 
 internal static class ProtonGameLauncher {
     internal static async Task<LaunchedGame> LaunchAsync(CliLaunchOptions options, LaunchOptions launch,
-        DllLaunchSession dlls, CancellationToken token) {
+        IReadOnlyList<ProtonDll> dlls, CancellationToken token, Stream? output = null, Stream? error = null) {
         if (!OperatingSystem.IsLinux()) throw new PlatformNotSupportedException("Proton runs on Linux.");
         var runtime = options.Shared.Proton ?? throw new InvalidOperationException("Proton is not configured.");
         var directory = ProtonRuntime.CreatePrivateDirectory();
         var heartbeat = Path.Combine(directory, "heartbeat");
         var stopFile = Path.Combine(directory, "stop");
         var id = Guid.NewGuid().ToString("N");
+        var server = options is ServerOptions;
+        var resultPath = Path.Combine(directory, "exit-code");
         Process? supervisor = null;
-        ForwardedConsole? console = null;
         var pulseStop = new CancellationTokenSource();
-        var drainStop = new CancellationTokenSource();
         Task pulse = Task.CompletedTask;
-        Task output = Task.CompletedTask, errors = Task.CompletedTask;
+        ServerOutput? streams = null;
         try {
-            if (options is ServerOptions) console = new ForwardedConsole();
             var files = new List<ProtonDll>();
-            foreach (var dll in dlls.GetProtonDlls())
+            foreach (var dll in dlls)
                 files.Add(dll with { Path = await runtime.WinePathAsync(dll.Path, true, token) });
             var executable = Path.Combine(options.Shared.Chivalry2Path, FilePaths.GameBinPath);
             var arguments = UnchainedChivalry2Launcher.BuildArguments(launch);
@@ -37,7 +34,7 @@ internal static class ProtonGameLauncher {
             }
             var request = new ProtonLaunchRequest(await runtime.WinePathAsync(executable, true, token),
                 await runtime.WinePathAsync(Path.GetDirectoryName(executable)!, true, token),
-                arguments, files, options is ServerOptions);
+                arguments, files, server);
             var requestPath = Path.Combine(directory, "request.json");
             await using (var stream = new FileStream(requestPath, new FileStreamOptions {
                 Mode = FileMode.CreateNew,
@@ -45,20 +42,25 @@ internal static class ProtonGameLauncher {
                 UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite
             })) await JsonSerializer.SerializeAsync(stream, request, cancellationToken: token);
             await File.WriteAllTextAsync(heartbeat, "", token);
-            // The Steam.exe wrapper used by `run` discards inherited output handles.
-            // `runinprefix` keeps the native pipes connected to the helper.
-            var info = runtime.StartInfo([console != null ? "runinprefix" : "run", runtime.HelperPath, "launch",
+            // The Steam.exe wrapper used by `run` discards inherited output handles (detached clients).
+            // `runinprefix` keeps the native pipes connected to the helper for raw server output.
+            var info = runtime.StartInfo([server ? "runinprefix" : "run", runtime.HelperPath, "launch",
                 await runtime.WinePathAsync(requestPath, true, token)]);
             info.WorkingDirectory = options.Shared.Chivalry2Path;
             info.Environment["UNCHAINED_LAUNCH_ID"] = id;
+            var redirect = server && (output != null || error != null);
+            info.RedirectStandardOutput = info.RedirectStandardError = redirect;
+            if (!server) {
+                // A detached client must not keep the invoking pipeline open. No shell interpolation.
+                info.ArgumentList.Insert(0, info.FileName);
+                info.ArgumentList.Insert(0, "sh");
+                info.ArgumentList.Insert(0, "exec \"$@\" >/dev/null 2>&1");
+                info.ArgumentList.Insert(0, "-c");
+                info.FileName = "/bin/sh";
+            }
             supervisor = Process.Start(info) ?? throw new InvalidOperationException("Could not start Proton.");
-            output = console != null
-                ? console.CaptureAsync(supervisor.StandardOutput.BaseStream, drainStop.Token)
-                : supervisor.StandardOutput.BaseStream.CopyToAsync(Stream.Null, drainStop.Token);
-            errors = console != null
-                ? console.CaptureAsync(supervisor.StandardError.BaseStream, drainStop.Token)
-                : supervisor.StandardError.BaseStream.CopyToAsync(Stream.Null, drainStop.Token);
-            pulse = PulseAsync();
+            if (redirect) streams = new ServerOutput(supervisor.StandardOutput.BaseStream, supervisor.StandardError.BaseStream, output, error);
+            if (server) pulse = PulseAsync();
             using var startup = CancellationTokenSource.CreateLinkedTokenSource(token);
             startup.CancelAfter(TimeSpan.FromMinutes(3));
             Process? game = null;
@@ -70,18 +72,33 @@ internal static class ProtonGameLauncher {
                 await Task.Delay(100, startup.Token);
             }
             startup.Token.ThrowIfCancellationRequested();
-            if (game == null) throw new InvalidOperationException("Proton game startup or DLL injection failed.");
+            if (game == null && !(server && File.Exists(resultPath))) throw new InvalidOperationException("Proton game startup or DLL injection failed.");
             var owned = supervisor;
-            _ = CleanupAsync();
-            return new LaunchedGame(owned, game, async () => {
-                if (owned.HasExited) return;
+            if (!server) {
+                // The helper owns its private request files until the detached game exits.
+                pulseStop.Dispose();
+                return new LaunchedGame(owned, game);
+            }
+            var launched = new LaunchedGame(owned, game, async () => {
                 RequestStop(stopFile);
                 try { await owned.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10)); }
                 catch (TimeoutException) {
-                    if (!game.HasExited) game.Kill(entireProcessTree: true);
+                    if (game is { HasExited: false }) game.Kill(entireProcessTree: true);
                     if (!owned.HasExited) owned.Kill(entireProcessTree: true);
                 }
-            }) { ConsoleOutput = console };
+            });
+            launched.Completion = FinishAsync();
+            return launched;
+
+            async Task FinishAsync() {
+                try {
+                    await owned.WaitForExitAsync();
+                    if (streams != null) await streams.FinishAsync();
+                    // Unix process status alone truncates the Windows DWORD to eight bits.
+                    if (File.Exists(resultPath)) launched.GameExitCode = unchecked((int)uint.Parse(await File.ReadAllTextAsync(resultPath)));
+                }
+                finally { await CleanupAsync(); }
+            }
 
             async Task PulseAsync() {
                 try {
@@ -94,47 +111,30 @@ internal static class ProtonGameLauncher {
                 catch (IOException) { /* The helper can remove its IPC files after exiting. */ }
             }
 
-            async Task CleanupAsync() {
-                try {
-                    await owned.WaitForExitAsync();
-                }
-                catch (InvalidOperationException) { /* The client releases its process handles after launch. */ }
-                finally {
-                    if (console != null) await console.FinishAsync();
-                    drainStop.Cancel();
-                    try { await Task.WhenAll(output, errors); }
-                    catch (Exception ex) when (ex is OperationCanceledException or IOException or ObjectDisposedException) { }
-                    drainStop.Dispose();
-                    pulseStop.Cancel();
-                    await pulse;
-                    pulseStop.Dispose();
-                    ProtonRuntime.CleanupDirectory(directory);
-                    if (options is ClientOptions) owned.Dispose();
-                }
-            }
+
         }
         catch {
-            console?.Dispose();
             if (supervisor != null && !supervisor.HasExited) {
                 RequestStop(stopFile);
                 try { await supervisor.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10)); }
                 catch (TimeoutException) {
-                    using var game = FindGame(id);
-                    if (game is { HasExited: false }) game.Kill(entireProcessTree: true);
+                    using var failedGame = FindGame(id);
+                    if (failedGame is { HasExited: false }) failedGame.Kill(entireProcessTree: true);
                     if (!supervisor.HasExited) supervisor.Kill(entireProcessTree: true);
                     await supervisor.WaitForExitAsync();
                 }
             }
+            try { if (streams != null) await streams.FinishAsync(); }
+            finally { await CleanupAsync(); supervisor?.Dispose(); }
+            throw;
+        }
+
+        async Task CleanupAsync() {
+            streams?.Dispose();
             pulseStop.Cancel();
             await pulse;
             pulseStop.Dispose();
-            drainStop.Cancel();
-            try { await Task.WhenAll(output, errors); }
-            catch (Exception ex) when (ex is OperationCanceledException or IOException or ObjectDisposedException) { }
-            drainStop.Dispose();
-            supervisor?.Dispose();
             ProtonRuntime.CleanupDirectory(directory);
-            throw;
         }
     }
 

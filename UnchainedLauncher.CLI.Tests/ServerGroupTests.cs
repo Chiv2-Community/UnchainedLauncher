@@ -2,8 +2,6 @@ using System.Diagnostics;
 using UnchainedLauncher.CLI.Commands;
 using UnchainedLauncher.CLI.Configuration;
 using UnchainedLauncher.CLI.Launching;
-using UnchainedLauncher.CLI.Terminal;
-using UnchainedLauncher.Core.Services.Server.A2S;
 using Xunit;
 
 namespace UnchainedLauncher.CLI.Tests;
@@ -29,7 +27,6 @@ public sealed class ServerGroupTests : IDisposable {
     [Fact]
     public void DictionaryPreservesOrderSharedSettingsAndIsolatedProfiles() {
         var group = Group();
-        Assert.True(group.NoTui);
         Assert.Equal(["courtyard", "arena"], group.Servers.Select(entry => entry.Id));
         Assert.Equal(["courtyard", "arena"], group.Servers.Select(entry => entry.Options.Shared.SavedDirSuffix));
         Assert.All(group.Servers, entry => Assert.Equal(Path.Combine(_root, "game"), entry.Options.Shared.Chivalry2Path));
@@ -162,14 +159,6 @@ public sealed class ServerGroupTests : IDisposable {
         Assert.IsType<ModQueryOptions>(Parsed.Command(["mod-query", "list", "--config-path", path]));
     }
 
-    private sealed class PendingQuery : IA2S {
-        public Task<A2SInfo> InfoAsync() => new TaskCompletionSource<A2SInfo>().Task;
-    }
-
-    private sealed class FailingQuery : IA2S {
-        public Task<A2SInfo> InfoAsync() => Task.FromException<A2SInfo>(new TimeoutException());
-    }
-
     private static Process Child(int? exitCode = null) {
         var info = new ProcessStartInfo(OperatingSystem.IsWindows() ? "cmd.exe" : "/bin/sh") {
             UseShellExecute = false,
@@ -178,35 +167,6 @@ public sealed class ServerGroupTests : IDisposable {
         info.ArgumentList.Add(OperatingSystem.IsWindows() ? "/c" : "-c");
         info.ArgumentList.Add(exitCode.HasValue ? $"exit {exitCode}" : OperatingSystem.IsWindows() ? "ping -n 30 127.0.0.1 > nul" : "sleep 30");
         return Process.Start(info)!;
-    }
-
-    [Fact]
-    public async Task DashboardRetainsEachConfigurationAfterLaunchAndQueryInitialization() {
-        var group = Group();
-        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-        using var output = new StringWriter();
-        var original = Console.Out;
-        var launches = 0;
-        var queries = 0;
-        try {
-            Console.SetOut(output);
-            Assert.Equal(0, await ServerGroupRunner.RunAsync(group, stop, (options, _) => {
-                options.Settings.Name = $"prepared-{++launches}";
-                return Task.FromResult(new LaunchedGame(Child()));
-            }, options => {
-                Assert.Equal(2, launches);
-                options.Settings.Name += $"-query-{++queries}";
-                if (queries == 2) stop.CancelAfter(250);
-                return new PendingQuery();
-            }).WaitAsync(TimeSpan.FromSeconds(15)));
-        }
-        finally { Console.SetOut(original); }
-        var text = output.ToString();
-        Assert.Contains("[courtyard] Starting | prepared-1-query-1 | PID", text);
-        Assert.Contains("[arena] Starting | prepared-2-query-2 | PID", text);
-        Assert.Contains("Game Port 7000 | Query Port 7002 | Beacon Port 7001 | RCON Port 7003", text);
-        Assert.Contains("Game Port 7004 | Query Port 7006 | Beacon Port 7005 | RCON Port 7007", text);
-        Assert.Equal(2, queries);
     }
 
     [Fact]
@@ -220,14 +180,14 @@ public sealed class ServerGroupTests : IDisposable {
                 var child = Child();
                 exited = child.WaitForExitAsync();
                 return Task.FromResult(new LaunchedGame(child));
-            }, _ => new PendingQuery()));
+            }));
         Assert.Equal("launch failed", error.Message);
         await exited!.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.Equal(2, calls);
     }
 
     [Fact]
-    public async Task GroupCancellationStopsEveryServerAndInterruptsPendingQueries() {
+    public async Task GroupCancellationStopsEveryServer() {
         using var stop = new CancellationTokenSource();
         var exits = new List<Task>();
         var order = new List<string>();
@@ -238,7 +198,7 @@ public sealed class ServerGroupTests : IDisposable {
             if (exits.Count == 2) stop.CancelAfter(250);
             await Task.Yield();
             return new LaunchedGame(child);
-        }, _ => new PendingQuery()).WaitAsync(TimeSpan.FromSeconds(10)));
+        }).WaitAsync(TimeSpan.FromSeconds(10)));
         Assert.Equal(["Courtyard", "Arena"], order);
         await Task.WhenAll(exits).WaitAsync(TimeSpan.FromSeconds(5));
     }
@@ -248,86 +208,8 @@ public sealed class ServerGroupTests : IDisposable {
         using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         var calls = 0;
         Assert.Equal(7, await ServerGroupRunner.RunAsync(Group(), stop,
-            (_, _) => Task.FromResult(new LaunchedGame(Child(++calls == 1 ? 7 : 0))), _ => new FailingQuery()));
+            (_, _) => Task.FromResult(new LaunchedGame(Child(++calls == 1 ? 7 : 0)))));
         Assert.Equal(2, calls);
         Assert.False(stop.IsCancellationRequested);
-    }
-
-    [Fact]
-    public async Task ExitAtMonitorInitializationDoesNotStopSurvivingSibling() {
-        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-        Process? first = null;
-        Process? survivor = null;
-        Task? survivorExit = null;
-        var calls = 0;
-        var queriedSurvivor = false;
-        Assert.Equal(7, await ServerGroupRunner.RunAsync(Group(), stop, (_, _) => {
-            if (++calls == 1) {
-                var info = new ProcessStartInfo(OperatingSystem.IsWindows() ? "cmd.exe" : "/bin/sh") {
-                    UseShellExecute = false,
-                    RedirectStandardInput = true,
-                    ArgumentList = { OperatingSystem.IsWindows() ? "/c" : "-c",
-                        OperatingSystem.IsWindows() ? "set /p ignored= & exit 7" : "read ignored; exit 7" }
-                };
-                first = Process.Start(info)!;
-                return Task.FromResult(new LaunchedGame(first));
-            }
-            survivor = Child();
-            survivorExit = survivor.WaitForExitAsync();
-            return Task.FromResult(new LaunchedGame(survivor));
-        }, _ => {
-            if (!first!.HasExited) {
-                // Release the real child exactly when group monitoring initializes.
-                first.StandardInput.WriteLine("exit");
-                first.StandardInput.Flush();
-                Assert.True(first.WaitForExit(5000));
-                return new FailingQuery();
-            }
-            return new CallbackQuery(() => {
-                Assert.NotNull(survivor);
-                Assert.False(survivor!.HasExited);
-                queriedSurvivor = true;
-                survivor.Kill(entireProcessTree: true);
-            });
-        }));
-        Assert.True(queriedSurvivor);
-        await survivorExit!.WaitAsync(TimeSpan.FromSeconds(5));
-        Assert.False(stop.IsCancellationRequested);
-    }
-
-    private sealed class CallbackQuery(Action callback) : IA2S {
-        public Task<A2SInfo> InfoAsync() {
-            callback();
-            return Task.FromException<A2SInfo>(new TimeoutException());
-        }
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task FinalGroupSnapshotsPrintTailForEveryServer(bool cancel) {
-        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-        var output = new StringWriter();
-        var original = Console.Out;
-        var count = 0;
-        var children = new List<Process>();
-        try {
-            Console.SetOut(output);
-            Assert.Equal(0, await ServerGroupRunner.RunAsync(Group(), stop, async (_, _) => {
-                var child = Child(cancel ? null : 0);
-                children.Add(child);
-                if (!cancel) await child.WaitForExitAsync();
-                var console = new ForwardedConsole();
-                var text = System.Text.Encoding.UTF8.GetBytes($"group-tail-{++count}\n");
-                await console.CaptureAsync(new MemoryStream(text));
-                return new LaunchedGame(child) { ConsoleOutput = console };
-            }, _ => {
-                if (cancel) stop.Cancel();
-                return new PendingQuery();
-            }).WaitAsync(TimeSpan.FromSeconds(5)));
-        }
-        finally { Console.SetOut(original); }
-        Assert.Contains("group-tail-1", output.ToString());
-        Assert.Contains("group-tail-2", output.ToString());
     }
 }

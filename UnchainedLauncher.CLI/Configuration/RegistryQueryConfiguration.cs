@@ -15,7 +15,6 @@ public sealed class RegistryQueryConfiguration {
     [YamlConverter(typeof(IgnoredYamlNodeConverter))] public object? ServerBrowserBackend { get; set; }
     [YamlConverter(typeof(IgnoredYamlNodeConverter))] public object? UpdatePlugin { get; set; }
     [YamlConverter(typeof(IgnoredYamlNodeConverter))] public object? AllowUnstablePlugin { get; set; }
-    [YamlConverter(typeof(IgnoredYamlNodeConverter))] public object? NoTui { get; set; }
     [YamlConverter(typeof(IgnoredYamlNodeConverter))] public object? GameArgs { get; set; }
     [YamlConverter(typeof(IgnoredYamlNodeConverter))] public object? Server { get; set; }
     [YamlConverter(typeof(IgnoredYamlNodeConverter))] public object? Servers { get; set; }

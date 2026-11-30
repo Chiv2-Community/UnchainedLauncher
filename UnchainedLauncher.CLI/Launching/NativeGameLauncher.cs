@@ -1,4 +1,3 @@
-using UnchainedLauncher.CLI.Terminal;
 using UnchainedLauncher.Core.Services.Processes;
 using UnchainedLauncher.Core.Services.Processes.Chivalry;
 using UnchainedLauncher.Core.Services.Processes.Chivalry.LaunchPreparers;
@@ -8,41 +7,32 @@ namespace UnchainedLauncher.CLI.Launching;
 internal static class NativeGameLauncher {
     internal static async Task<LaunchedGame> LaunchAsync(string executable, string installationRoot,
         LaunchOptions options, IChivalry2LaunchPreparer<LaunchOptions> preparer,
-        IProcessInjector injector, bool forwardConsole) {
-        var console = forwardConsole ? new ForwardedConsole() : null;
-        ProcessOutputCapture? capture = null;
-        CancellationTokenSource? stop = null;
-        Task drain = Task.CompletedTask;
+        IProcessInjector injector, bool forwardConsole, Stream? output = null, Stream? error = null) {
+        var capture = forwardConsole ? new ProcessOutputCapture() : null;
+        var streams = capture == null ? null : new ServerOutput(capture.StandardOutput, capture.StandardError, output, error);
         try {
-            if (console != null) {
-                capture = new ProcessOutputCapture();
-                stop = new CancellationTokenSource();
-                drain = Task.WhenAll(console.CaptureAsync(capture.StandardOutput, stop.Token),
-                    console.CaptureAsync(capture.StandardError, stop.Token));
-            }
             var launcher = new UnchainedChivalry2Launcher(preparer,
-                new ProcessLauncher(executable, output: capture), installationRoot, injector);
+                new ProcessLauncher(executable, capture), installationRoot, injector);
             var result = await launcher.Launch(options);
-            return result.Match(
-                Right: process => new LaunchedGame(process) {
-                    ConsoleOutput = console,
-                    CleanupOutput = () => {
-                        stop?.Cancel();
-                        console?.Dispose();
-                        capture?.Dispose();
-                        _ = drain.ContinueWith(_ => stop?.Dispose(), TaskScheduler.Default);
-                    }
-                },
+            var process = result.Match(Right: value => value,
                 // LaunchFailed.Message contains raw authentication arguments.
                 Left: failure => throw new InvalidOperationException("Game launch or DLL injection failed. Check the installation, plugin, and mod files.", failure));
+            var game = new LaunchedGame(process);
+            if (streams != null) game.Completion = FinishAsync();
+            return game;
+
+            async Task FinishAsync() {
+                try { await process.WaitForExitAsync(); await streams!.FinishAsync(); }
+                finally { streams!.Dispose(); capture!.Dispose(); }
+            }
         }
         catch {
-            stop?.Cancel();
             capture?.Dispose();
-            try { await drain; }
-            catch (Exception error) when (error is IOException or OperationCanceledException or ObjectDisposedException) { }
-            stop?.Dispose();
-            console?.Dispose();
+            if (streams != null) {
+                try { await streams.FinishAsync(); }
+                catch (Exception ex) when (ex is IOException or ObjectDisposedException) { }
+                finally { streams.Dispose(); }
+            }
             throw;
         }
     }

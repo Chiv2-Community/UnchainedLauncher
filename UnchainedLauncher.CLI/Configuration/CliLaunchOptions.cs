@@ -113,13 +113,12 @@ internal sealed class ClientOptions : CliLaunchOptions {
 internal sealed class ServerOptions : CliLaunchOptions {
     internal IniOverrides Ini { get; }
     public ServerSettings Settings { get; }
-    public bool NoTui { get; }
     internal string? PluginLoggingPath { get; set; }
     internal string? MapProfilePath { get; set; }
     // Chivalry removes hyphens when choosing its Saved directory (the plugin log path does not).
     internal string GameSavedDirSuffix => Shared.Assets.Suffix;
 
-    internal ServerOptions(SharedLaunchOptions shared, ServerSettings settings, bool noTui)
+    internal ServerOptions(SharedLaunchOptions shared, ServerSettings settings)
         : base(shared) {
         Settings = settings;
         Ini = settings.Resolved?.Ini ?? IniOverrides.Parse(settings.Ini);
@@ -132,7 +131,6 @@ internal sealed class ServerOptions : CliLaunchOptions {
             if (settings.Resolved is null)
                 foreach (var layer in rotation.Layers) Ini.ValidateMapOverrides(layer.Ini);
         }
-        NoTui = noTui;
         if (!settings.Headless && settings.DesyncPatch)
             throw new ArgumentException("Desync patch requires a headless server. To enable rendering, pass --no-desync-patch or set servers.<name>.desync-patch: false in YAML.");
         if (new[] { settings.GamePort, settings.PingPort, settings.QueryPort, settings.RconPort }.Distinct().Count() != 4)

@@ -28,7 +28,6 @@ public abstract class LaunchConfiguration {
 public sealed class ServerConfiguration : LaunchConfiguration {
     public ScopedSettings? GlobalSettings { get; set; }
     public Dictionary<string, MapProfile?>? MapProfiles { get; set; }
-    public bool NoTui { get; set; }
     public Dictionary<string, ServerSettings?>? Servers { get; set; }
     // Recognized but skipped: do not deserialize or validate the inactive schema.
     [YamlConverter(typeof(IgnoredYamlNodeConverter))]

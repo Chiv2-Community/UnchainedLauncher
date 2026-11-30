@@ -5,7 +5,6 @@ using System.IO.Pipes;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using UnchainedLauncher.CLI.Launching;
-using UnchainedLauncher.CLI.Terminal;
 using UnchainedLauncher.Core.Services.Processes;
 using UnchainedLauncher.Core.Services.Processes.Chivalry;
 using UnchainedLauncher.Core.Services.Processes.Chivalry.LaunchPreparers;
@@ -84,21 +83,22 @@ public sealed class NativeConsoleLaunchTests : IDisposable {
     }
 
     [Fact]
-    public async Task DisposingReceiverUnblocksAnIdleInheritedPipeRead() {
+    public async Task DisposingSourceUnblocksAnIdleInheritedPipeRead() {
         if (!OperatingSystem.IsWindows()) return;
         CreateRoot();
         using var capture = new ProcessOutputCapture();
-        using var console = new ForwardedConsole();
-        var read = console.CaptureAsync(capture.StandardOutput);
+        var sink = new RawSink();
+        using var stop = new CancellationTokenSource();
+        var read = capture.StandardOutput.CopyToAsync(sink, stop.Token);
         using var process = new ProcessLauncher(Probe, capture).Launch(_root,
             "--std-probe " + ArgumentEscaper.Escape(Path.Combine(_root, "idle.txt")), _ => true)
             .Match(Left: error => throw error, Right: value => value);
         _probeId = process.Id;
         try {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
-            while (!console.Drain().Contains("stdout marker 世界")) await Task.Delay(10, timeout.Token);
-            await Task.Run(console.Dispose).WaitAsync(TimeSpan.FromSeconds(5));
-            await read.WaitAsync(TimeSpan.FromSeconds(5));
+            while (!sink.Text.Contains("stdout marker 世界")) await Task.Delay(10, timeout.Token);
+            stop.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => read.WaitAsync(TimeSpan.FromSeconds(5)));
             Assert.False(process.HasExited);
         }
         finally {
@@ -123,18 +123,21 @@ public sealed class NativeConsoleLaunchTests : IDisposable {
             "--std-probe " + ArgumentEscaper.Escape(output), false, false, Option<string>.None, Option<ServerLaunchOptions>.None);
         var preparer = Chivalry2LaunchPreparer.Create<LaunchOptions>(value => Prelude.Some(value));
         var injector = new ProbeInjector(output);
+        var stdout = new RawSink();
+        var stderr = new RawSink();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         using var game = await NativeGameLauncher.LaunchAsync(Probe, _root, options, preparer,
-            injector, forwardConsole: true);
+            injector, forwardConsole: true, output: stdout, error: stderr);
         _probeId = game.Id;
         try {
-            List<string> lines = [];
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
-            while (!lines.Contains("stdout marker 世界") || !lines.Contains("stderr marker")) {
-                lines.AddRange(game.ConsoleOutput!.Drain());
-                if (timeout.IsCancellationRequested) throw new InvalidOperationException("Missing captured standard output: " + string.Join(" | ", lines));
+            // Raw output: exact markers, no sanitization, no reformatting, no truncation, no synthetic lines.
+            while (!stdout.Text.Contains("stdout marker 世界") || !stderr.Text.Contains("stderr marker")) {
+                if (timeout.IsCancellationRequested)
+                    throw new InvalidOperationException("Missing raw output: " + stdout.Text + " | " + stderr.Text);
                 await Task.Delay(10);
             }
-            Assert.DoesNotContain("[plugin console connected]", lines);
+            Assert.DoesNotContain("[plugin console connected]", stdout.Text);
+            Assert.DoesNotContain("[truncated]", stdout.Text);
             Assert.True(injector.Called);
             using var ready = JsonDocument.Parse(await File.ReadAllTextAsync(output, timeout.Token));
             Assert.Equal(game.Id, ready.RootElement.GetProperty("ProcessId").GetInt32());
@@ -152,10 +155,7 @@ public sealed class NativeConsoleLaunchTests : IDisposable {
             _log.WriteLine(_stopState);
         }
         Assert.True(game.HasExited);
-        var console = game.ConsoleOutput!;
         game.Dispose();
-        Assert.Null(game.CleanupOutput);
-        Assert.Throws<ObjectDisposedException>(() => { _ = console.CaptureAsync(Stream.Null); });
     }
 
     [Fact]
@@ -184,6 +184,30 @@ public sealed class NativeConsoleLaunchTests : IDisposable {
             Assert.Equal(0, await capture.StandardOutput.ReadAsync(new byte[1]).AsTask().WaitAsync(TimeSpan.FromSeconds(5)));
         }
         finally { Environment.SetEnvironmentVariable(name, null); }
+    }
+
+    // Thread-safe byte sink to verify raw (untransformed) output.
+    private sealed class RawSink : Stream {
+        private readonly System.Text.StringBuilder _text = new();
+        private readonly object _gate = new();
+        public string Text { get { lock (_gate) return _text.ToString(); } }
+        public override bool CanRead => false;
+        public override bool CanSeek => false;
+        public override bool CanWrite => true;
+        public override long Length => 0;
+        public override long Position { get => 0; set { } }
+        public override void Flush() { }
+        public override int Read(byte[] buffer, int offset, int count) => 0;
+        public override long Seek(long offset, SeekOrigin origin) => 0;
+        public override void SetLength(long value) { }
+        public override void Write(byte[] buffer, int offset, int count) {
+            var text = System.Text.Encoding.UTF8.GetString(buffer, offset, count);
+            lock (_gate) _text.Append(text);
+        }
+        public override void Write(ReadOnlySpan<byte> buffer) {
+            var text = System.Text.Encoding.UTF8.GetString(buffer);
+            lock (_gate) _text.Append(text);
+        }
     }
 
     private sealed class ProbeInjector(string output) : IProcessInjector {

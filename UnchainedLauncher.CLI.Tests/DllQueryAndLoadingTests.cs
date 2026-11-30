@@ -30,8 +30,16 @@ public sealed class DllQueryAndLoadingTests : IDisposable {
         var path = YamlTestResources.Write(_directory, "registry/defaults");
         Assert.False(CliLaunchOptions.Parse(["client", "--config-path", path]).Shared.UnsafeLoadAllDlls);
         Assert.True(CliLaunchOptions.Parse(["client", "--config-path", path, UnsafeDllLoading.FlagName]).Shared.UnsafeLoadAllDlls);
+        Assert.False(CliLaunchOptions.Parse(["client", "--config-path", path, "--saved-dir-suffix", UnsafeDllLoading.FlagName]).Shared.UnsafeLoadAllDlls);
         YamlTestResources.Write(_directory, "registry/unsafe-launch");
         Assert.Throws<ArgumentException>(() => CliLaunchOptions.Parse(["client", "--config-path", path]));
+    }
+
+    [Fact]
+    public void OptionValueIsNotAPermissionToken() {
+        var server = Assert.IsType<ServerOptions>(CliLaunchOptions.Parse(["server", "--chivalry2-path", ".", "--platform", "Steam", "--name", UnsafeDllLoading.FlagName]));
+        Assert.Equal(UnsafeDllLoading.FlagName, server.Settings.Name);
+        Assert.False(server.Shared.UnsafeLoadAllDlls);
     }
 
     [Theory]
@@ -104,9 +112,9 @@ public sealed class DllQueryAndLoadingTests : IDisposable {
     [InlineData("versions")]
     public void DllCommandsReuseOneParserAndHidePermissionInHelp(string operation) {
         var count = 0;
-        var help = Assert.IsType<HelpCommand>(CommandLineOptions.Parse(["dll-query", operation, "--help"], (root, tokens, config) => {
+        var help = Assert.IsType<HelpCommand>(CommandLineOptions.Parse(["dll-query", operation, "--help"], (parser, tokens, verbs) => {
             count++;
-            return root.Parse(tokens, config);
+            return parser.ParseArguments(tokens, verbs);
         }));
         Assert.Equal(1, count);
         Assert.DoesNotContain(UnsafeDllLoading.FlagName, help.HelpText);

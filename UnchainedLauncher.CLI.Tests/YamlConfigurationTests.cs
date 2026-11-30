@@ -141,17 +141,11 @@ public class YamlConfigurationTests : IDisposable {
             ? [command, "--config-path", Write("defaults"), "--platform=Invalid", "--unknown"]
             : [command, "--chivalry2-path", ".", "--platform", "Steam"];
         var calls = 0;
-        var options = CommandLineOptions.Parse([.. args, "--", "@game-file", "--config-path", "not-config"], (root, tokens, configuration) => {
+        var options = CommandLineOptions.Parse([.. args, "--", "@game-file", "--config-path", "not-config"], (parser, tokens, verbs) => {
             calls++;
-            Assert.Null(configuration.ResponseFileTokenReplacer);
-            Assert.Equal(args, tokens);
-            Assert.Equal(new[] { "server", "client", "mod-query", "dll-query" }, root.Subcommands.Select(subcommand => subcommand.Name));
-            Assert.Single(root.Options.Where(option => option.Name == "--config-path"));
-            foreach (var subcommand in root.Subcommands.Where(command => command.Name is "client" or "server")) {
-                Assert.Single(subcommand.Options.Where(option => option.Name == "--platform"));
-                Assert.Single(subcommand.Options.Where(option => option.Name == "--chivalry2-path"));
-            }
-            return root.Parse(tokens, configuration);
+            Assert.DoesNotContain("@game-file", tokens);
+            Assert.Contains(yaml ? typeof(ConfiguredLaunch) : command == "server" ? typeof(ServerVerb) : typeof(ClientVerb), verbs);
+            return parser.ParseArguments(tokens, verbs);
         });
         Assert.Equal(1, calls);
         Assert.Equal(command == "server" && yaml, options is ServerGroupOptions);

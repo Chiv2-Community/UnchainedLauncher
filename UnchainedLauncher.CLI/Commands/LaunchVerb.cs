@@ -1,6 +1,7 @@
 using CommandLine;
 using System.ComponentModel.DataAnnotations;
 using UnchainedLauncher.CLI.Configuration;
+using UnchainedLauncher.Core.Services.Processes;
 
 namespace UnchainedLauncher.CLI.Commands;
 
@@ -26,7 +27,7 @@ internal abstract class LaunchVerb {
     internal ModSetupConfiguration? ModSetup() => !Mods.Any() && !Dlls.Any() && !Registries.Any() ? null : new() { Mods = [.. Mods], Dlls = [.. Dlls], Registries = [.. Registries] };
     protected abstract LaunchConfiguration Configuration();
 
-    public CliLaunchOptions Build(string[] gameArgs) {
+    public CliLaunchOptions Build(string[] launcherArgs, string[] gameArgs) {
         if (Unexpected.Any()) throw new ArgumentException("Pass game arguments after --.");
         var config = Configuration();
         config.Chiv2Path = GamePath;
@@ -38,6 +39,14 @@ internal abstract class LaunchVerb {
         config.GameArgs = [.. gameArgs];
         try { config.Validate(); }
         catch (ValidationException ex) { throw new ArgumentException(ex.Message); }
-        return CliLaunchOptions.FromConfiguration(config, Directory.GetCurrentDirectory());
+        var result = CliLaunchOptions.FromConfiguration(config, Directory.GetCurrentDirectory());
+        if (UnsafeLoadAllDlls) {
+            var index = Array.IndexOf(launcherArgs, UnsafeDllLoading.FlagName);
+            // A valueless optional argument could otherwise be mistaken for permission.
+            if (index < 1 || (launcherArgs[index - 1].StartsWith('-') && !launcherArgs[index - 1].Contains('=')))
+                throw new ArgumentException("Supply DLL loading permission as a standalone flag immediately after the launch verb.");
+            result.Shared.EnableUnsafeDllLoading();
+        }
+        return result;
     }
 }

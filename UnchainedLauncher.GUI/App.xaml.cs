@@ -171,11 +171,14 @@ namespace UnchainedLauncher.GUI {
             RegisterSaveToFileOnExit(modRegistry, ModRegistryCodec.Instance, FilePaths.RegistryConfigPath);
             var registryWindowViewModel = new RegistryWindowVM(modRegistry, registryWindowService);
             var settingsViewModel = InitializeSettingsViewModel(installationFinder, installer, launcherReleaseLocator, registryWindowViewModel, registryWindowService, modManager, userDialogueSpawner);
-            var dllManager = new DllManager(
-                Path.Combine(Directory.GetCurrentDirectory(), FilePaths.PluginDir),
-                FilePaths.DllManagerConfigPath, new HttpClient(), () => modManager.GetEnabledAndDependencyReleases(settingsViewModel.AutomaticallyDownloadPakDependencies).ToArray(),
+            var assets = new ProfileAssetPaths(ProfileAssetPaths.SharedSuffix);
+            DllManager dllManager = null!;
+            dllManager = new DllManager(
+                FilePaths.PluginDir,
+                FilePaths.DllManagerConfigPath, new HttpClient(), server => PakLaunchPlan.Create(modManager,
+                    settingsViewModel.AutomaticallyDownloadPakDependencies, plugins: dllManager, server: server).Releases,
                 () => modRegistry.ModRegistries.OfType<GithubModRegistry>()
-                    .Select(registry => registry.DllDatabaseUrl).ToArray());
+                    .Select(registry => registry.DllDatabaseUrl).ToArray(), assets.DllCache);
 
             var dllManagerViewModel = new DllManagerVM(dllManager, settingsViewModel, userDialogueSpawner);
             await dllManagerViewModel.RefreshCommand.ExecuteAsync(null);
@@ -198,15 +201,20 @@ namespace UnchainedLauncher.GUI {
 #endif
 
             var noSigLaunchPreparer = NoSigPreparer.Create(modManager.PakDir, userDialogueSpawner);
-            var sigLaunchPreparer = SigPreparer.Create(modManager.PakDir, userDialogueSpawner);
             IChivalry2LaunchPreparer<LaunchOptions> checkpoint = new SavePreferencesPreparer(SavePreferences, userDialogueSpawner);
             var prepareSavedPaks = checkpoint.AndThen(new SavedPaksPreparer(modManager.PakDir, userDialogueSpawner));
 
             IChivalry2LaunchPreparer<LaunchOptions> pluginInstaller = new DllLaunchPreparer(dllManager, userDialogueSpawner);
 
-            IChivalry2LaunchPreparer<LaunchOptions> modInstaller = new Chivalry2ModsInstaller(
-                modManager, userDialogueSpawner, settingsViewModel
-            );
+            IChivalry2LaunchPreparer<LaunchOptions> pakInstaller = new Chivalry2ModsInstaller(modManager, userDialogueSpawner, settingsViewModel,
+                (roots, options) => {
+                    var plan = PakLaunchPlan.Create(modManager, settingsViewModel.AutomaticallyDownloadPakDependencies,
+                        roots, plugins: dllManager, server: options.ServerLaunchOptions.IsSome);
+                    dllManager.ValidatePakPlan(plan, options.ServerLaunchOptions.IsSome);
+                    return plan;
+                });
+            var modInstaller = pluginInstaller.AndThen(
+                pakInstaller.Sub(SigPreparer.CreateForProfile(modManager.PakDir, userDialogueSpawner)));
 
             var vanillaLauncher = new Chivalry2Launcher(
                 prepareSavedPaks.AndThen(noSigLaunchPreparer.IgnoreOptions<LaunchOptions>()),
@@ -215,9 +223,7 @@ namespace UnchainedLauncher.GUI {
             );
 
             var unchainedLauncher = new UnchainedChivalry2Launcher(
-                prepareSavedPaks.AndThen(pluginInstaller)
-                    .AndThen(modInstaller)
-                    .Sub(sigLaunchPreparer),
+                prepareSavedPaks.AndThen(modInstaller),
                 unchainedProcessLauncher,
                 Directory.GetCurrentDirectory(),
 #if DEBUG_FAKECHIVALRYLAUNCH

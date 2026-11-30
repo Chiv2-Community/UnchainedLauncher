@@ -139,7 +139,8 @@ namespace UnchainedLauncher.Core.Services.Mods.Registry {
 
         public override Task<GetAllModsResult> GetAllMods() {
             return Task
-                .Run(() => Directory.EnumerateFiles(RegistryPath, "*.json", SearchOption.AllDirectories))
+                .Run(() => Directory.EnumerateFiles(RegistryPath, "*.json", SearchOption.AllDirectories)
+                    .Where(path => !Path.GetRelativePath(RegistryPath, path).StartsWith("dll_db" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)))
                 .Bind(paths =>
                     paths.ToImmutableList()
                         .Select(InternalGetModMetadata)

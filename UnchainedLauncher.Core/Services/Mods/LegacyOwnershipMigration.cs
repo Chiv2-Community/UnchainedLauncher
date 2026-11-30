@@ -49,8 +49,11 @@ public static class LegacyOwnershipMigration {
             || metadata["ManagedPaks"] is not JsonArray))
             throw new InvalidDataException($"Invalid ownership snapshot: {configPath}");
         var configured = metadata?["DirPath"]?.GetValue<string>() ?? installation;
-        if (metadata?["ManagedPaks"] is JsonNode snapshot)
-            Validate(configured, snapshot.Deserialize<ManagedPak[]>() ?? throw new InvalidDataException("Null ownership snapshot."));
+        if (metadata?["ManagedPaks"] is JsonNode snapshot) {
+            var records = snapshot.Deserialize<ManagedPak[]>() ?? throw new InvalidDataException("Null ownership snapshot.");
+            var pending = metadata["PendingPublications"]?.Deserialize<ManagedPak[]>() ?? [];
+            Validate(configured, records.Concat(pending).ToArray(), allowDuplicateCoordinates: true);
+        }
         var cached = new PakDirMetadata(configured, []);
         var sources = SavedPakMigration.SourceDirectories(installation, cached: cached).ToArray();
         var cleanupSources = SavedPakMigration.CleanupSources(BackupRoot(configPath)).ToArray();
@@ -141,7 +144,7 @@ public static class LegacyOwnershipMigration {
         stream.Flush(true);
     }
 
-    internal static void Validate(string directory, IReadOnlyList<ManagedPak> paks) {
+    internal static void Validate(string directory, IReadOnlyList<ManagedPak> paks, bool allowDuplicateCoordinates = false) {
         if (paks.Any(p => p == null || p.Coordinates == null
             || !ValidCoordinatePart(p.Coordinates.Org)
             || !ValidCoordinatePart(p.Coordinates.ModuleName)
@@ -153,7 +156,7 @@ public static class LegacyOwnershipMigration {
             || !p.PakFileName.EndsWith(".pak", StringComparison.OrdinalIgnoreCase)
             || p.PakFileName.Equals("pakchunk0-WindowsNoEditor.pak", StringComparison.OrdinalIgnoreCase))
             || paks.Select(p => p.PakFileName).Distinct(StringComparer.OrdinalIgnoreCase).Count() != paks.Count
-            || paks.Select(p => p.Coordinates).Distinct().Count() != paks.Count)
+            || !allowDuplicateCoordinates && paks.Select(p => p.Coordinates).Distinct().Count() != paks.Count)
             throw new InvalidDataException("Invalid managed pak records.");
         foreach (var pak in paks) SavedPakMigration.RejectLinks(Path.Combine(directory, pak.PakFileName));
     }

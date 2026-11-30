@@ -16,6 +16,16 @@ env:
 
 # TODO: Run integration tests. Set up some kind of stubbed environment for the tests to run in.
 jobs:
+  core-linux:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-dotnet@v5
+      with:
+        dotnet-version: ${{ env.DOTNET_VERSION }}
+    - name: Test portable Core preparation
+      run: dotnet test UnchainedLauncher.Core.Tests.Unit -c Release -p:PortableBuild=true
+
   build:
     strategy:
       matrix:

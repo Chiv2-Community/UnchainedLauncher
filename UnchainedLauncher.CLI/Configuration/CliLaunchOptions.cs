@@ -75,7 +75,7 @@ internal sealed class SharedLaunchOptions {
 internal abstract class CliLaunchOptions : LauncherCommand {
     public SharedLaunchOptions Shared { get; }
     public IReadOnlyList<string> GameArguments => Shared.GameArguments;
-    public ServerInstancePaths InstancePaths => new(Shared.Assets);
+    public ProfileAssetPaths InstancePaths => Shared.Assets;
 
     private protected CliLaunchOptions(SharedLaunchOptions shared) => Shared = shared;
 

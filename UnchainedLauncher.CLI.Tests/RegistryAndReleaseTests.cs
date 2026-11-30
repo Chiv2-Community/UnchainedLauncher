@@ -219,6 +219,7 @@ public class RegistryAndReleaseTests : IDisposable {
         var args = new List<string> { "server", "--chivalry2-path", install, "--platform", "Steam" };
         var releases = new List<Release>();
         var actors = Enumerable.Range(0, 12).Select(i => $"/Game/Mods/Actor{i}.Actor{i}_C").ToArray();
+        args.Add("--add-registry");
         for (var i = 0; i < 12; i++) {
             var registryPath = Path.Combine(_directory, "registry " + i);
             var registry = new LocalModRegistry(registryPath);
@@ -226,8 +227,9 @@ public class RegistryAndReleaseTests : IDisposable {
             releases.Add(release);
             await registry.AddRelease(release, source);
             if (i == 0) await registry.AddRelease(Common().Releases.Single() with { ReleaseHash = hash }, source);
-            args.AddRange(["--add-registry", "local:" + registryPath, "--mod", $"org/mod{i}:v1.0.0", "--server-mod", actors[i]]);
+            args.Add("local:" + registryPath);
         }
+        args.AddRange(["--mod", .. Enumerable.Range(0, 12).Select(i => $"org/mod{i}:v1.0.0"), "--server-mod", .. actors]);
         var options = Parsed.Launch(args.ToArray());
         var aggregate = ServerLauncher.CreateRegistry(options);
         var official = Assert.Single(aggregate.ModRegistries.OfType<GithubModRegistry>());

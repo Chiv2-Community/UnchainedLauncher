@@ -27,7 +27,8 @@ public sealed class DllQueryAndLoadingTests : IDisposable {
 
     [Fact]
     public void OptionValueIsNotAPermissionToken() {
-        var server = Assert.IsType<ServerOptions>(Parsed.Launch(["server", "--chivalry2-path", ".", "--platform", "Steam", "--name", UnsafeDllLoading.FlagName]));
+        Assert.Throws<ArgumentException>(() => Parsed.Launch(["server", "--chivalry2-path", ".", "--platform", "Steam", "--name", UnsafeDllLoading.FlagName]));
+        var server = Assert.IsType<ServerOptions>(Parsed.Launch(["server", "--chivalry2-path", ".", "--platform", "Steam", "--name=" + UnsafeDllLoading.FlagName]));
         Assert.Equal(UnsafeDllLoading.FlagName, server.Settings.Name);
         Assert.False(server.Shared.UnsafeLoadAllDlls);
     }

@@ -12,7 +12,7 @@ Use `--help` for the command list. Append `--help` to a command or query operati
 `server --help`, `mod-query --help`, or `dll-query get --help`. Query operations are verbs,
 not switches. Put query options after the operation and package ID. For multiple
 registries, use one `--add-registry` followed by space-separated specifications.
-Use `--version=--example` for an option-shaped tag. Launch list options repeat once per value.
+Use `--version=--example` for an option-shaped tag. Launch list options also take multiple values after one flag.
 
 ## Build
 
@@ -53,8 +53,8 @@ options precede `--`; everything after it is forwarded literally to the game.
 Response-file expansion is disabled.
 
 - `--platform`: `Steam`, `EGS` or `EpicGamesStore`.
-- Repeat `--mod organization/id:tag`, `--dll organization/id:tag` and
-  `--add-registry specification` for additional selections.
+- Supply each list option once: `--mod org/mod-a:v1 org/mod-b:v2`. The same
+  syntax applies to `--dll`, `--server-mod`, and `--add-registry`.
 - `--no-plugin-update` disables downloads; required registered DLLs must already
   be installed or cached. `--allow-unstable-plugin` permits prerelease updates.
 - The CLI detaches after launching a client. It owns a server until that server

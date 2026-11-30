@@ -61,7 +61,7 @@ public class CommandLineOptionsTests {
         var text = Parsed.Help([.. words, "--help"]);
         Assert.Throws<ArgumentException>(() => CommandLineOptions.Parse(["help", .. words]));
         if (path.Contains("query")) Assert.Contains(words.Length == 1 ? "versions" : "--add-registry", text);
-        else Assert.Contains("Usage: UnchainedLauncher.CLI " + path, text);
+        else Assert.Contains(words.Length == 0 ? "server" : "--chivalry2-path", text);
         Assert.DoesNotContain("Display version information", text);
         Assert.DoesNotContain("--list", text);
         Assert.DoesNotContain("--get", text);
@@ -73,7 +73,7 @@ public class CommandLineOptionsTests {
     [InlineData("server")]
     [InlineData("--help")]
     public void ValuesDoNotSelectHelpOrCommands(string value) {
-        var launch = Assert.IsType<ServerOptions>(Parsed.Command(["server", "--name", value, "--chivalry2-path", ".", "--platform", "Steam"]));
+        var launch = Assert.IsType<ServerOptions>(Parsed.Command(["server", "--name=" + value, "--chivalry2-path", ".", "--platform", "Steam"]));
         Assert.Equal(value, launch.Settings.Name);
         foreach (var verb in new[] { "mod-query", "dll-query" }) {
             var query = Assert.IsType<ModQueryOptions>(Parsed.Command([verb, "get", "org/id", "--version=" + value]));
@@ -84,9 +84,9 @@ public class CommandLineOptionsTests {
     [Theory]
     [InlineData("client")]
     [InlineData("server")]
-    public void RepeatableSelectionsRetainOrderAcrossOtherOptions(string verb) {
-        var launch = Parsed.Launch([verb, "--mod", "org/a:v1", "--dll", "org/c:v3", "--platform", "Steam",
-            "--mod=org/b:v2", "--add-registry", "github:owner/repo", "--chivalry2-path", ".", "--dll:org/d:v4"]);
+    public void SequenceOptionsRetainValueOrder(string verb) {
+        var launch = Parsed.Launch([verb, "--mod", "org/a:v1", "org/b:v2", "--dll", "org/c:v3", "org/d:v4", "--platform", "Steam",
+            "--add-registry", "github:owner/repo", "--chivalry2-path", "."]);
         Assert.Equal(new[] { "a", "b" }, launch.Shared.Mods.Select(m => m.ModuleName));
         Assert.Equal(new[] { "c", "d" }, launch.Shared.Dlls.Select(m => m.ModuleName));
         Assert.Single(launch.Shared.Registries);

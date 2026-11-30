@@ -11,6 +11,7 @@ on:
         - 'hotfix/**'
         - 'series/*'
         - 'feature/dll-validation'
+        - 'feature/dll-target-planner'
 
 env:
   DOTNET_VERSION: '10.x'

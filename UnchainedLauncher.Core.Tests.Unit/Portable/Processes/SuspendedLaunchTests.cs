@@ -84,9 +84,8 @@ public sealed class SuspendedLaunchTests : IDisposable {
         var mods = new ModManager(registry, assets.CreatePakDir(_directory), []);
         using var http = new HttpClient(new DownloadHandler([1, 2, 3]));
         var options = TestLaunch.Server with { ServerLaunchOptions = default };
-        var prepared = (await DllLaunchPreparer.ForTargets(registry, mods, assets.Plugins,
-            client: http, cacheDirectory: assets.DllCache).PrepareLaunch(options)).IfNone(options);
-        var manager = Assert.IsType<UnchainedLauncher.Core.Services.Dlls.DllManager>(prepared.PreparedDlls);
+        var manager = await DllLaunchPreparer.PrepareTargetsAsync(options, registry, mods, assets.Plugins,
+            client: http, cacheDirectory: assets.DllCache);
         var injector = new DllInjector(manager);
         var dll = Assert.Single(injector.GetProtonDlls()).Path;
         if (failure == "missing") File.Delete(dll);
@@ -96,7 +95,7 @@ public sealed class SuspendedLaunchTests : IDisposable {
         var launcher = new UnchainedChivalry2Launcher(
             Chivalry2LaunchPreparer.Create<LaunchOptions>(launch => launch),
             new ProcessLauncher(Probe), _directory, injector);
-        var result = await launcher.TryLaunch(prepared with { LaunchArgs = ArgumentEscaper.Escape(output) });
+        var result = await launcher.TryLaunch(options with { LaunchArgs = ArgumentEscaper.Escape(output) });
         Assert.True(result.IsLeft);
         Assert.False(File.Exists(output));
         // Failed injection closed every validated file handle.

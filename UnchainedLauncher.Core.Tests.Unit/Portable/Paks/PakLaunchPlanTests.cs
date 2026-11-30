@@ -1,7 +1,6 @@
 using UnchainedLauncher.Core.JsonModels.ModMetadata;
 using UnchainedLauncher.Core.Services.Mods;
 using UnchainedLauncher.Core.Services.Mods.Registry;
-using Xunit;
 
 namespace UnchainedLauncher.Core.Tests.Unit.Portable.Paks;
 

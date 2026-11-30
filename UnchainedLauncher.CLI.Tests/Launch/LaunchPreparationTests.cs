@@ -1,4 +1,3 @@
-using UnchainedLauncher.Core.Services.Processes.Chivalry.LaunchPreparers;
 using System.Net;
 using System.Security.Cryptography;
 using UnchainedLauncher.CLI.Launching;
@@ -6,6 +5,7 @@ using UnchainedLauncher.Core.JsonModels.ModMetadata;
 using UnchainedLauncher.Core.Services.Dlls;
 using UnchainedLauncher.Core.Services.Mods;
 using UnchainedLauncher.Core.Services.Mods.Registry;
+using UnchainedLauncher.Core.Services.Processes.Chivalry.LaunchPreparers;
 using UnchainedLauncher.Core.Utilities;
 using UnchainedLauncher.UnrealModScanner.JsonModels;
 using Xunit;

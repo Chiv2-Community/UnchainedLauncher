@@ -1,18 +1,11 @@
-using static UnchainedLauncher.Core.Tests.Unit.Portable.Dlls.DllTestData;
-using LanguageExt;
 using System.Security.Cryptography;
-using UnchainedLauncher.CLI.Commands;
 using UnchainedLauncher.CLI.Configuration;
 using UnchainedLauncher.CLI.Launching;
-using UnchainedLauncher.CLI.Registries;
-using UnchainedLauncher.Core.JsonModels.ModMetadata;
-using UnchainedLauncher.Core.Services.Dlls;
 using UnchainedLauncher.Core.Services.Mods;
 using UnchainedLauncher.Core.Services.Mods.Registry;
-using UnchainedLauncher.Core.Services.Processes.Chivalry;
 using UnchainedLauncher.Core.Utilities;
 using Xunit;
-using DllManager = UnchainedLauncher.Core.Services.Dlls.DllLaunchSession;
+using static UnchainedLauncher.Core.Tests.Unit.Portable.Dlls.DllTestData;
 
 namespace UnchainedLauncher.CLI.Tests.Profiles;
 

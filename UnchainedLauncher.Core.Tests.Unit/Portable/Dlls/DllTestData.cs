@@ -2,12 +2,8 @@ using LanguageExt;
 using System.Security.Cryptography;
 using UnchainedLauncher.Core.JsonModels.ModMetadata;
 using UnchainedLauncher.Core.Services.Dlls;
-using UnchainedLauncher.Core.Services.Mods;
 using UnchainedLauncher.Core.Services.Mods.Registry;
-using UnchainedLauncher.Core.Services.Processes.Chivalry;
 using UnchainedLauncher.Core.Utilities;
-using Xunit;
-using DllManager = UnchainedLauncher.Core.Services.Dlls.DllLaunchSession;
 
 namespace UnchainedLauncher.Core.Tests.Unit.Portable.Dlls;
 

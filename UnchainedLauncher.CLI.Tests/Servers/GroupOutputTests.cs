@@ -2,7 +2,7 @@ using System.Text;
 using UnchainedLauncher.CLI.Launching;
 using Xunit;
 
-namespace UnchainedLauncher.CLI.Tests;
+namespace UnchainedLauncher.CLI.Tests.Servers;
 
 public class GroupOutputTests {
     [Fact]

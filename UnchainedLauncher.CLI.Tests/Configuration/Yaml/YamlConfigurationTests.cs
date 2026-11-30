@@ -7,7 +7,7 @@ using UnchainedLauncher.Core.JsonModels;
 using UnchainedLauncher.Core.Services.Mods.Registry;
 using Xunit;
 
-namespace UnchainedLauncher.CLI.Tests;
+namespace UnchainedLauncher.CLI.Tests.Configuration.Yaml;
 
 [Collection("Installation directory")]
 public class YamlConfigurationTests : IDisposable {

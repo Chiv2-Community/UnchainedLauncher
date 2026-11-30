@@ -16,7 +16,9 @@ process launching, DLL injection, and A2S queries.
 
 Use `--help` for the command list. Append `--help` to a command or query operation:
 `server --help`, `mod-query --help`, or `dll-query get --help`. Query operations are verbs,
-not switches. Repeat list options once per value; singleton options cannot repeat.
+not switches. Put query options after the operation and package ID. For multiple
+registries, use one `--add-registry` followed by space-separated specifications.
+Use `--version=--example` for an option-shaped tag. Launch list options repeat once per value.
 
 ## Build and run
 
@@ -238,10 +240,10 @@ UnchainedLauncher.CLI mod-query list --add-registry local:./registry
 UnchainedLauncher.CLI mod-query get organization/mod-id --config-path ./registry-query.yaml
 ```
 
-The official registry is always included. Repeat `--add-registry` to include
+The official registry is always included. Use `--add-registry SPEC [SPEC ...]` to include
 GitHub, local, or Core JSON-config registries, using the same formats as launch
 commands. For queries, `--config-path` reads root `mod-setup.registries` from a
-query or client YAML file instead of the `--add-registry` arguments. It does not
+query or client YAML file and cannot be combined with `--add-registry`. It does not
 select or merge the per-server registries in server YAML. YAML-relative paths resolve
 relative to that file. Only registry configuration is used: installation,
 platform, client/server settings, mod selections, and plugin policies are not
@@ -606,7 +608,7 @@ UnchainedLauncher.CLI.exe client --chivalry2-path "C:\Games\Chivalry 2" --platfo
 ## Registries and mods
 
 The official `github:Chiv2-Community/C2ModRegistry` registry is always included.
-Repeat `--add-registry` to add any combination of Core's supported registry types:
+For launches, repeat `--add-registry` to add any combination of Core's supported registry types:
 
 ```text
 --add-registry github:owner/repository

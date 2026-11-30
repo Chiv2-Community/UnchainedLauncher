@@ -5,17 +5,15 @@ using UnchainedLauncher.CLI.Configuration;
 namespace UnchainedLauncher.CLI.Commands;
 
 internal abstract class ConfigSelector {
-    [Option("config-path", HelpText = "Launch YAML overrides launch options; queries read registry settings.")] public string? ConfigPath { get; set; }
+    [Option("config-path", HelpText = "Launch YAML overrides launch options.")] public string? ConfigPath { get; set; }
 }
 
 [Verb("server", false, new[] { "client" })]
 internal sealed class ConfiguredLaunch : ConfigSelector { }
 
-internal abstract class RegistryVerb : ConfigSelector {
+internal abstract class LaunchVerb : ConfigSelector {
     [Option("add-registry", HelpText = "Additional github:owner/repo, local:directory, or config:file registry.")] public IEnumerable<string> Registries { get; set; } = [];
-}
 
-internal abstract class LaunchVerb : RegistryVerb {
     [Option("chivalry2-path", Required = true, HelpText = "Game installation directory.")] public string GamePath { get; set; } = "";
     [Option("platform", Required = true, HelpText = "Steam or EGS (EpicGamesStore).")] public string Platform { get; set; } = "";
     [Option("saved-dir-suffix", HelpText = "Saved profile suffix.")] public string? SavedDirSuffix { get; set; }

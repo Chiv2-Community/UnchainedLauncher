@@ -25,7 +25,6 @@ global-settings:
 server-browser-backend: https://servers.polehammer.net
 update-plugin: true
 allow-unstable-plugin: false
-no-tui: false
 game-args: [] # Common game/auth arguments; one YAML string per argument.
 
 servers:

@@ -675,7 +675,7 @@ servers:
 Run `UnchainedLauncher.CLI.exe server --config-path servers.yaml`.
 See [the multi-server example](examples/servers.yaml). A dictionary with one entry launches one server; ordinary CLI launch arguments also still launch one server.
 
-- Keys are tab IDs: unique, case-insensitive letters, digits, underscores, and hyphens.
+- Keys are instance IDs: unique, case-insensitive letters, digits, underscores, and hyphens.
 - Each entry accepts server settings, including its own `mod-setup`,
   `ini`, actors, arguments, password, and Discord settings. Installation, platform,
   plugin-update policy, and common arguments remain shared at the root.

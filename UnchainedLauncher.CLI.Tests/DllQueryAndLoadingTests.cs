@@ -25,6 +25,13 @@ public sealed class DllQueryAndLoadingTests : IDisposable {
         Assert.DoesNotContain(UnsafeDllLoading.FlagName, help.HelpText);
     }
 
+    [Fact]
+    public void OptionValueIsNotAPermissionToken() {
+        var server = Assert.IsType<ServerOptions>(CliLaunchOptions.Parse(["server", "--chivalry2-path", ".", "--platform", "Steam", "--name", UnsafeDllLoading.FlagName]));
+        Assert.Equal(UnsafeDllLoading.FlagName, server.Settings.Name);
+        Assert.False(server.Shared.UnsafeLoadAllDlls);
+    }
+
     [Theory]
     [InlineData("--unsafe-very-dangerous-load-all-dlls=true")]
     [InlineData("--unsafe-very-dangerous-load-all-dlls=false")]
@@ -94,9 +101,9 @@ public sealed class DllQueryAndLoadingTests : IDisposable {
     [InlineData("versions")]
     public void DllCommandsReuseOneParserAndHidePermissionInHelp(string operation) {
         var count = 0;
-        var help = Assert.IsType<HelpCommand>(CommandLineOptions.Parse(["dll-query", operation, "--help"], (root, tokens, config) => {
+        var help = Assert.IsType<HelpCommand>(CommandLineOptions.Parse(["dll-query", operation, "--help"], (parser, tokens, verbs) => {
             count++;
-            return root.Parse(tokens, config);
+            return parser.ParseArguments(tokens, verbs);
         }));
         Assert.Equal(1, count);
         Assert.DoesNotContain(UnsafeDllLoading.FlagName, help.HelpText);

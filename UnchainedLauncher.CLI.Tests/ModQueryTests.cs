@@ -28,9 +28,9 @@ public sealed class ModQueryTests : IDisposable {
         var calls = 0;
         var args = new List<string> { "mod-query", "get", "org/mod", "--version=v1.0.0" };
         for (var i = 0; i < 12; i++) args.Add($"--add-registry=github:owner/repo{i}");
-        var query = Assert.IsType<ModQueryOptions>(CommandLineOptions.Parse(args.ToArray(), (root, tokens, config) => {
+        var query = Assert.IsType<ModQueryOptions>(CommandLineOptions.Parse(args.ToArray(), (parser, tokens, verbs) => {
             calls++;
-            return root.Parse(tokens, config);
+            return parser.ParseArguments(tokens, verbs);
         }));
         Assert.Equal(1, calls);
         Assert.Equal("v1.0.0", query.Version);

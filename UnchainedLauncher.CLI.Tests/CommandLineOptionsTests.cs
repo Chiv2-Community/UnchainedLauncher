@@ -48,9 +48,9 @@ public class CommandLineOptionsTests {
     public void HelpAndInvalidCliAlsoUseOneLibraryParse() {
         foreach (var args in new string[][] { [], ["client", "--help"], ["server", "--platform=Invalid"] }) {
             var calls = 0;
-            CliCommandOptions Parse() => CommandLineOptions.Parse(args, (root, tokens, configuration) => {
+            CliCommandOptions Parse() => CommandLineOptions.Parse(args, (parser, tokens, verbs) => {
                 calls++;
-                return root.Parse(tokens, configuration);
+                return parser.ParseArguments(tokens, verbs);
             });
             if (args.Contains("--platform=Invalid")) Assert.Throws<ArgumentException>(Parse);
             else Assert.IsType<HelpCommand>(Parse());

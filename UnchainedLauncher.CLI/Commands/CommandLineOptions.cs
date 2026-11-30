@@ -19,28 +19,18 @@ internal static class CommandLineOptions {
         var selectors = tokens.Where(t => t.StartsWith("--config-path=", StringComparison.Ordinal)).ToArray();
         if (selectors is ["--config-path="] || selectors.Length > 1) throw new ArgumentException("Specify exactly one non-empty --config-path.");
         if (selectors is [var selector]) { tokens.Remove(selector); tokens.Add(selector); }
-        // Only a leading help is a verb. Canonicalized option values stay attached to their keys.
-        var prefixHelp = tokens.FirstOrDefault() == "help" || tokens.Count > 1 && IsHelp(tokens[0]);
-        if (prefixHelp) {
-            tokens.RemoveAt(0);
-            if (tokens is not ([] or ["client" or "server" or "mod-query" or "dll-query"] or
-                ["mod-query" or "dll-query", "list" or "get" or "versions"]))
-                throw new ArgumentException("Expected help [command [operation]].");
-        }
         var command = tokens.FirstOrDefault();
         var query = command is "mod-query" or "dll-query";
         var configured = selectors.Length != 0 && !query;
         if (configured && command is not ("server" or "client")) throw new ArgumentException("Expected server or client.");
         if (query) tokens.RemoveAt(0);
-        var help = prefixHelp || args.Length == 0 || tokens.Exists(IsHelp);
-        var helpVerb = query ? tokens.FirstOrDefault(t => !t.StartsWith('-') && !IsHelp(t)) : command;
-        if (help && query && helpVerb is not (null or "list" or "get" or "versions"))
-            throw new ArgumentException("Expected list, get or versions.");
-        var queryHelp = help && query && helpVerb is null;
+        var rootHelp = args.Length == 0 || tokens is ["--help"] && !query;
+        var queryHelp = query && tokens is ["--help"];
         var verbs = configured ? [typeof(ConfiguredLaunch)] : query && !queryHelp ? Queries : Root;
         string[] inputs;
         if (configured) inputs = [command!, "--config-path", selectors[0]["--config-path=".Length..]];
-        else if (help) inputs = (queryHelp ? command : helpVerb) is { } verb && !IsHelp(verb) ? [verb, "--help"] : ["--help"];
+        else if (rootHelp) inputs = ["--help"];
+        else if (queryHelp) inputs = [command!, "--help"];
         else {
             if (!query && command is not ("server" or "client")) throw new ArgumentException("Expected a launcher command.");
             inputs = [.. LauncherTokens.LibraryTokens(tokens, options)];
@@ -51,8 +41,8 @@ internal static class CommandLineOptions {
         });
         var parsed = parse(parser, inputs, verbs);
         if (parsed is not Parsed<object> success) {
-            if (help && parsed.Errors.Any(e => e is HelpRequestedError or HelpVerbRequestedError)) {
-                return RenderHelp(parsed, inputs is ["--help"], command, query, helpVerb);
+            if ((rootHelp || tokens.Contains("--help")) && parsed.Errors.Any(e => e is HelpRequestedError or HelpVerbRequestedError)) {
+                return RenderHelp(parsed, rootHelp, command, query, queryHelp ? null : inputs.FirstOrDefault());
             }
             // Parser diagnostics may contain supplied passwords or auth tokens.
             var diagnostic = parsed.Errors.First() switch {
@@ -82,7 +72,7 @@ internal static class CommandLineOptions {
     }
 
     private static string RenderHelp(ParserResult<object> parsed, bool rootHelp, string? command, bool query, string? helpVerb) {
-        var text = rootHelp ? new HelpText { AutoVersion = false }.AddVerbs(Root)
+        var text = rootHelp ? new HelpText { AutoVersion = false, AutoHelp = false }.AddVerbs(Root)
             : HelpText.AutoBuild(parsed, h => { h.AutoVersion = false; return h; }, e => e);
         text.Heading = "Unchained Launcher";
         text.Copyright = "";
@@ -92,8 +82,6 @@ internal static class CommandLineOptions {
         }) + " [registry options]" : command + " [launch options] [-- game arguments]";
         return $"Usage: UnchainedLauncher.CLI {usage}\n{text}";
     }
-
-    private static bool IsHelp(string token) => token is "--help" or "-h" or "-?" or "/?" or "/h" or "/help";
 
     private static bool TakePermission(List<string> tokens) {
         const string flag = UnsafeDllLoading.FlagName;

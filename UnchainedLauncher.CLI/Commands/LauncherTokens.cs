@@ -45,6 +45,7 @@ internal static class LauncherTokens {
             if (!token.StartsWith("--", StringComparison.Ordinal)) { yield return token; continue; }
             var split = token.IndexOf('=');
             var key = split < 0 ? token : token[..split];
+            if (token == "--help") { yield return token; continue; }
             if (!options.TryGetValue(key, out var type)) throw new ArgumentException("Unknown option for this command.");
             if (type != typeof(IEnumerable<string>) && !singletons.Add(key)) throw new ArgumentException($"Duplicate option: {key}.");
             yield return key;

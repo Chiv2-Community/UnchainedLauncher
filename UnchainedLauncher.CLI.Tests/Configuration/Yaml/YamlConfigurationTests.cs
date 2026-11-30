@@ -398,7 +398,7 @@ public class YamlConfigurationTests : IDisposable {
         Assert.False(options.Shared.UpdatePlugin);
         Assert.True(options.Shared.AllowUnstablePlugin);
         var plain = Load("server: {mod-setup: { registries: [], mods: [], dlls: [] }}");
-        var official = Assert.Single(ServerLauncher.CreateRegistry(plain).ModRegistries);
+        var official = Assert.Single(plain.Shared.RegistryOptions.CreateRegistry().ModRegistries);
         Assert.IsType<GithubModRegistry>(official);
         Assert.Equal("Chiv2-Community", ((GithubModRegistry)official).Organization);
     }

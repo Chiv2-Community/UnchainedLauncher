@@ -136,8 +136,8 @@ public sealed class NativeConsoleLaunchTests : IDisposable {
                     throw new InvalidOperationException("Missing raw output: " + stdout.Text + " | " + stderr.Text);
                 await Task.Delay(10);
             }
-            Assert.DoesNotContain("[plugin console connected]", stdout.Text);
-            Assert.DoesNotContain("[truncated]", stdout.Text);
+            Assert.Equal("\n\nstdout marker 世界", stdout.Text);
+            Assert.Equal("{\"message\":\"stderr marker\"}", stderr.Text);
             Assert.True(injector.Called);
             using var ready = JsonDocument.Parse(await File.ReadAllTextAsync(output, timeout.Token));
             Assert.Equal(game.Id, ready.RootElement.GetProperty("ProcessId").GetInt32());
@@ -187,26 +187,11 @@ public sealed class NativeConsoleLaunchTests : IDisposable {
     }
 
     // Thread-safe byte sink to verify raw (untransformed) output.
-    private sealed class RawSink : Stream {
-        private readonly System.Text.StringBuilder _text = new();
-        private readonly object _gate = new();
-        public string Text { get { lock (_gate) return _text.ToString(); } }
-        public override bool CanRead => false;
-        public override bool CanSeek => false;
-        public override bool CanWrite => true;
-        public override long Length => 0;
-        public override long Position { get => 0; set { } }
-        public override void Flush() { }
-        public override int Read(byte[] buffer, int offset, int count) => 0;
-        public override long Seek(long offset, SeekOrigin origin) => 0;
-        public override void SetLength(long value) { }
-        public override void Write(byte[] buffer, int offset, int count) {
-            var text = System.Text.Encoding.UTF8.GetString(buffer, offset, count);
-            lock (_gate) _text.Append(text);
-        }
-        public override void Write(ReadOnlySpan<byte> buffer) {
-            var text = System.Text.Encoding.UTF8.GetString(buffer);
-            lock (_gate) _text.Append(text);
+    private sealed class RawSink : MemoryStream {
+        public string Text { get { lock (this) return System.Text.Encoding.UTF8.GetString(ToArray()); } }
+        public override ValueTask WriteAsync(ReadOnlyMemory<byte> bytes, CancellationToken token = default) {
+            lock (this) Write(bytes.Span);
+            return ValueTask.CompletedTask;
         }
     }
 

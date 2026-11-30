@@ -110,8 +110,6 @@ internal static class ProtonGameLauncher {
                 catch (OperationCanceledException) { }
                 catch (IOException) { /* The helper can remove its IPC files after exiting. */ }
             }
-
-
         }
         catch {
             if (supervisor != null && !supervisor.HasExited) {
@@ -130,7 +128,6 @@ internal static class ProtonGameLauncher {
         }
 
         async Task CleanupAsync() {
-            streams?.Dispose();
             pulseStop.Cancel();
             await pulse;
             pulseStop.Dispose();

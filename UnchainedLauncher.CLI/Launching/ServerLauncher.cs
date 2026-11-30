@@ -34,19 +34,18 @@ internal static class ServerLauncher {
                 foreach (var error in fetched.Errors) Console.Error.WriteLine(error.Message);
                 throw new InvalidOperationException("Registry loading failed; refusing to launch with incomplete metadata.");
             }
-            ProfileLaunchPreparer.ValidateReleases(manager, options.Core.EnabledReleases);
 
+            var launch = request.ToLaunchOptions();
+            var result = await new Chivalry2ModsInstaller(request.InstancePaths.Plugins, manager, new ConsoleDialogue(),
+                cancellationToken, cacheDirectory: request.InstancePaths.DllCache).PrepareAsync(launch)
+                ?? throw new InvalidOperationException("Launch preparation was cancelled.");
             if (options.Platform == InstallationType.Steam) {
                 var appIdPath = Path.Combine(options.Chivalry2Path, FilePaths.SteamAppIdPath);
                 if (!File.Exists(appIdPath)) File.WriteAllText(appIdPath, "1824220");
             }
-            var launch = request.ToLaunchOptions();
-            var result = await ProfileLaunchPreparer.PrepareAsync(launch, manager, registry, request.InstancePaths.Plugins,
-                new ConsoleDialogue(), cancellationToken, cacheDirectory: request.InstancePaths.DllCache)
-                ?? throw new InvalidOperationException("Launch preparation was cancelled.");
             InitializeServerProfile(request);
             var prepared = result.Options;
-            var injector = new DllInjector(result.Dlls, request.InstancePaths.Plugins, options.UnsafeLoadAllDlls);
+            var injector = new DllInjector(result.Dlls!, request.InstancePaths.Plugins, options.UnsafeLoadAllDlls);
             if (options.Proton != null) {
                 return await ProtonGameLauncher.LaunchAsync(request, prepared,
                     injector.GetProtonDlls(prepared.ServerLaunchOptions.IsSome), cancellationToken);

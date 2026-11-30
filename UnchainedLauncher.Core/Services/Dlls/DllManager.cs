@@ -351,6 +351,16 @@ namespace UnchainedLauncher.Core.Services.Dlls {
             catch (InvalidDataException) { return false; }
         }
 
+        // Availability is a hint, not approval to inject; preparation and injection revalidate.
+        public bool IsAvailableLocally(DllRelease release) {
+            release.Validate();
+            return new[] { GetPath(release), GetInstalledPath(release), GetLegacyPath(release), GetLegacyCliPath(release), GetCachePath(release) }
+                .Distinct(StringComparer.Ordinal).Any(path => {
+                    try { return MatchesFile(path, release); }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+                });
+        }
+
         private DllRelease? ManagedReleaseAt(string path) => Releases.FirstOrDefault(release =>
             (GetPath(release).Equals(path, StringComparison.OrdinalIgnoreCase)
              || GetLegacyPath(release).Equals(path, StringComparison.OrdinalIgnoreCase)

@@ -29,6 +29,9 @@ namespace UnchainedLauncher.Core.Services.Mods {
         /// <summary>Snapshots managed pak ownership.</summary>
         Task<ManagedPak[]> GetManagedPaks();
 
+        /// <summary>Whether an owned or cached release has verified bytes available locally.</summary>
+        bool IsAvailableLocally(Release release) => false;
+
         /// <summary>Verifies existing release files and confirms ownership or file changes before installation.</summary>
         /// <param name="resolvePlan">Resolves merged explicit and adopted roots before validation.</param>
         Task<bool> RecoverReleases(IReadOnlyList<Release> requested, IEnumerable<Release> known, IUserDialogueSpawner dialogue,

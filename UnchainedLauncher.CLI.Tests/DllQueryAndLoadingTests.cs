@@ -31,6 +31,9 @@ public sealed class DllQueryAndLoadingTests : IDisposable {
         File.WriteAllText(path, "chiv2-path: .\nplatform: Steam\n");
         Assert.False(Parsed.Launch(["client", "--config-path", path]).Shared.UnsafeLoadAllDlls);
         Assert.True(Parsed.Launch(["client", "--config-path", path, UnsafeDllLoading.FlagName]).Shared.UnsafeLoadAllDlls);
+        Assert.True(Parsed.Launch(["client", UnsafeDllLoading.FlagName, "--config-path=" + path]).Shared.UnsafeLoadAllDlls);
+        Assert.False(Parsed.Launch(["client", "--config-path", path, "--unknown", UnsafeDllLoading.FlagName]).Shared.UnsafeLoadAllDlls);
+        Assert.False(Parsed.Launch(["client", "--config-path", path, "--", UnsafeDllLoading.FlagName]).Shared.UnsafeLoadAllDlls);
         Assert.False(Parsed.Launch(["client", "--config-path", path, "--saved-dir-suffix", UnsafeDllLoading.FlagName]).Shared.UnsafeLoadAllDlls);
         File.AppendAllText(path, "unsafe-very-dangerous-load-all-dlls: true\n");
         Assert.Throws<ArgumentException>(() => Parsed.Launch(["client", "--config-path", path]));

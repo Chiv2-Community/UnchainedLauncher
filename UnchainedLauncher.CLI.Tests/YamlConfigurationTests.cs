@@ -115,6 +115,13 @@ public class YamlConfigurationTests : IDisposable {
     }
 
     [Fact]
+    public void SelectorCannotBeAnIgnoredOptionValue() {
+        var path = Write("server: {name: From YAML}\n");
+        Assert.Throws<ArgumentException>(() => Parsed.Launch(["server", "--name", "--config-path=" + path]));
+        Assert.Throws<ArgumentException>(() => Parsed.Launch(["server", "--typo", "--config-path", path]));
+    }
+
+    [Fact]
     public void AuthoritativeYamlIgnoresResponseFileTokensAndAllOtherOptionErrors() {
         var path = Write("server: {name: From YAML}\n");
         var response = Path.Combine(_directory, "ignored.rsp");

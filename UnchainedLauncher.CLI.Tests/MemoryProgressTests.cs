@@ -5,6 +5,20 @@ namespace UnchainedLauncher.CLI.Tests;
 
 public class MemoryProgressTests {
     [Fact]
+    public async Task CoreProgressWorksWithoutAUiSynchronizationContext() {
+        await Task.Run(() => {
+            Assert.Null(SynchronizationContext.Current);
+            var progress = new AccumulatedMemoryProgress();
+            var child = new MemoryProgress("install", 25);
+            progress.AlsoTrack(child);
+            Assert.Single(progress.Progresses);
+            Assert.Equal(25, progress.ProgressPercentage);
+            child.Report(75);
+            Assert.Equal(75, progress.ProgressPercentage);
+        });
+    }
+
+    [Fact]
     public async Task ConsoleProgressSupportsConcurrentTrackingAndReports() {
         await Task.Run(() => {
             Assert.Null(SynchronizationContext.Current);

@@ -19,7 +19,7 @@ public sealed class PluginLoggingTests : IDisposable {
     }
 
     [Fact]
-    public async Task CreatesProfileJsonConfigurationAndPreservesEdits() {
+    public async Task CreatesReadableProfileConfigurationAndPreservesEdits() {
         var request = Request();
         await PluginLogging.PrepareAsync(request, CancellationToken.None);
         var path = Path.Combine(_directory, "Chivalry 2", "Saved_testprofile", "unchained", "logging.yaml");
@@ -29,7 +29,7 @@ public sealed class PluginLoggingTests : IDisposable {
         yaml.Load(new StringReader(File.ReadAllText(path)));
         var root = (YamlMappingNode)yaml.Documents[0].RootNode;
         var appenders = (YamlMappingNode)root["appenders"];
-        Assert.Equal("json", ((YamlScalarNode)appenders["console"]["encoder"]["kind"]).Value);
+        Assert.Contains("{m}{n}", ((YamlScalarNode)appenders["console"]["encoder"]["pattern"]).Value);
         Assert.Equal("stdout", ((YamlScalarNode)appenders["console"]["target"]).Value);
         Assert.Equal("__UNCHAINED_LOG_PATH__", ((YamlScalarNode)appenders["file"]["path"]).Value);
         Assert.Equal("__KISMET_LOG_PATH__", ((YamlScalarNode)appenders["kismet"]["path"]).Value);

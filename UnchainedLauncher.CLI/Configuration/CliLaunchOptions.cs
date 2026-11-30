@@ -84,7 +84,7 @@ internal abstract class CliLaunchOptions : LauncherCommand {
         return configuration switch {
             ServerConfiguration server => new ServerOptions(
                 new SharedLaunchOptions(configuration, directory, server: server.Server),
-                server.Server ?? new ServerSettings(), server.NoTui),
+                server.Server ?? new ServerSettings()),
             ClientConfiguration => new ClientOptions(new SharedLaunchOptions(configuration, directory)),
             _ => throw new ArgumentException("Expected client or server configuration.")
         };
@@ -115,15 +115,13 @@ internal sealed class ClientOptions : CliLaunchOptions {
 
 internal sealed class ServerOptions : CliLaunchOptions {
     public ServerSettings Settings { get; }
-    public bool NoTui { get; }
     internal string? PluginLoggingPath { get; set; }
     // Chivalry removes hyphens when choosing its Saved directory (the plugin log path does not).
     internal string GameSavedDirSuffix => Shared.Assets.Suffix;
 
-    internal ServerOptions(SharedLaunchOptions shared, ServerSettings settings, bool noTui)
+    internal ServerOptions(SharedLaunchOptions shared, ServerSettings settings)
         : base(shared) {
         Settings = settings;
-        NoTui = noTui;
         if (!settings.Headless && settings.DesyncPatch)
             throw new ArgumentException("Desync patch requires a headless server. To enable rendering, pass --no-desync-patch.");
         if (new[] { settings.GamePort, settings.PingPort, settings.QueryPort, settings.RconPort }.Distinct().Count() != 4)

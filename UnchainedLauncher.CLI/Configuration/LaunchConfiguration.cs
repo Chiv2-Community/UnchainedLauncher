@@ -25,7 +25,6 @@ public abstract class LaunchConfiguration {
 }
 
 public sealed class ServerConfiguration : LaunchConfiguration {
-    public bool NoTui { get; set; }
     public ServerSettings? Server { get; set; }
 
     public override void Validate() {

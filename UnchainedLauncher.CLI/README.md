@@ -45,7 +45,7 @@ Installing a pak does not enable its server blueprint actors; use `--server-mod`
 .\out-cli\UnchainedLauncher.CLI.exe server `
   --chivalry2-path "C:\Games\Chivalry 2" --platform Steam `
   --saved-dir-suffix MyServer --name "My Server" `
-  --starting-map FFA_Courtyard --no-tui
+  --starting-map FFA_Courtyard
 ```
 
 Use `client --help` or `server --help` for all supported options. Launcher
@@ -70,7 +70,7 @@ directory. A compat-data directory must contain the Wine prefix (`pfx`).
 ./out-cli/UnchainedLauncher.CLI server \
   --chivalry2-path "/games/Chivalry 2" --platform Steam \
   --proton-path "/tools/Proton/proton" \
-  --compat-data-path "/steamapps/compatdata/1824220" --no-tui
+  --compat-data-path "/steamapps/compatdata/1824220"
 ```
 
 Epic installations can use Heroic's selected Proton and prefix. Authenticate
@@ -79,7 +79,7 @@ after `--`; Steam authentication is not a substitute. Do not publish tokens.
 
 The Windows helper creates the game suspended, injects the selected DLLs, then
 resumes its main thread. Injection failure terminates the child. The native
-CLI and terminal dashboard remain outside Wine.
+CLI remains outside Wine.
 
 ## Server options
 
@@ -95,14 +95,13 @@ CLI and terminal dashboard remain outside Wine.
 - First-run profile settings accept the TOS and mark first load complete,
   avoiding interactive server startup screens.
 
-Servers capture stdout/stderr with `--attach-stdio`. The launcher generates
+Servers attach stdout/stderr with `--attach-stdio`. The launcher generates
 profile-local `logging.yaml` for the plugin's log4rs protocol when missing.
 That logging file is not a launcher configuration. Existing logging edits and
 explicit forwarded `--log4rs-yaml` settings are preserved.
-`--no-spawn-console` suppresses the plugin console without disabling capture.
+`--no-spawn-console` suppresses the plugin console without disabling output.
 
-The dashboard shows telemetry, bounded console history and shutdown controls.
-`--no-tui` uses plain-text monitoring instead. Ctrl+C stops the owned server.
+Server stdout streams directly to stdout, including when piped. Child stderr and launcher diagnostics go to stderr. Ctrl+C stops the owned server; a normal exit returns its exit code.
 
 ## Registry queries
 
@@ -170,11 +169,10 @@ at the root:
 - `Registries`: registry specifications and query execution.
 - `Launching`: launch orchestration, lifecycle, arguments and plugin logging.
   `Launching/Proton` owns Linux runtime discovery and helper hosting.
-- `Monitoring`: process and server samples/history.
-- `Terminal`: dialogue, console capture, dashboard and input.
+- `Terminal`: preparation and recovery dialogue.
 
 Core owns pak plans, durable ownership, caches and DLL validation/injection.
-`Launching/PluginLogging.cs` writes the game's log4rs `pluginlogging.yaml`
+`Launching/PluginLogging.cs` writes the game's log4rs `logging.yaml`
 protocol; it is not a launch-YAML parser.
 
 ## Tests and limits
@@ -184,6 +182,6 @@ dotnet test UnchainedLauncher.CLI.Tests
 ```
 
 Tests cover parsing, literal argument boundaries, launch composition, cache
-publication, ownership, profile isolation, telemetry and Proton helpers.
+publication, ownership, profile isolation, server lifecycle and Proton helpers.
 Portable tests and cross-builds are not proof of native Windows game behavior.
 Windows may require stopping peers before changing linked assets.

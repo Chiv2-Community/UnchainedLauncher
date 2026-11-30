@@ -2,7 +2,6 @@ using System.Net;
 using System.Reflection;
 using System.Security.Cryptography;
 using UnchainedLauncher.Core.Services.Dlls;
-using Xunit;
 
 namespace UnchainedLauncher.Core.Tests.Unit.Portable.Dlls;
 

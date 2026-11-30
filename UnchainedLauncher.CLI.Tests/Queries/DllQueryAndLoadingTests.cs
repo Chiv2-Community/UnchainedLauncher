@@ -1,10 +1,10 @@
-using static UnchainedLauncher.Core.Tests.Unit.Portable.Dlls.DllTestData;
 using UnchainedLauncher.CLI.Commands;
 using UnchainedLauncher.CLI.Configuration;
 using UnchainedLauncher.CLI.Registries;
 using UnchainedLauncher.Core.Services.Mods.Registry;
 using UnchainedLauncher.Core.Services.Processes;
 using Xunit;
+using static UnchainedLauncher.Core.Tests.Unit.Portable.Dlls.DllTestData;
 
 using UnchainedLauncher.CLI.Tests.Configuration.Yaml;
 namespace UnchainedLauncher.CLI.Tests.Queries;

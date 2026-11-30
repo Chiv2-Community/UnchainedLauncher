@@ -1,5 +1,4 @@
 using UnchainedLauncher.Core.Services;
-using UnchainedLauncher.Core.Services.Processes.Chivalry;
 using UnchainedLauncher.Core.Utilities;
 namespace UnchainedLauncher.Core.Tests.Unit.Portable.Paks;
 

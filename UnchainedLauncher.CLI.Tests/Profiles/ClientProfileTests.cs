@@ -1,4 +1,3 @@
-using UnchainedLauncher.CLI.Launching;
 using UnchainedLauncher.Core.Services.Mods;
 using Xunit;
 

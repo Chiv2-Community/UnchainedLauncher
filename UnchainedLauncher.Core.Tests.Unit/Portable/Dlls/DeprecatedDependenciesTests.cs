@@ -1,6 +1,5 @@
 using System.Text.Json;
 using UnchainedLauncher.Core.Services.Dlls;
-using Xunit;
 
 namespace UnchainedLauncher.Core.Tests.Unit.Portable.Dlls;
 

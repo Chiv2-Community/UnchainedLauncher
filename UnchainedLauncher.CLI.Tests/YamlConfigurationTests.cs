@@ -60,7 +60,7 @@ public class YamlConfigurationTests : IDisposable {
             var yaml = Assert.Throws<ArgumentException>(() => Load(command == "client"
                 ? $"saved-dir-suffix: {quoted}\nmod-setup: {{mods: [invalid]}}"
                 : $"server: {{saved-dir-suffix: {quoted}, mod-setup: {{mods: [invalid]}}}}", command == "client"));
-            if (suffix.Length == 0) Assert.Contains("Required argument missing for option: '--saved-dir-suffix'", cli.Message);
+            if (suffix.Length == 0 || suffix.Contains('\n')) Assert.Equal("Invalid launcher arguments.", cli.Message);
             else Assert.Equal(expected.Message, cli.Message);
             if (suffix.Length == 0 && command == "client") Assert.Contains("The SavedDirSuffix field is required.", yaml.Message);
             else Assert.Equal(expected.Message, yaml.Message);

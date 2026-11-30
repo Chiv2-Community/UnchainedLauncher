@@ -1,7 +1,5 @@
 using System.CommandLine;
-using UnchainedLauncher.Core.Services.Mods.Registry;
 using UnchainedLauncher.Core.Services.Processes;
-using Xunit;
 
 namespace UnchainedLauncher.Core.Tests.Unit.Portable.Processes;
 

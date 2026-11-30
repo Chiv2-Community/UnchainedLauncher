@@ -3,7 +3,6 @@ using System.Text;
 using UnchainedLauncher.Core.Services.Mods;
 using UnchainedLauncher.Core.Services.Mods.Registry;
 using UnchainedLauncher.Core.Utilities;
-using Xunit;
 using static LanguageExt.Prelude;
 
 namespace UnchainedLauncher.Core.Tests.Unit.Portable.Paks;

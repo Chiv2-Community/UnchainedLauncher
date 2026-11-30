@@ -2,7 +2,6 @@ using System.Diagnostics;
 using System.Text.Json;
 using UnchainedLauncher.Core.Services.Processes;
 using UnchainedLauncher.Core.Utilities;
-using Xunit;
 
 namespace UnchainedLauncher.Core.Tests.Unit.Portable.Processes;
 

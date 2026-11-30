@@ -1,14 +1,9 @@
-using LanguageExt;
-using Microsoft.Win32.SafeHandles;
 using System.Diagnostics;
 using System.IO.Pipes;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using UnchainedLauncher.Core.Services.Processes;
-using UnchainedLauncher.Core.Services.Processes.Chivalry;
-using UnchainedLauncher.Core.Services.Processes.Chivalry.LaunchPreparers;
 using UnchainedLauncher.Core.Utilities;
-using Xunit;
 using Xunit.Abstractions;
 
 namespace UnchainedLauncher.Core.Tests.Unit.Portable.Processes;

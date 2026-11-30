@@ -35,7 +35,7 @@ internal sealed class ServerVerb : LaunchVerb {
 
     private sealed class DirectLaunch : LaunchConfiguration { }
 
-    public override CliLaunchOptions Build(string[] gameArgs) {
+    protected override CliLaunchOptions BuildOptions(string[] gameArgs) {
         var launch = Configure(new DirectLaunch(), gameArgs);
         var settings = new ServerSettings { SavedDirSuffix = SavedDirSuffix ?? "UnchainedCLI", ModSetup = ModSetup() };
         settings.NoSpawnConsole = NoSpawnConsole;

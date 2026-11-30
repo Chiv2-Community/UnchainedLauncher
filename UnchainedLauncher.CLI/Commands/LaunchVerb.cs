@@ -1,6 +1,7 @@
 using CommandLine;
 using System.ComponentModel.DataAnnotations;
 using UnchainedLauncher.CLI.Configuration;
+using UnchainedLauncher.Core.Services.Processes;
 
 namespace UnchainedLauncher.CLI.Commands;
 
@@ -24,7 +25,19 @@ internal abstract class LaunchVerb {
     [Value(0, Hidden = true)] public IEnumerable<string> Unexpected { get; set; } = [];
 
     internal ModSetupConfiguration? ModSetup() => !Mods.Any() && !Dlls.Any() && !Registries.Any() ? null : new() { Mods = [.. Mods], Dlls = [.. Dlls], Registries = [.. Registries] };
-    public abstract CliLaunchOptions Build(string[] gameArgs);
+    public CliLaunchOptions Build(string[] launcherArgs, string[] gameArgs) {
+        var result = BuildOptions(gameArgs);
+        if (UnsafeLoadAllDlls) {
+            var index = Array.IndexOf(launcherArgs, UnsafeDllLoading.FlagName);
+            // A valueless optional argument could otherwise be mistaken for permission.
+            if (index < 1 || (launcherArgs[index - 1].StartsWith('-') && !launcherArgs[index - 1].Contains('=')))
+                throw new ArgumentException("Supply DLL loading permission as a standalone flag immediately after the launch verb.");
+            result.Shared.EnableUnsafeDllLoading();
+        }
+        return result;
+    }
+
+    protected abstract CliLaunchOptions BuildOptions(string[] gameArgs);
 
     protected T Configure<T>(T config, string[] gameArgs) where T : LaunchConfiguration {
         if (Unexpected.Any()) throw new ArgumentException("Pass game arguments after --.");

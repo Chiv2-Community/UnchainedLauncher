@@ -72,8 +72,8 @@ public class CommandLineOptionsTests {
     [InlineData("dll-query versions")]
     public void HelpPathsMatchTheAdvertisedGrammar(string path) {
         var words = path.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        var text = Parsed.Help(["help", .. words]);
-        Assert.Equal(text, Parsed.Help([.. words, "--help"]));
+        var text = Parsed.Help([.. words, "--help"]);
+        Assert.Throws<ArgumentException>(() => CommandLineOptions.Parse(["help", .. words]));
         Assert.Contains("Usage: UnchainedLauncher.CLI " + path, text);
         Assert.DoesNotContain("Display version information", text);
         Assert.DoesNotContain("--list", text);
@@ -125,7 +125,7 @@ public class CommandLineOptionsTests {
     [InlineData("dll-query")]
     public void QueryHelpNeverLoadsARegistrySelector(string command) {
         var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString(), "missing.yaml");
-        Assert.Equal(Parsed.Help(["help", command, "get"]), Parsed.Help([command, "--config-path", path, "get", "--help"]));
+        Assert.Equal(Parsed.Help([command, "get", "--help"]), Parsed.Help([command, "--config-path", path, "get", "--help"]));
         Assert.Throws<ArgumentException>(() => Parsed.Command([command, "get", "org/id", "--config-path", path]));
     }
 

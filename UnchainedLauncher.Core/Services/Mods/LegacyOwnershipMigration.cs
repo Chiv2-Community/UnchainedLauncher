@@ -37,6 +37,7 @@ public static class LegacyOwnershipMigration {
         string? installationPakDirectory) {
         configPath = Path.GetFullPath(configPath);
         SavedPakMigration.RejectLinks(configPath);
+        if (Directory.Exists(configPath)) throw new IOException($"Mod-manager config is a directory: {configPath}");
         var original = File.Exists(configPath) ? File.ReadAllBytes(configPath) : null;
         JsonNode? document = original == null ? null : JsonNode.Parse(original)
             ?? throw new InvalidDataException($"Null mod-manager config: {configPath}");

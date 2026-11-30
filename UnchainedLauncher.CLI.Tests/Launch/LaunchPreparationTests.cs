@@ -1,6 +1,7 @@
 using System.Net;
 using System.Security.Cryptography;
 using UnchainedLauncher.CLI.Launching;
+using UnchainedLauncher.CLI.Terminal;
 using UnchainedLauncher.Core.JsonModels.ModMetadata;
 using UnchainedLauncher.Core.Services.Dlls;
 using UnchainedLauncher.Core.Services.Mods;
@@ -48,9 +49,9 @@ public sealed class LaunchPreparationTests : IDisposable {
         using var stop = new CancellationTokenSource();
         using var client = new HttpClient(new DownloadHandler(() => { if (cancelDuringDllDownload) stop.Cancel(); }));
         async Task<LanguageExt.Option<LaunchOptions>> Prepare() {
-            var dlls = await DllLaunchPreparer.PrepareTargetsAsync(request.ToLaunchOptions(), registry, manager,
-                request.InstancePaths.Plugins, stop.Token, client: client, cacheDirectory: Path.Combine(_directory, "dll-cache"));
-            return await ServerLauncher.CreateLaunchPreparer(request, manager, dlls, stop.Token).PrepareLaunch(request.ToLaunchOptions());
+            var result = await ProfileLaunchPreparer.PrepareAsync(request.ToLaunchOptions(), manager, registry,
+                request.InstancePaths.Plugins, new ConsoleDialogue(), stop.Token, client, Path.Combine(_directory, "dll-cache"));
+            return result is null ? LanguageExt.Option<LaunchOptions>.None : result.Options;
         }
         if (cancelDuringDllDownload) {
             await Assert.ThrowsAnyAsync<OperationCanceledException>(Prepare);
@@ -111,15 +112,18 @@ public sealed class LaunchPreparationTests : IDisposable {
         using var client = new HttpClient(new DownloadHandler());
         var plugins = Path.Combine(_directory, "plugins");
         DllManager? dlls = null;
+        using var diagnostics = new StringWriter();
         async Task<LanguageExt.Option<LaunchOptions>> Prepare() {
-            dlls = await DllLaunchPreparer.PrepareTargetsAsync(request.ToLaunchOptions(), registry, manager, plugins, client: client,
-                cacheDirectory: Path.Combine(_directory, "dll-cache"));
-            return await ServerLauncher.CreateLaunchPreparer(request, manager, dlls).PrepareLaunch(request.ToLaunchOptions());
+            var result = await ProfileLaunchPreparer.PrepareAsync(request.ToLaunchOptions(), manager, registry, plugins,
+                new ConsoleDialogue(new StringReader(""), diagnostics, () => false),
+                client: client, cacheDirectory: Path.Combine(_directory, "dll-cache"));
+            dlls = result?.Dlls;
+            return result is null ? LanguageExt.Option<LaunchOptions>.None : result.Options;
         }
         var cachePath = request.InstancePaths.ModMetadata;
         if (hasTransitiveDependency && !dependencyPublished) {
-            var error = await Assert.ThrowsAsync<InvalidOperationException>(Prepare);
-            Assert.Contains("Missing stable dependency: org/transitive", error.Message);
+            Assert.True((await Prepare()).IsNone);
+            Assert.Contains("Missing Pak dependency for launch target: org/transitive", diagnostics.ToString());
             Assert.Empty(Directory.GetFiles(request.InstancePaths.Paks, "*.pak"));
             Assert.Empty(((PakDir)new ModManagerCodec(registry).Deserialize(File.ReadAllText(cachePath)).Result!.PakDir).ManagedPaks);
         }
@@ -137,13 +141,13 @@ public sealed class LaunchPreparationTests : IDisposable {
             Assert.All(paks, pak => Assert.Equal("signature", File.ReadAllText(Path.ChangeExtension(pak, ".sig"))));
             // The injection boundary must not freeze the pre-install snapshot after metadata changes.
             plan.Releases.Last().Info.Dependencies!.Add(new Dependency("https://github.com/org/changed-before-resume", "*"));
-            Assert.Contains("Missing stable dependency", Assert.Throws<InvalidOperationException>(() =>
+            Assert.Contains("org/changed-before-resume", Assert.Throws<InvalidOperationException>(() =>
                 new DllInjector(dlls!).GetProtonDlls(prepared.ServerLaunchOptions.IsSome)).Message);
             Assert.Equal(paks, Directory.GetFiles(request.InstancePaths.Paks, "*.pak"));
         }
         Assert.Equal(!hasTransitiveDependency || dependencyPublished, File.Exists(Path.Combine(plugins, "dll_manager.json")));
-        Assert.Contains(manager.EnabledModReleaseCoordinates, coordinate =>
-            coordinate.Org == "org" && coordinate.ModuleName == "required" && coordinate.Version == "v1.0.0");
+        Assert.Equal(!hasTransitiveDependency || dependencyPublished, manager.EnabledModReleaseCoordinates.Any(coordinate =>
+            coordinate.Org == "org" && coordinate.ModuleName == "required" && coordinate.Version == "v1.0.0"));
     }
 
     [Theory]
@@ -181,7 +185,7 @@ public sealed class LaunchPreparationTests : IDisposable {
             manager.EnableModRelease(selected);
             if (graph == "acyclic") ProfileLaunchPreparer.ValidateReleases(manager, [selected]);
             else Assert.Contains("cycle", Assert.Throws<InvalidOperationException>(() =>
-                ProfileLaunchPreparer.ValidateReleases(manager, [selected])).Message);
+                PakLaunchPlan.Create(manager)).Message);
             Assert.Empty(Directory.GetFiles(request.InstancePaths.Paks, "*.pak"));
             return;
         }
@@ -190,10 +194,12 @@ public sealed class LaunchPreparationTests : IDisposable {
         var unknown = Path.Combine(request.InstancePaths.Paks, "unknown.pak");
         File.WriteAllText(unknown, "preserve unknown bytes");
         using var client = new HttpClient(new DownloadHandler());
+        using var diagnostics = new StringWriter();
         async Task<LanguageExt.Option<LaunchOptions>> Prepare() {
-            var dlls = await DllLaunchPreparer.PrepareTargetsAsync(request.ToLaunchOptions(), registry, manager,
-                Path.Combine(_directory, "plugins"), client: client, cacheDirectory: Path.Combine(_directory, "dll-cache"));
-            return await ServerLauncher.CreateLaunchPreparer(request, manager, dlls).PrepareLaunch(request.ToLaunchOptions());
+            var result = await ProfileLaunchPreparer.PrepareAsync(request.ToLaunchOptions(), manager, registry,
+                Path.Combine(_directory, "plugins"), new ConsoleDialogue(new StringReader(""), diagnostics, () => false), client: client,
+                cacheDirectory: Path.Combine(_directory, "dll-cache"));
+            return result is null ? LanguageExt.Option<LaunchOptions>.None : result.Options;
         }
         var cachePath = request.InstancePaths.ModMetadata;
         if (graph == "acyclic") {
@@ -201,12 +207,12 @@ public sealed class LaunchPreparationTests : IDisposable {
             Assert.Equal(4, Directory.GetFiles(request.InstancePaths.Paks, "*.pak").Length);
         }
         else {
-            var error = await Assert.ThrowsAsync<InvalidOperationException>(Prepare);
-            Assert.Contains("cycle", error.Message);
+            Assert.True((await Prepare()).IsNone);
+            Assert.Contains("cycle", diagnostics.ToString());
             Assert.Equal([unknown], Directory.GetFiles(request.InstancePaths.Paks, "*.pak"));
             Assert.Empty(((PakDir)new ModManagerCodec(registry).Deserialize(File.ReadAllText(cachePath)).Result!.PakDir).ManagedPaks);
         }
-        Assert.Contains(selected, manager.EnabledModReleaseCoordinates);
+        Assert.Equal(graph == "acyclic", manager.EnabledModReleaseCoordinates.Contains(selected));
         Assert.Equal("preserve unknown bytes", File.ReadAllText(unknown));
     }
 
@@ -255,19 +261,24 @@ public sealed class LaunchPreparationTests : IDisposable {
         Assert.Equal(2, request.Shared.Core.EnabledDlls.Count);
         using var client = new HttpClient(new DownloadHandler());
         var plugins = Path.Combine(_directory, "plugins");
+        using var diagnostics = new StringWriter();
         async Task<LanguageExt.Option<LaunchOptions>> Prepare() {
-            var dlls = await DllLaunchPreparer.PrepareTargetsAsync(request.ToLaunchOptions(), registry, manager, plugins, client: client,
-                cacheDirectory: Path.Combine(_directory, "dll-cache"));
-            return await ServerLauncher.CreateLaunchPreparer(request, manager, dlls).PrepareLaunch(request.ToLaunchOptions());
+            var result = await ProfileLaunchPreparer.PrepareAsync(request.ToLaunchOptions(), manager, registry, plugins,
+                new ConsoleDialogue(new StringReader(""), diagnostics, () => false),
+                client: client, cacheDirectory: Path.Combine(_directory, "dll-cache"));
+            return result is null ? LanguageExt.Option<LaunchOptions>.None : result.Options;
         }
         var cachePath = request.InstancePaths.ModMetadata;
 
         if (incompatible || selectedTag == "v2.0.0") {
-            var error = await Assert.ThrowsAsync<InvalidOperationException>(Prepare);
-            Assert.Contains(selectedTag is null ? "DLL pak dependency unavailable" : "conflicts with selected mods", error.Message);
+            Assert.True((await Prepare()).IsNone);
+            Assert.Contains("Pak dependency", diagnostics.ToString());
+            Assert.Contains("ORG/shared", diagnostics.ToString(), StringComparison.OrdinalIgnoreCase);
             Assert.Equal(original, manager.EnabledModReleaseCoordinates);
             Assert.Empty(Directory.GetFiles(request.InstancePaths.Paks, "*.pak"));
-            Assert.False(File.Exists(cachePath));
+            var saved = new ModManagerCodec(registry).Deserialize(File.ReadAllText(cachePath)).Result!;
+            Assert.Equal(original, saved.EnabledModReleaseCoordinates);
+            Assert.Empty(Assert.IsType<PakDir>(saved.PakDir).ManagedPaks);
             Assert.False(File.Exists(Path.Combine(plugins, "dll_manager.json")));
         }
         else {

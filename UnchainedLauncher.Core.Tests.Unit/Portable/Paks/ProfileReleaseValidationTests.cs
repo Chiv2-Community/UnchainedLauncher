@@ -1,5 +1,6 @@
 using LanguageExt;
 using UnchainedLauncher.Core.JsonModels.ModMetadata;
+using UnchainedLauncher.Core.Services.Dependencies;
 using UnchainedLauncher.Core.Services.Mods;
 using UnchainedLauncher.Core.Services.Mods.Registry;
 using UnchainedLauncher.Core.Services.Processes.Chivalry.LaunchPreparers;
@@ -27,6 +28,11 @@ public class ProfileReleaseValidationTests : IDisposable {
     private ModManager Manager(ReleaseCoordinates[] requested, params Mod[] mods) =>
         new(new AggregateModRegistry(), new PakDir(_directory, []), requested, mods);
 
+    private static IReadOnlyList<Release> Resolve(IModManager manager, IReadOnlyList<ReleaseCoordinates> requested) =>
+        DependencyResolver.Resolve(manager.Mods.SelectMany(mod => mod.Releases).ToArray(), [],
+            [ReleaseCoordinates.FromRelease(manager.GetLatestRelease(CommonMods.UnchainedMods).IfNone(() => throw new InvalidOperationException())), .. requested],
+            [], new()).Paks;
+
     [Fact]
     public void ValidRequestedReleaseAndCommonDependencyPass() {
         var coordinate = new ReleaseCoordinates("org", "mod", "v1.2.3");
@@ -51,7 +57,7 @@ public class ProfileReleaseValidationTests : IDisposable {
         var coordinate = new ReleaseCoordinates("org", "mod", "v1.0.0");
         var manager = Manager([coordinate], Common(), Mod("org", "mod", "v1.0.0",
             new Dependency("https://github.com/org/missing", "*")));
-        Assert.Throws<InvalidOperationException>(() => ProfileLaunchPreparer.ValidateReleases(manager, [coordinate]));
+        Assert.Throws<InvalidOperationException>(() => Resolve(manager, [coordinate]));
     }
 
     [Fact]
@@ -110,7 +116,7 @@ public class ProfileReleaseValidationTests : IDisposable {
             }
             Assert.Equal(3, plan.Releases.Count);
         }
-        else Assert.Throws<InvalidOperationException>(() => ProfileLaunchPreparer.ValidateReleases(manager, requested));
+        else Assert.Throws<InvalidOperationException>(() => Resolve(manager, requested));
         Assert.Equal("untouched", File.ReadAllText(Path.Combine(_directory, "unknown.pak")));
         Assert.Single(Directory.GetFiles(_directory));
         Assert.Empty(Assert.IsType<PakDir>(manager.PakDir).ManagedPaks);

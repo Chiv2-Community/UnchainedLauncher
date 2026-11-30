@@ -175,9 +175,11 @@ namespace UnchainedLauncher.GUI {
             var registryWindowViewModel = new RegistryWindowVM(modRegistry, registryWindowService);
             var settingsViewModel = InitializeSettingsViewModel(installationFinder, installer, launcherReleaseLocator, registryWindowViewModel, registryWindowService, modManager, userDialogueSpawner);
             var assets = new ProfileAssetPaths(ProfileAssetPaths.SharedSuffix);
-            var dllManager = new DllManager(
+            DllManager dllManager = null!;
+            dllManager = new DllManager(
                 FilePaths.PluginDir,
-                FilePaths.DllManagerConfigPath, new HttpClient(), () => PakLaunchPlan.Create(modManager, settingsViewModel.AutomaticallyDownloadPakDependencies).Releases,
+                FilePaths.DllManagerConfigPath, new HttpClient(), server => PakLaunchPlan.Create(modManager,
+                    settingsViewModel.AutomaticallyDownloadPakDependencies, plugins: dllManager, server: server).Releases,
                 () => modRegistry.ModRegistries.OfType<GithubModRegistry>()
                     .Select(registry => registry.DllDatabaseUrl).ToArray(), assets.DllCache);
 
@@ -209,7 +211,8 @@ namespace UnchainedLauncher.GUI {
 
             IChivalry2LaunchPreparer<LaunchOptions> pakInstaller = new Chivalry2ModsInstaller(modManager, userDialogueSpawner, settingsViewModel,
                 (roots, options) => {
-                    var plan = PakLaunchPlan.Create(modManager, settingsViewModel.AutomaticallyDownloadPakDependencies, roots);
+                    var plan = PakLaunchPlan.Create(modManager, settingsViewModel.AutomaticallyDownloadPakDependencies,
+                        roots, plugins: dllManager, server: options.ServerLaunchOptions.IsSome);
                     dllManager.ValidatePakPlan(plan, options.ServerLaunchOptions.IsSome);
                     return plan;
                 });

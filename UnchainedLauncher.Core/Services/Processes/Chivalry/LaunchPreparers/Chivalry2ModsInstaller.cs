@@ -48,6 +48,11 @@ namespace UnchainedLauncher.Core.Services.Processes.Chivalry.LaunchPreparers {
                 roots => releasesToInstall = (_preparePlan?.Invoke(roots, options)
                     ?? PakLaunchPlan.Create(_modManager, includeDependencies, roots)).Releases)) return None;
             foreach (var release in adopted) _modManager.EnableModRelease(ReleaseCoordinates.FromRelease(release));
+            return await InstallResolvedAsync(releasesToInstall) ? Some(options) : None;
+        }
+
+        public async Task<bool> InstallResolvedAsync(IReadOnlyList<Release> releasesToInstall,
+            Func<Release, bool>? allowDownload = null) {
             _logger.LogListInfo("Installing the following releases:", releasesToInstall.Select(ReleaseCoordinates.FromRelease).ToList());
 
             // Install mods via ModManager
@@ -56,7 +61,7 @@ namespace UnchainedLauncher.Core.Services.Processes.Chivalry.LaunchPreparers {
 
             List<Either<LanguageExt.Common.Error, ManagedPak>> installResults;
             try {
-                installResults = await _modManager.InstallMods(releasesToInstall, progresses).ToListAsync();
+                installResults = await _modManager.InstallMods(releasesToInstall, progresses, allowDownload).ToListAsync();
             }
             finally {
                 closeProgressWindow();
@@ -76,10 +81,10 @@ namespace UnchainedLauncher.Core.Services.Processes.Chivalry.LaunchPreparers {
                     $"{string.Join("\n\n", errors)}\n" +
                     "Launch cancelled. Resolve the pak setup errors before launching."
                     );
-                return None;
+                return false;
             }
 
-            return Some(options);
+            return true;
         }
     }
 }

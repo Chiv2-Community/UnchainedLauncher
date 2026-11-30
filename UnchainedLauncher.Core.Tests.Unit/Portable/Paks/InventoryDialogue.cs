@@ -3,7 +3,8 @@ using UnchainedLauncher.Core.Utilities;
 namespace UnchainedLauncher.Core.Tests.Unit.Portable.Paks;
 
 internal sealed class InventoryDialogue(bool allowRecovery = false) : IUserDialogueSpawner {
-    public void DisplayMessage(string message) { }
+    public List<string> Messages { get; } = [];
+    public void DisplayMessage(string message) => Messages.Add(message);
     public UserDialogueChoice DisplayYesNoMessage(string message, string caption) =>
         caption == "Refresh pak file?" ? UserDialogueChoice.Yes : UserDialogueChoice.No;
     public UserDialogueChoice? DisplayUpdateMessage(string title, string message, string yes, string no,

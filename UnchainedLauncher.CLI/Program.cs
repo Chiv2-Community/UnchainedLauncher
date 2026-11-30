@@ -14,8 +14,9 @@ public static class Program {
             parsed = CommandLineOptions.Parse(args);
         }
         catch (ArgumentException ex) {
-            Console.Error.WriteLine(ex.Message);
-            Console.Error.WriteLine("Use '--help' for usage.");
+            Console.Error.WriteLine(CommandLineOptions.HelpFor(args).TrimEnd());
+            Console.Error.WriteLine();
+            Console.Error.WriteLine(ex.Message.Trim());
             return 2;
         }
         return await parsed.Match(RunAsync, help => { Console.WriteLine(help); return Task.FromResult(0); });

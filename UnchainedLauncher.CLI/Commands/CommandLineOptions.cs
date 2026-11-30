@@ -53,6 +53,13 @@ internal static class CommandLineOptions {
     private static bool RequestsHelp(ParserResult<object> result) =>
         result.Errors.Any(e => e is HelpRequestedError or HelpVerbRequestedError);
 
+    internal static string HelpFor(string[] args) => args switch {
+        ["client" or "server", ..] => VerbHelp(ReadVerbs([args[0], "--help"], Root)),
+        ["mod-query" or "dll-query", "list" or "get" or "versions", ..] => VerbHelp(ReadVerbs([args[1], "--help"], Queries)),
+        ["mod-query" or "dll-query", ..] => VerbHelp(ReadVerbs(["--help"], Queries)),
+        _ => RootHelp()
+    };
+
     private static string RootHelp() => new HelpText { AutoVersion = false, AutoHelp = false }.AddVerbs(Root).ToString();
     private static string VerbHelp(ParserResult<object> result) =>
         HelpText.AutoBuild(result, h => { h.AutoVersion = false; return h; }).ToString();

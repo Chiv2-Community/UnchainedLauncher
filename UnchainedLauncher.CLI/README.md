@@ -18,7 +18,8 @@ Use `--help` for the command list. Append `--help` to a command or query operati
 `server --help`, `mod-query --help`, or `dll-query get --help`. Query operations are verbs,
 not switches. Put query options after the operation and package ID. For multiple
 registries, use one `--add-registry` followed by space-separated specifications.
-Use `--version=--example` for an option-shaped tag. Launch lists also take one option followed by space-separated values.
+Use `--version=--example` for an option-shaped tag. Supply each launch list option once, followed by its values:
+`--mod org/mod-a:v1 org/mod-b:v2`. The same syntax applies to `--dll`, `--server-mod`, and `--add-registry`.
 
 ## Build and run
 

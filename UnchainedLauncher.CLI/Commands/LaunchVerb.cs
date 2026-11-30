@@ -8,6 +8,7 @@ internal abstract class LaunchVerb {
     [Option(YamlLaunchSelector.Option, HelpText = "Launch YAML overrides launch options.")] public string? ConfigPath { get; set; }
     [Option("add-registry", HelpText = "Additional github:owner/repo, local:directory, or config:file registry.")] public IEnumerable<string> Registries { get; set; } = [];
 
+    [Option("unsafe-very-dangerous-load-all-dlls", Hidden = true)] public bool UnsafeLoadAllDlls { get; set; }
     [Option("chivalry2-path", Required = true, HelpText = "Game installation directory.")] public string GamePath { get; set; } = "";
     [Option("platform", Required = true, HelpText = "Steam or EGS (EpicGamesStore).")] public string Platform { get; set; } = "";
     [Option("saved-dir-suffix", HelpText = "Saved profile suffix.")] public string? SavedDirSuffix { get; set; }

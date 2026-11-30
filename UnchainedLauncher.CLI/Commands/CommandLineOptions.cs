@@ -1,7 +1,6 @@
 using CommandLine;
 using CommandLine.Text;
 using LanguageExt;
-using UnchainedLauncher.CLI.Configuration;
 using UnchainedLauncher.Core.Services.Processes;
 
 namespace UnchainedLauncher.CLI.Commands;
@@ -17,19 +16,16 @@ internal static class CommandLineOptions {
         var separator = Array.IndexOf(args, "--");
         var inputs = separator < 0 ? args : args[..separator];
         if (YamlLaunchSelector.Load(inputs) is { } configured) return configured;
-        var tokens = LauncherTokens.Canonicalize(inputs, out var options);
-        var unsafeDlls = TakePermission(tokens);
-        var command = tokens.FirstOrDefault();
-        var rootHelp = args.Length == 0 || tokens is ["--help"];
-        inputs = rootHelp ? ["--help"] : [.. LauncherTokens.LibraryTokens(tokens, options)];
+        var rootHelp = args.Length == 0 || inputs is ["--help"];
         using var parser = new Parser(settings => {
-            settings.GetoptMode = true; settings.EnableDashDash = false; settings.CaseInsensitiveEnumValues = true;
+            settings.CaseInsensitiveEnumValues = true;
             settings.HelpWriter = null; settings.AutoVersion = false;
         });
-        var parsed = parser.ParseArguments(inputs, Root);
+        var parsed = parser.ParseArguments(args.Length == 0 ? ["--help"] : inputs, Root);
         if (parsed is not Parsed<object> success) {
-            if ((rootHelp || tokens.Contains("--help")) && parsed.Errors.Any(e => e is HelpRequestedError or HelpVerbRequestedError)) {
-                return RenderHelp(parsed, rootHelp, command);
+            if ((rootHelp || inputs.Contains("--help")) && parsed.Errors.Any(e => e is HelpRequestedError or HelpVerbRequestedError)) {
+                return rootHelp ? new HelpText { AutoVersion = false, AutoHelp = false }.AddVerbs(Root).ToString()
+                    : HelpText.AutoBuild(parsed, h => { h.AutoVersion = false; return h; }).ToString();
             }
             // Parser diagnostics may contain supplied passwords or auth tokens.
             var diagnostic = parsed.Errors.First() switch {
@@ -42,7 +38,13 @@ internal static class CommandLineOptions {
         }
         if (success.Value is not LaunchVerb launch) throw new ArgumentException("Expected a launch command.");
         var result = launch.Build(separator < 0 ? [] : args[(separator + 1)..]);
-        if (unsafeDlls) result.Shared.EnableUnsafeDllLoading();
+        if (launch.UnsafeLoadAllDlls) {
+            var index = Array.IndexOf(inputs, UnsafeDllLoading.FlagName);
+            // A valueless optional argument could otherwise be mistaken for permission.
+            if (index < 1 || (inputs[index - 1].StartsWith('-') && !inputs[index - 1].Contains('=')))
+                throw new ArgumentException("Supply DLL loading permission as a standalone flag immediately after the launch verb.");
+            result.Shared.EnableUnsafeDllLoading();
+        }
         return result;
     }
 
@@ -55,22 +57,6 @@ internal static class CommandLineOptions {
         }
         var messages = SentenceBuilder.Create();
         throw new ArgumentException(HelpText.RenderParsingErrorsText(parsed, messages.FormatError, messages.FormatMutuallyExclusiveSetErrors, 0));
-    }
-
-    private static string RenderHelp(ParserResult<object> parsed, bool rootHelp, string? command) {
-        var text = rootHelp ? new HelpText { AutoVersion = false, AutoHelp = false }.AddVerbs(Root)
-            : HelpText.AutoBuild(parsed, h => { h.AutoVersion = false; return h; }, e => e);
-        text.Heading = "Unchained Launcher";
-        text.Copyright = "";
-        var usage = rootHelp ? "<command> [options]" : command + " [launch options] [-- game arguments]";
-        return $"Usage: UnchainedLauncher.CLI {usage}\n{text}";
-    }
-
-    private static bool TakePermission(List<string> tokens) {
-        const string flag = UnsafeDllLoading.FlagName;
-        if (tokens.Any(t => t.StartsWith(flag + "=", StringComparison.Ordinal)) || tokens.Count(t => t == flag) > 1)
-            throw new ArgumentException($"{flag} must be supplied once as a value-less command-line flag.");
-        return tokens.Remove(flag);
     }
 
 }

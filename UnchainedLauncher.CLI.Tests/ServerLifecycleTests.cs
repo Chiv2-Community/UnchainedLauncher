@@ -8,6 +8,24 @@ namespace UnchainedLauncher.CLI.Tests;
 
 [Collection("Installation directory")]
 public class ServerLifecycleTests {
+    [Fact]
+    public async Task MissingInstallationReportsPreparationFailureOnlyOnStderr() {
+        var missing = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+        var stdout = Console.Out;
+        var stderr = Console.Error;
+        using var output = new StringWriter();
+        using var errors = new StringWriter();
+        try {
+            Console.SetOut(output);
+            Console.SetError(errors);
+            Assert.Equal(1, await Program.Main(["server", "--platform", "Steam", "--chivalry2-path", missing,
+                "--proton-path", missing, "--local-ip", "127.0.0.1"]));
+            Assert.Equal("", output.ToString());
+            Assert.False(string.IsNullOrWhiteSpace(errors.ToString()));
+        }
+        finally { Console.SetOut(stdout); Console.SetError(stderr); }
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

@@ -3,14 +3,130 @@ using System.Security.Cryptography;
 using UnchainedLauncher.Core.JsonModels.ModMetadata;
 using UnchainedLauncher.Core.Services.Mods;
 using UnchainedLauncher.Core.Services.Mods.Registry;
+using UnchainedLauncher.Core.Services.Processes;
 using UnchainedLauncher.Core.Services.Processes.Chivalry;
+using UnchainedLauncher.Core.Services.Processes.Chivalry.LaunchPreparers;
 using UnchainedLauncher.Core.Utilities;
 using static UnchainedLauncher.Core.Tests.Unit.Portable.Dlls.DllTestData;
-using DllManager = UnchainedLauncher.Core.Services.Dlls.DllLaunchSession;
+using DllManager = UnchainedLauncher.Core.Services.Dlls.TargetedDllPlanner;
 
 namespace UnchainedLauncher.Core.Tests.Unit.Portable.Dlls;
 
-public sealed class DllSessionTests {
+public sealed class TargetedDllPreparationTests {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ReusingPreparerReadsOnlyTheCurrentOptionsAndDoesNotPersistSelection(bool server) {
+        var root = Path.Combine(Path.GetTempPath(), "dll-options-" + Guid.NewGuid().ToString("N"));
+        try {
+            var core = Release("Chiv2-Community/UnchainedPlugin") with { DllFileName = "UnchainedPlugin.dll" };
+            var first = Release("org/first", target: server ? "server" : "client") with { DllFileName = "first.dll" };
+            var second = Release("org/second", target: server ? "server" : "client") with { DllFileName = "second.dll" };
+            foreach (var release in new[] { core, first, second }) {
+                var package = Path.Combine(root, "registry", "dll_db", "packages", release.Organization);
+                Directory.CreateDirectory(package);
+                File.WriteAllText(Path.Combine(package, release.Name + ".json"), SerializePackage(release));
+            }
+            var registry = new AggregateModRegistry(new LocalModRegistry(Path.Combine(root, "registry")));
+            var assets = new ProfileAssetPaths("Options", root);
+            var mods = new ModManager(registry, assets.CreatePakDir(root), []);
+            var guiSelection = Path.Combine(root, FilePaths.DllManagerConfigPath);
+            Directory.CreateDirectory(Path.GetDirectoryName(guiSelection)!);
+            const string savedSelection = "{\"org/unrequested\":\"9.0.0\"}";
+            File.WriteAllText(guiSelection, savedSelection);
+            using var http = new HttpClient(new DownloadHandler([1, 2, 3]));
+            var preparer = DllLaunchPreparer.ForTargets(registry, mods, assets.Plugins,
+                client: http, cacheDirectory: assets.DllCache);
+            var options = TestLaunch.Server with { EnabledDlls = [new("org", first.Name, "v1.0.0")] };
+            if (!server) options = options with { ServerLaunchOptions = default };
+            var preparedFirst = (await preparer.PrepareLaunch(options)).IfNone(options);
+            Assert.NotNull(preparedFirst.PreparedDlls);
+            Assert.Null(options.PreparedDlls);
+            Assert.Equal(new[] { core.Id, first.Id }, preparedFirst.PreparedDlls!.EnabledSelections.Keys);
+            var changed = options with { EnabledDlls = [new("org", second.Name, "v1.0.0")] };
+            var preparedSecond = (await preparer.PrepareLaunch(changed)).IfNone(changed);
+            Assert.NotNull(preparedSecond.PreparedDlls);
+            Assert.NotSame(preparedFirst.PreparedDlls, preparedSecond.PreparedDlls);
+            Assert.Equal(new[] { core.Id, second.Id }, preparedSecond.PreparedDlls!.EnabledSelections.Keys);
+            var paths = new DllInjector(preparedSecond.PreparedDlls).GetProtonDlls(server);
+            Assert.Equal(new[] { core.EffectiveFileName, second.EffectiveFileName }, paths.Select(dll => Path.GetFileName(dll.Path)));
+            Assert.Equal(JsonHelpers.Serialize(changed), JsonHelpers.Serialize(preparedSecond));
+            Assert.Equal(System.Text.Json.JsonSerializer.Serialize(changed),
+                System.Text.Json.JsonSerializer.Serialize(preparedSecond));
+            Assert.Equal(savedSelection, File.ReadAllText(guiSelection));
+            Assert.Empty(mods.EnabledModReleaseCoordinates);
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    [Theory]
+    [InlineData("missing")]
+    [InlineData("corrupt")]
+    public async Task ApprovedFilesAreRevalidatedAndHandlesAreReleasedAtBothInjectionBoundaries(string change) {
+        var root = Path.Combine(Path.GetTempPath(), "dll-approved-" + Guid.NewGuid().ToString("N"));
+        try {
+            var (historical, _, registry) = HistoricalCatalog(root, false);
+            var assets = new ProfileAssetPaths("Approved", root);
+            var mods = new ModManager(registry, assets.CreatePakDir(root), []);
+            using var http = new HttpClient(new DownloadHandler([1, 2, 3]));
+            var options = TestLaunch.Server with {
+                ServerLaunchOptions = default,
+                EnabledDlls = [new(historical.Organization, historical.Name, historical.Tag!)]
+            };
+            var prepared = (await DllLaunchPreparer.ForTargets(registry, mods, assets.Plugins,
+                client: http, cacheDirectory: assets.DllCache).PrepareLaunch(options)).IfNone(options);
+            var manager = Assert.IsType<UnchainedLauncher.Core.Services.Dlls.DllManager>(prepared.PreparedDlls);
+            var injector = new DllInjector(manager);
+            var path = Assert.Single(injector.GetProtonDlls()).Path;
+            var files = manager.OpenForInjection();
+            try {
+                Assert.Equal(path, Assert.Single(files).Path);
+                if (OperatingSystem.IsWindows())
+                    Assert.Throws<IOException>(() => File.Open(path, FileMode.Open, FileAccess.Write).Dispose());
+            }
+            finally { foreach (var file in files) file.Dispose(); }
+            // Descriptor generation closed its handles; native injection owns fresh ones.
+            if (change == "missing") File.Delete(path);
+            else File.WriteAllBytes(path, [3, 2, 1]);
+            if (change == "missing") Assert.Throws<FileNotFoundException>(() => injector.GetProtonDlls());
+            else Assert.Throws<InvalidDataException>(() => injector.GetProtonDlls());
+            Assert.False(injector.Inject(new System.Diagnostics.Process()));
+            if (File.Exists(path)) {
+                using var released = File.Open(path, FileMode.Open, FileAccess.Write, FileShare.None);
+            }
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public async Task CancelledPreparationDoesNotProduceApprovalsOrDownload() {
+        var root = Path.Combine(Path.GetTempPath(), "dll-cancelled-" + Guid.NewGuid().ToString("N"));
+        try {
+            var (_, _, registry) = HistoricalCatalog(root, false);
+            var assets = new ProfileAssetPaths("Cancelled", root);
+            var mods = new ModManager(registry, assets.CreatePakDir(root), []);
+            var handler = new DownloadHandler([1, 2, 3]);
+            using var http = new HttpClient(handler);
+            using var stop = new CancellationTokenSource();
+            stop.Cancel();
+            var options = TestLaunch.Server;
+            await Assert.ThrowsAsync<OperationCanceledException>(() =>
+                DllLaunchPreparer.ForTargets(registry, mods, assets.Plugins, stop.Token,
+                    http, assets.DllCache).PrepareLaunch(options));
+            Assert.Null(options.PreparedDlls);
+            Assert.Equal(0, handler.Requests);
+            Assert.False(Directory.Exists(assets.DllCache));
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public void PathOnlyInjectorCannotSupplyApprovedProtonDescriptors() {
+        var injector = new DllInjector(Path.GetTempPath());
+        Assert.Throws<InvalidOperationException>(() => injector.GetProtonDlls());
+        Assert.False(injector.Inject(new System.Diagnostics.Process()));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -32,12 +148,16 @@ public sealed class DllSessionTests {
             var assets = new ProfileAssetPaths("Historical", root);
             var mods = new ModManager(registry, assets.CreatePakDir(root), []);
             using var http = new HttpClient(new DownloadHandler([1, 2, 3]));
-            var session = new DllManager(registry, mods, assets.Plugins,
-                [new(historical.Organization, historical.Name, historical.Tag!)], client: http, cacheDirectory: assets.DllCache);
-            var options = TestLaunch.Server;
+            var preparer = DllLaunchPreparer.ForTargets(registry, mods, assets.Plugins,
+                client: http, cacheDirectory: assets.DllCache);
+            var options = TestLaunch.Server with {
+                EnabledDlls = [new(historical.Organization, historical.Name, historical.Tag!)]
+            };
             if (!server) options = options with { ServerLaunchOptions = default };
-            Assert.True((await session.PrepareLaunch(options)).IsSome);
-            Assert.True(MatchesFile(Assert.Single(session.GetProtonDlls()).Path, historical));
+            var prepared = (await preparer.PrepareLaunch(options)).IfNone(options);
+            Assert.NotNull(prepared.PreparedDlls);
+            Assert.Null(options.PreparedDlls);
+            Assert.True(MatchesFile(Assert.Single(new DllInjector(prepared.PreparedDlls!).GetProtonDlls(server)).Path, historical));
             Assert.Empty(mods.EnabledModReleaseCoordinates);
         }
         finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
@@ -66,7 +186,7 @@ public sealed class DllSessionTests {
                 Assert.Contains("Conflicting DLL registry records", Assert.Single(catalog.Errors));
                 var assets = new ProfileAssetPaths("Conflict", root);
                 var mods = new ModManager(registry, assets.CreatePakDir(root), []);
-                var session = new DllManager(registry, mods, assets.Plugins, cacheDirectory: assets.DllCache);
+                var session = DllLaunchPreparer.ForTargets(registry, mods, assets.Plugins, cacheDirectory: assets.DllCache);
                 var options = new LaunchOptions([], default, "", true, false, default, default);
                 await Assert.ThrowsAsync<InvalidOperationException>(() => session.PrepareLaunch(options));
                 Assert.False(Directory.Exists(assets.Plugins));
@@ -102,7 +222,7 @@ public sealed class DllSessionTests {
             var assets = new ProfileAssetPaths("Deprecated", root);
             var mods = new ModManager(registry, assets.CreatePakDir(root), []);
             using var http = new HttpClient(new DownloadHandler([1, 2, 3]));
-            var session = new DllManager(registry, mods, assets.Plugins, client: http, cacheDirectory: assets.DllCache);
+            var session = DllLaunchPreparer.ForTargets(registry, mods, assets.Plugins, client: http, cacheDirectory: assets.DllCache);
             var options = new LaunchOptions([], default, "", true, false, default, default);
             if (modernOverride) Assert.True((await session.PrepareLaunch(options)).IsSome);
             else {
@@ -123,7 +243,7 @@ public sealed class DllSessionTests {
     [InlineData("v1.0.0")]
     [InlineData("==v1.0.0")]
     [InlineData("!=v2.0.0")]
-    public async Task RegisteredLocalPackagesUseTheSameDependencyGrammarDuringSessionPreparation(string requirement) {
+    public async Task RegisteredLocalPackagesUseTheSameDependencyGrammarDuringPreparation(string requirement) {
         var root = Path.Combine(Path.GetTempPath(),
             "dll-registered-range-" + Guid.NewGuid().ToString("N"));
         try {
@@ -151,17 +271,19 @@ public sealed class DllSessionTests {
                 File.WriteAllBytes(cache, [1, 2, 3]);
             }
             var mods = new ModManager(registry, assets.CreatePakDir(root), []);
-            var session = new DllManager(registry, mods, assets.Plugins, cacheDirectory: assets.DllCache);
+            var preparer = DllLaunchPreparer.ForTargets(registry, mods, assets.Plugins, cacheDirectory: assets.DllCache);
             var options = new LaunchOptions([], Option<string>.None, "", false, false, Option<string>.None, Option<ServerLaunchOptions>.None);
-            Assert.True((await session.PrepareLaunch(options)).IsSome);
-            Assert.Equal(2, session.GetProtonDlls().Count);
+            var prepared = (await preparer.PrepareLaunch(options)).IfNone(options);
+            Assert.NotNull(prepared.PreparedDlls);
+            var injector = new DllInjector(prepared.PreparedDlls!);
+            Assert.Equal(2, injector.GetProtonDlls().Count);
             if (OperatingSystem.IsWindows())
                 Assert.Equal(2, Directory.GetFiles(assets.Plugins, "*.dll", SearchOption.AllDirectories).Length);
-            Assert.All(session.GetProtonDlls(), dll => {
+            Assert.All(injector.GetProtonDlls(), dll => {
                 Assert.Equal(3, dll.Size);
                 Assert.Equal(core.Sha256, dll.Sha256, ignoreCase: true);
             });
-            foreach (var file in session.GetProtonDlls().Select(dll => dll.Path))
+            foreach (var file in injector.GetProtonDlls().Select(dll => dll.Path))
                 Assert.Equal(new byte[] { 1, 2, 3 }, File.ReadAllBytes(file));
             using var inventory = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(assets.Plugins, "dll_manager.json")));
             Assert.Equal(new[] { dependency.Info!.RepoUrl, core.Info!.RepoUrl },
@@ -178,7 +300,7 @@ public sealed class DllSessionTests {
     [InlineData("=v1.0.0")]
     [InlineData(">=v1.0.0,garbage")]
     [InlineData(">=v1.0.0,")]
-    public async Task MalformedRegisteredRequirementsFailBeforeSessionMutatesPlugins(string requirement) {
+    public async Task MalformedRegisteredRequirementsFailBeforePreparationMutatesPlugins(string requirement) {
         var root = Path.Combine(Path.GetTempPath(),
             "dll-invalid-range-" + Guid.NewGuid().ToString("N"));
         try {
@@ -191,7 +313,7 @@ public sealed class DllSessionTests {
             Assert.NotEmpty(catalog.Errors);
             var assets = new ProfileAssetPaths("Invalid", root);
             var mods = new ModManager(registry, assets.CreatePakDir(root), []);
-            var session = new DllManager(registry, mods, assets.Plugins, cacheDirectory: assets.DllCache);
+            var session = DllLaunchPreparer.ForTargets(registry, mods, assets.Plugins, cacheDirectory: assets.DllCache);
             var options = new LaunchOptions([], Option<string>.None, "", false, false, Option<string>.None, Option<ServerLaunchOptions>.None);
             var error = await Assert.ThrowsAsync<InvalidOperationException>(() => session.PrepareLaunch(options));
             Assert.Contains("DLL registry loading failed", error.Message);
@@ -216,15 +338,17 @@ public sealed class DllSessionTests {
             var mods = new ModManager(registry, new PakDir(root, []), []);
             var plugins = Path.Combine(root, "Plugins");
             Directory.CreateDirectory(plugins);
-            var manager = new DllManager(registry, mods, plugins);
+            var preparer = DllLaunchPreparer.ForTargets(registry, mods, plugins);
             var options = new LaunchOptions([], Option<string>.None, "", false, false, Option<string>.None, Option<ServerLaunchOptions>.None);
             var plugin = legacyCli
                 ? Path.Combine(plugins, ".dll-managed", release.Sha256, "UnchainedPlugin.dll")
                 : Path.Combine(plugins, "Managed", "Chiv2-Community", "UnchainedPlugin", release.Sha256, "UnchainedPlugin.dll");
             Directory.CreateDirectory(Path.GetDirectoryName(plugin)!);
             await File.WriteAllBytesAsync(plugin, [1, 2, 3]);
-            Assert.True((await manager.PrepareLaunch(options)).IsSome);
-            plugin = Assert.Single(manager.GetProtonDlls()).Path;
+            var prepared = (await preparer.PrepareLaunch(options)).IfNone(options);
+            Assert.NotNull(prepared.PreparedDlls);
+            var injector = new DllInjector(prepared.PreparedDlls!);
+            plugin = Assert.Single(injector.GetProtonDlls()).Path;
             if (OperatingSystem.IsWindows())
                 Assert.Equal(plugin, Assert.Single(Directory.GetFiles(plugins, "*.dll", SearchOption.AllDirectories)));
             Assert.Contains(release.Sha256, await File.ReadAllTextAsync(Path.Combine(plugins, "dll_manager.json")));
@@ -232,12 +356,12 @@ public sealed class DllSessionTests {
                 Assert.Equal(Path.Combine(plugins, "Managed", "Chiv2-Community", "UnchainedPlugin", "UnchainedPlugin.dll"), plugin);
             else Assert.Contains(Path.Combine(".cache", "dlls"), plugin);
             await File.WriteAllBytesAsync(plugin, [3, 2, 1]);
-            Assert.Throws<InvalidDataException>(() => manager.GetProtonDlls());
+            Assert.Throws<InvalidDataException>(() => injector.GetProtonDlls());
             Assert.False(MatchesFile(plugin, release));
-            Assert.False(manager.Inject(new System.Diagnostics.Process()));
+            Assert.False(injector.Inject(new System.Diagnostics.Process()));
             await File.WriteAllBytesAsync(Path.Combine(root, ".cache", "dlls", release.Sha256.ToLowerInvariant(), release.EffectiveFileName), [3, 2, 1]);
-            await Assert.ThrowsAsync<InvalidOperationException>(() => manager.PrepareLaunch(options));
-            Assert.False(manager.Inject(new System.Diagnostics.Process()));
+            await Assert.ThrowsAsync<InvalidOperationException>(() => preparer.PrepareLaunch(options));
+            Assert.False(injector.Inject(new System.Diagnostics.Process()));
             Assert.Equal(new byte[] { 3, 2, 1 }, await File.ReadAllBytesAsync(plugin));
         }
         finally { Directory.Delete(root, recursive: true); }
@@ -283,11 +407,12 @@ public sealed class DllSessionTests {
                 (rc3, Array.Empty<byte>(), false)
             }) {
                 using var client = new HttpClient(new DownloadHandler(bytes));
-                var manager = new DllManager(registry, mods, plugins,
-                    [new ReleaseCoordinates("Chiv2-Community", "UnchainedPlugin", release.Tag!)], client: client);
+                var preparer = DllLaunchPreparer.ForTargets(registry, mods, plugins, client: client);
                 var launch = download ? options : new LaunchOptions([], Option<string>.None, "", false, false, Option<string>.None, Option<ServerLaunchOptions>.None);
-                Assert.True((await manager.PrepareLaunch(launch)).IsSome);
-                var active = Assert.Single(manager.GetProtonDlls()).Path;
+                launch = launch with { EnabledDlls = [new("Chiv2-Community", "UnchainedPlugin", release.Tag!)] };
+                var prepared = (await preparer.PrepareLaunch(launch)).IfNone(launch);
+                Assert.NotNull(prepared.PreparedDlls);
+                var active = Assert.Single(new DllInjector(prepared.PreparedDlls!).GetProtonDlls()).Path;
                 if (OperatingSystem.IsWindows())
                     Assert.Equal(active, Assert.Single(Directory.EnumerateFiles(plugins, "*.dll", SearchOption.AllDirectories)));
                 Assert.True(MatchesFile(active, release));
@@ -325,7 +450,7 @@ public sealed class DllSessionTests {
             await File.WriteAllBytesAsync(managed, [1, 2, 3]);
             var registry = new AggregateModRegistry(new LocalModRegistry(registryRoot));
             var mods = new ModManager(registry, new PakDir(root, []), conflict ? [new ReleaseCoordinates("org", "mod", "v2.0.0")] : []);
-            var manager = new DllManager(registry, mods, plugins);
+            var manager = DllLaunchPreparer.ForTargets(registry, mods, plugins);
             var options = new LaunchOptions([], Option<string>.None, "", false, false, Option<string>.None, Option<ServerLaunchOptions>.None);
             if (conflict) await Assert.ThrowsAsync<InvalidOperationException>(() => manager.PrepareLaunch(options));
             else {
@@ -355,19 +480,20 @@ public sealed class DllSessionTests {
             var registry = new AggregateModRegistry(new LocalModRegistry(root));
             var mods = new ModManager(registry, new PakDir(root, []), []);
             using var client = new HttpClient(new DownloadHandler(valid ? [1, 2, 3] : [3, 2, 1]));
-            var manager = new DllManager(registry, mods, plugins, client: client);
+            var manager = DllLaunchPreparer.ForTargets(registry, mods, plugins, client: client);
             var options = new LaunchOptions([], Option<string>.None, "", true, false, Option<string>.None, Option<ServerLaunchOptions>.None);
             var destination = Path.Combine(root, ".cache", "dlls", release.Sha256.ToLowerInvariant(), release.EffectiveFileName);
             if (valid) {
-                Assert.True((await manager.PrepareLaunch(options)).IsSome);
+                var prepared = (await manager.PrepareLaunch(options)).IfNone(options);
+                Assert.NotNull(prepared.PreparedDlls);
+                var injector = new DllInjector(prepared.PreparedDlls!);
                 Assert.True(MatchesFile(destination, release));
-                var installed = Assert.Single(manager.GetProtonDlls()).Path;
+                var installed = Assert.Single(injector.GetProtonDlls()).Path;
                 Assert.True(MatchesFile(installed, release));
                 Assert.True(File.Exists(Path.Combine(plugins, "dll_manager.json")));
-                Assert.DoesNotContain(manager.GetProtonDlls(), dll => dll.Path == legacy);
-                var unsafeSession = new DllManager(registry, mods, plugins, unsafeLoadAllDlls: true, client: client);
-                Assert.True((await unsafeSession.PrepareLaunch(options)).IsSome);
-                var unsafeDll = Assert.Single(unsafeSession.GetProtonDlls().Where(dll => dll.Path == legacy));
+                Assert.DoesNotContain(injector.GetProtonDlls(), dll => dll.Path == legacy);
+                var unsafeInjector = new DllInjector(prepared.PreparedDlls!, plugins, unsafeLoadAllDlls: true);
+                var unsafeDll = Assert.Single(unsafeInjector.GetProtonDlls().Where(dll => dll.Path == legacy));
                 Assert.Equal(3, unsafeDll.Size);
                 Assert.Equal(Convert.ToHexString(SHA256.HashData(new byte[] { 9, 9, 9 })), unsafeDll.Sha256);
             }
@@ -375,7 +501,7 @@ public sealed class DllSessionTests {
                 await Assert.ThrowsAsync<InvalidOperationException>(() => manager.PrepareLaunch(options));
                 Assert.False(File.Exists(destination));
                 Assert.False(File.Exists(Path.Combine(plugins, "dll_manager.json")));
-                Assert.False(manager.Inject(new System.Diagnostics.Process()));
+                Assert.Null(options.PreparedDlls);
                 Assert.Equal(new byte[] { 9, 9, 9 }, await File.ReadAllBytesAsync(legacy));
             }
             Assert.Equal(new byte[] { 9, 9, 9 }, await File.ReadAllBytesAsync(legacy));

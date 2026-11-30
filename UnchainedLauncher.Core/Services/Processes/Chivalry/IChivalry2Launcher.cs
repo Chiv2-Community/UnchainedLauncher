@@ -1,6 +1,7 @@
 using LanguageExt;
 using LanguageExt.Common;
 using System.Diagnostics;
+using UnchainedLauncher.Core.Services.Dlls;
 using UnchainedLauncher.Core.Services.Mods.Registry;
 using UnchainedLauncher.Core.Utilities;
 
@@ -50,6 +51,10 @@ public record LaunchOptions(
     Option<ServerLaunchOptions> ServerLaunchOptions
 ) {
     public IReadOnlyList<ReleaseCoordinates> EnabledDlls { get; init; } = [];
+    // Runtime approvals are never profile settings or wire data.
+    [System.Text.Json.Serialization.JsonIgnore]
+    [Newtonsoft.Json.JsonIgnore]
+    public DllManager? PreparedDlls { get; init; }
     public IReadOnlyList<CLIArg> ToCLIArgs() {
         var args = new List<CLIArg> {
             new RawArgs(LaunchArgs),

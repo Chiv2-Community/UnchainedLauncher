@@ -1,4 +1,3 @@
-using UnchainedLauncher.Core.Services.Dlls;
 using UnchainedLauncher.Core.Services.Mods;
 using UnchainedLauncher.Core.Services.Mods.Registry;
 
@@ -7,15 +6,17 @@ namespace UnchainedLauncher.Core.Services.Processes.Chivalry.LaunchPreparers;
 /// <summary>Prepares registered DLLs and signed paks for a profile with explicit release pins.</summary>
 public static class ProfileLaunchPreparer {
     public static IChivalry2LaunchPreparer<LaunchOptions> Create(IModManager manager,
-        IReadOnlyList<ReleaseCoordinates> requested, DllLaunchSession dlls, IUserDialogueSpawner dialogue,
+        IReadOnlyList<ReleaseCoordinates> requested, IChivalry2LaunchPreparer<LaunchOptions> dlls, IUserDialogueSpawner dialogue,
         CancellationToken token) {
-        var installer = new Chivalry2ModsInstaller(manager, dialogue, preparePlan: (roots, _) => {
+        var installer = new Chivalry2ModsInstaller(manager, dialogue, preparePlan: (roots, options) => {
             CheckPins(manager, requested);
             foreach (var coordinate in requested) {
                 if (!roots.Any(coordinate.Matches))
                     throw new InvalidOperationException($"Requested mod pin changed during preparation: {coordinate}");
             }
-            return dlls.GetPakPlan(roots);
+            var plan = PakLaunchPlan.Create(manager, roots: roots, cancellationToken: token);
+            options.PreparedDlls!.ValidatePakPlan(plan, options.ServerLaunchOptions.IsSome);
+            return plan;
         });
         var checkpoint = Chivalry2LaunchPreparer.Create<LaunchOptions>(launch => {
             token.ThrowIfCancellationRequested();

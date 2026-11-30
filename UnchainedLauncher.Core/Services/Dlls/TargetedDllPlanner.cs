@@ -1,58 +1,21 @@
-using LanguageExt;
 using Semver;
 using UnchainedLauncher.Core.JsonModels.ModMetadata;
 using UnchainedLauncher.Core.Services.Mods;
 using UnchainedLauncher.Core.Services.Mods.Registry;
-using UnchainedLauncher.Core.Services.Processes;
 using UnchainedLauncher.Core.Services.Processes.Chivalry;
-using UnchainedLauncher.Core.Services.Processes.Chivalry.LaunchPreparers;
 
 namespace UnchainedLauncher.Core.Services.Dlls;
 
-/// <summary>Resolves a CLI request, then uses the shared DLL manager for storage and injection.</summary>
-public sealed class DllLaunchSession : IChivalry2LaunchPreparer<LaunchOptions>, IProcessInjector {
+/// <summary>Resolves explicit launch targets and their dependencies into registry-approved DLLs.</summary>
+public static class TargetedDllPlanner {
     private static readonly HttpClient Client = new() { Timeout = TimeSpan.FromMinutes(5) };
-    private readonly AggregateModRegistry _registry;
-    private readonly IModManager _mods;
-    private readonly string _directory;
-    private readonly string? _cacheDirectory;
-    private readonly bool _unsafe;
-    private readonly IReadOnlyList<ReleaseCoordinates> _requested;
-    private readonly CancellationToken _cancellationToken;
-    private readonly HttpClient _client;
-    private DllManager? _manager;
-    private bool _prepared;
-    private bool _server;
-    private IReadOnlyList<DllRelease>? _selectedDlls;
-
-    public PakLaunchPlan GetPakPlan(IReadOnlyList<Release>? roots = null) {
-        _cancellationToken.ThrowIfCancellationRequested();
-        var plan = PakLaunchPlan.Create(_mods, roots: roots, cancellationToken: _cancellationToken);
-        if (_selectedDlls != null) DependencyValidator.Validate(plan.Releases, _selectedDlls);
-        return plan;
-    }
-
-    public DllLaunchSession(AggregateModRegistry registry, IModManager mods, string directory,
-        IEnumerable<ReleaseCoordinates>? requested = null, bool unsafeLoadAllDlls = false,
-        CancellationToken cancellationToken = default, HttpClient? client = null, string? cacheDirectory = null) {
-        _registry = registry;
-        _mods = mods;
-        _directory = Path.GetFullPath(directory);
-        _cacheDirectory = cacheDirectory;
-        _requested = requested?.ToArray() ?? [];
-        _unsafe = unsafeLoadAllDlls;
-        _cancellationToken = cancellationToken;
-        _client = client ?? Client;
-    }
-
-    public static bool Satisfies(DllRelease release, string requirement) => PluginInfo.MatchesVersion(release.Version, requirement);
-
-    public static bool SatisfiesVersion(SemVersion version, string requirement) => PluginInfo.MatchesVersion(version.ToString(), requirement);
 
     public static IReadOnlyList<DllRelease> Resolve(IReadOnlyList<DllCatalogEntry> packages,
         IEnumerable<ReleaseCoordinates> requested, bool server, bool allowUnstable) {
         var selected = new Dictionary<string, DllRelease>(StringComparer.OrdinalIgnoreCase);
         var roots = requested.ToList();
+        // Targeted launches require UnchainedPlugin; an explicit pin overrides latest.
+        // GUI launches use their persisted selection instead of this policy.
         if (!roots.Any(root => root.Org.Equals("Chiv2-Community", StringComparison.OrdinalIgnoreCase)
             && root.ModuleName.Equals("UnchainedPlugin", StringComparison.OrdinalIgnoreCase)))
             roots.Insert(0, new ReleaseCoordinates("Chiv2-Community", "UnchainedPlugin", "latest"));
@@ -83,7 +46,8 @@ public sealed class DllLaunchSession : IChivalry2LaunchPreparer<LaunchOptions>, 
                 failure = $"DLL package not found: {id}";
                 return false;
             }
-            bool Accept(DllRelease r) => exact ? requirement == "latest" || (r.Tag ?? r.Version) == requirement : Satisfies(r, requirement);
+            bool Accept(DllRelease r) => exact ? requirement == "latest" || (r.Tag ?? r.Version) == requirement
+                : PluginInfo.MatchesVersion(r.Version, requirement);
             if (selected.TryGetValue(id, out var previous)) {
                 if (Accept(previous)) return Search(pending.Skip(1).ToArray(), out failure);
                 failure = $"Conflicting DLL requirements: {id}";
@@ -120,26 +84,26 @@ public sealed class DllLaunchSession : IChivalry2LaunchPreparer<LaunchOptions>, 
         }
     }
 
-    public async Task<Option<LaunchOptions>> PrepareLaunch(LaunchOptions options) {
-        _prepared = false;
-        _manager = null;
-        _selectedDlls = null;
-        _cancellationToken.ThrowIfCancellationRequested();
-        var catalog = await DllCatalog.ReadAsync(_registry, _cancellationToken);
+    public static async Task<DllManager> PrepareAsync(LaunchOptions options, AggregateModRegistry registry,
+        IModManager mods, string directory, CancellationToken cancellationToken = default,
+        HttpClient? client = null, string? cacheDirectory = null) {
+        directory = Path.GetFullPath(directory);
+        cancellationToken.ThrowIfCancellationRequested();
+        var catalog = await DllCatalog.ReadAsync(registry, cancellationToken);
         if (catalog.Errors.Count != 0) throw new InvalidOperationException("DLL registry loading failed: " + string.Join("; ", catalog.Errors));
-        _server = options.ServerLaunchOptions.IsSome;
-        var releases = Resolve(catalog.Packages, _requested.Concat(options.EnabledDlls), _server, options.AllowUnstablePluginReleases);
+        var server = options.ServerLaunchOptions.IsSome;
+        var releases = Resolve(catalog.Packages, options.EnabledDlls, server, options.AllowUnstablePluginReleases);
         if (releases.Any(r => r.Info?.RequiredMods.Count > 0)) {
-            var fetched = await _mods.UpdateModsList();
+            var fetched = await mods.UpdateModsList();
             if (fetched.HasErrors) throw new InvalidOperationException("Pak registry loading failed while resolving DLL dependencies.");
         }
-        var selectedPaks = GetPakPlan().Releases;
+        var selectedPaks = PakLaunchPlan.Create(mods, cancellationToken: cancellationToken).Releases;
         var paksToEnable = new List<Release>();
         foreach (var requirements in releases.SelectMany(r => r.Info?.RequiredMods ?? [])
                      .GroupBy(d => d.RepoUrl, StringComparer.OrdinalIgnoreCase)) {
             var id = ModIdentifier.FromDependency(requirements.First());
             bool Accept(Release release) => release.Version is { } version &&
-                requirements.All(dependency => SatisfiesVersion(version, dependency.Version));
+                requirements.All(dependency => PluginInfo.MatchesVersion(version.ToString(), dependency.Version));
             var existing = selectedPaks.Where(r =>
                 r.Info.RepoUrl.Equals(requirements.Key, StringComparison.OrdinalIgnoreCase)).ToArray();
             if (existing.Length != 0) {
@@ -147,28 +111,25 @@ public sealed class DllLaunchSession : IChivalry2LaunchPreparer<LaunchOptions>, 
                     throw new InvalidOperationException("DLL pak dependency conflicts with selected mods.");
                 continue;
             }
-            var mod = _mods.Mods.FirstOrDefault(m => m.LatestReleaseInfo.RepoUrl.Equals(requirements.Key, StringComparison.OrdinalIgnoreCase));
+            var mod = mods.Mods.FirstOrDefault(m => m.LatestReleaseInfo.RepoUrl.Equals(requirements.Key, StringComparison.OrdinalIgnoreCase));
             var release = mod?.Releases.Where(Accept)
                 .OrderByDescending(r => r.Version).FirstOrDefault()
                 ?? throw new InvalidOperationException($"DLL pak dependency unavailable: {id.Org}/{id.ModuleName}");
             paksToEnable.Add(release);
         }
         foreach (var release in paksToEnable) {
-            if (!_mods.EnableModRelease(ReleaseCoordinates.FromRelease(release)))
+            if (!mods.EnableModRelease(ReleaseCoordinates.FromRelease(release)))
                 throw new InvalidOperationException("Could not enable DLL pak dependency.");
         }
-        _selectedDlls = releases;
-        GetPakPlan();
-        foreach (var release in releases) SafeFileName(release.EffectiveFileName);
         if (releases.Select(release => release.EffectiveFileName).Distinct(StringComparer.OrdinalIgnoreCase).Count() != releases.Count)
             throw new InvalidOperationException("DLL filename collision.");
-        _manager = DllManager.CreateForLaunch(_directory,
+        var manager = DllManager.CreateForLaunch(directory,
             catalog.Packages.SelectMany(package => package.Releases).ToArray(),
-            releases, _client,
-            () => PakLaunchPlan.Create(_mods, cancellationToken: _cancellationToken).Releases, _cacheDirectory);
-        try { await _manager.PrepareAsync(_server, options.CheckForDependencyUpdates, _cancellationToken); }
+            releases, client ?? Client,
+            () => PakLaunchPlan.Create(mods, cancellationToken: cancellationToken).Releases, cacheDirectory);
+        try { await manager.PrepareAsync(server, options.CheckForDependencyUpdates, cancellationToken); }
         catch (InvalidDataException ex) { throw new InvalidOperationException(ex.Message, ex); }
-        var files = _manager.OpenForInjection(_server);
+        var files = manager.OpenForInjection(server);
         string[] paths;
         try { paths = files.Select(file => file.Path).ToArray(); }
         finally { foreach (var file in files) file.Dispose(); }
@@ -179,42 +140,15 @@ public sealed class DllLaunchSession : IChivalry2LaunchPreparer<LaunchOptions>, 
             release.Size,
             Path = paths[i]
         }));
-        var inventoryPath = Path.Combine(_directory, "dll_manager.json");
-        Directory.CreateDirectory(_directory);
+        var inventoryPath = Path.Combine(directory, "dll_manager.json");
+        Directory.CreateDirectory(directory);
         var temporary = inventoryPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try {
-            await File.WriteAllTextAsync(temporary, inventory, _cancellationToken);
+            await File.WriteAllTextAsync(temporary, inventory, cancellationToken);
             File.Move(temporary, inventoryPath, overwrite: true);
         }
         finally { if (File.Exists(temporary)) File.Delete(temporary); }
-        _prepared = true;
-        return options;
+        return manager;
     }
 
-    public static string SafeFileName(string name) {
-        if (string.IsNullOrWhiteSpace(name) || name.Contains('/') || name.Contains('\\') || name.Contains(':')
-            || name.IndexOfAny(['<', '>', '"', '|', '?', '*']) >= 0 || name.Any(char.IsControl)
-            || !name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("Invalid DLL filename.");
-        return name;
-    }
-
-    public bool Inject(System.Diagnostics.Process process) => Inject(process, _server);
-    public IReadOnlyList<ProtonDll> GetProtonDlls() {
-        if (!_prepared || _manager == null) throw new InvalidOperationException("DLL preparation is incomplete.");
-        var files = _manager.OpenForInjection(_server);
-        try {
-            var descriptors = files.Select(file => new ProtonDll(file.Path, file.Size, file.Sha256)).ToList();
-            var managed = files.Select(file => file.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            foreach (var path in _unsafe ? new DllInjector(_directory, true).GetDllPaths(_server) : []) {
-                if (managed.Contains(path)) continue;
-                using var stream = File.OpenRead(path);
-                descriptors.Add(new ProtonDll(path, stream.Length,
-                    Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(stream))));
-            }
-            return descriptors;
-        }
-        finally { foreach (var file in files) file.Dispose(); }
-    }
-    public bool Inject(System.Diagnostics.Process process, bool server) => _prepared && server == _server && _manager != null
-        && new DllInjector(_manager, _directory, _unsafe).Inject(process, server);
 }

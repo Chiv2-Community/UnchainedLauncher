@@ -1,7 +1,8 @@
 using UnchainedLauncher.Core.JsonModels.ModMetadata;
+using UnchainedLauncher.Core.Services.Dlls;
 using UnchainedLauncher.Core.Services.Mods.Registry;
 using static UnchainedLauncher.Core.Tests.Unit.Portable.Dlls.DllTestData;
-using DllManager = UnchainedLauncher.Core.Services.Dlls.DllLaunchSession;
+using DllManager = UnchainedLauncher.Core.Services.Dlls.TargetedDllPlanner;
 
 namespace UnchainedLauncher.Core.Tests.Unit.Portable.Dlls;
 
@@ -36,7 +37,7 @@ public sealed class DllResolutionTests {
     [InlineData("v1.0.0", true)]
     [InlineData(">=2.0.0", false)]
     public void RegistryVersionRequirementsAreEnforced(string requirement, bool matches) =>
-        Assert.Equal(matches, DllManager.Satisfies(Release("org/test"), requirement));
+        Assert.Equal(matches, PluginInfo.MatchesVersion(Release("org/test").Version, requirement));
 
     [Fact]
     public void DependenciesAreOrderedBeforeDependentsAndExplicitPinsAreHonored() {
@@ -241,6 +242,6 @@ public sealed class DllResolutionTests {
     [InlineData("x?.dll")]
     [InlineData("x.exe")]
     public void UnsafeRegistryFileNamesAreRejected(string name) =>
-        Assert.Throws<InvalidOperationException>(() => DllManager.SafeFileName(name));
+        Assert.Throws<InvalidDataException>(() => (Release("org/test") with { DllFileName = name }).Validate());
 
 }

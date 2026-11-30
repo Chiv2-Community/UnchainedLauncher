@@ -51,10 +51,11 @@ public sealed class MapRotationTests : IDisposable {
     [InlineData("explicit.yaml", "invalid", 0)]
     public void ExistingRotationIndexIsReadBeforeSelectingTheStartupMap(string file, string? savedIndex, int expected) {
         var options = YamlTestResources.Server(ParseFixture("startup-index", file));
+        Assert.Equal("FFA_Courtyard", options.ToLaunchOptions().ServerLaunchOptions.Map(server => server.Map).IfNone(""));
         File.WriteAllText(Path.Combine(_root, "Game.ini"), $"[{Section}]\n" + (savedIndex is null ? "" : $"MapListIndex={savedIndex}\n"));
         ServerLauncher.ReadSavedRotationIndex(options, _root);
         Assert.Equal(expected, options.Settings.Rotation!.StartIndex);
-        Assert.Equal(expected == 0 ? "FFA_Courtyard" : "FFA_Wardenglade", options.ToServerLaunchOptions().Map);
+        Assert.Equal(expected == 0 ? "FFA_Courtyard" : "FFA_Wardenglade", options.ToLaunchOptions().ServerLaunchOptions.Map(server => server.Map).IfNone(""));
     }
 
     [Theory]

@@ -208,7 +208,7 @@ internal sealed record ProtonRuntime(string Executable, string CompatDataPath, s
             info.Environment.Remove("SteamGameId");
             info.Environment.Remove("SteamOverlayGameId");
         }
-        // Do not let Proton write to the native TUI or enable game logging implicitly.
+        // Do not enable Proton debug logging implicitly.
         info.Environment["WINEDEBUG"] = "-all";
         return info;
     }

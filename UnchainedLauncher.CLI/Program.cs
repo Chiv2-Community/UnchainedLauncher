@@ -57,10 +57,8 @@ public static class Program {
         }
         catch (OperationCanceledException) when (stop.IsCancellationRequested) { return 0; }
         finally {
-            if (!process.HasExited) {
-                Console.Error.WriteLine("Stopping server...");
-                await process.StopAsync();
-            }
+            if (!process.HasExited) Console.Error.WriteLine("Stopping server...");
+            await process.StopAsync();
         }
     }
 }

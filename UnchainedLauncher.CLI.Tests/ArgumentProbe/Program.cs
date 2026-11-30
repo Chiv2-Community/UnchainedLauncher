@@ -10,8 +10,8 @@ if (args[0] == "--std-probe") {
         WorkingDirectory = Environment.CurrentDirectory,
         StandardInputEof = true
     }));
-    Console.WriteLine("stdout marker 世界");
-    Console.Error.WriteLine("stderr marker");
+    Console.Write("\n\nstdout marker 世界");
+    Console.Error.Write("{\"message\":\"stderr marker\"}");
     await Task.Delay(TimeSpan.FromMinutes(1));
     return;
 }

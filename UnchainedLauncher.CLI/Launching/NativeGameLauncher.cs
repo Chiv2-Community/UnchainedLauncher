@@ -23,7 +23,7 @@ internal static class NativeGameLauncher {
 
             async Task FinishAsync() {
                 try { await process.WaitForExitAsync(); await streams!.FinishAsync(); }
-                finally { streams!.Dispose(); capture!.Dispose(); }
+                finally { capture!.Dispose(); }
             }
         }
         catch {
@@ -31,7 +31,6 @@ internal static class NativeGameLauncher {
             if (streams != null) {
                 try { await streams.FinishAsync(); }
                 catch (Exception ex) when (ex is IOException or ObjectDisposedException) { }
-                finally { streams.Dispose(); }
             }
             throw;
         }

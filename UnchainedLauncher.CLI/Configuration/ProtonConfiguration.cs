@@ -1,8 +1,3 @@
 namespace UnchainedLauncher.CLI.Configuration;
 
-public sealed class ProtonConfiguration {
-    public string? Path { get; set; }
-    public string? CompatDataPath { get; set; }
-    public string? SteamPath { get; set; }
-    public string? HelperPath { get; set; }
-}
+internal sealed record ProtonConfiguration(string? Path, string? CompatDataPath, string? SteamPath, string? HelperPath);

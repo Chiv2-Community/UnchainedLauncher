@@ -18,7 +18,6 @@ public sealed class ServerStdioArgumentsTests {
     public void ConsoleSuppressionPreservesStandardCapture() {
         var options = Assert.IsType<ServerOptions>(Parsed.Launch([
             "server", "--chivalry2-path", ".", "--platform", "Steam", "--no-spawn-console"]));
-        Assert.True(options.Settings.NoSpawnConsole);
         Assert.Contains("--attach-stdio", options.ToLaunchOptions().LaunchArgs);
         Assert.Contains("--no-spawn-console", options.ToLaunchOptions().LaunchArgs);
     }

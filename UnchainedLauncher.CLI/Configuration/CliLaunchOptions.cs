@@ -1,94 +1,32 @@
-using System.Net;
-using System.Net.Sockets;
-using System.Text.RegularExpressions;
 using UnchainedLauncher.CLI.Commands;
 using UnchainedLauncher.CLI.Launching;
 using UnchainedLauncher.CLI.Launching.Proton;
 using UnchainedLauncher.CLI.Registries;
 using UnchainedLauncher.Core.JsonModels;
 using UnchainedLauncher.Core.Services.Mods;
-using UnchainedLauncher.Core.Services.Mods.Registry;
 using UnchainedLauncher.Core.Services.Processes.Chivalry;
 using UnchainedLauncher.Core.Utilities;
-using static LanguageExt.Prelude;
 
 namespace UnchainedLauncher.CLI.Configuration;
 
-/// <summary>Settings used by both client and server launches.</summary>
-internal sealed class SharedLaunchOptions {
-    public string Chivalry2Path { get; }
-    public string SavedDirSuffix { get; }
-    public InstallationType Platform { get; }
-    public string Backend { get; }
-    public bool UpdatePlugin { get; }
-    public bool AllowUnstablePlugin { get; }
-    public bool UnsafeLoadAllDlls { get; private set; }
-    internal void EnableUnsafeDllLoading() => UnsafeLoadAllDlls = true;
-    public RegistryOptions RegistryOptions { get; }
-    public IReadOnlyList<RegistrySpec> Registries => RegistryOptions.Registries;
-    public IReadOnlyList<ReleaseCoordinates> Mods { get; }
-    public IReadOnlyList<ReleaseCoordinates> Dlls { get; }
-    public IReadOnlyList<string> GameArguments { get; }
-    internal ProfileAssetPaths Assets { get; set; }
-    internal ProtonConfiguration ProtonConfiguration { get; }
+internal sealed class SharedLaunchOptions(string chivalry2Path, InstallationType platform, ProtonConfiguration proton,
+    RegistryOptions registries, bool unsafeLoadAllDlls, LaunchOptions core, string[] gameArguments) {
+    public string Chivalry2Path { get; } = chivalry2Path;
+    public InstallationType Platform { get; } = platform;
+    public ProtonConfiguration ProtonConfiguration { get; } = proton;
+    public RegistryOptions RegistryOptions { get; } = registries;
+    public bool UnsafeLoadAllDlls { get; } = unsafeLoadAllDlls;
+    public LaunchOptions Core { get; } = core;
+    public IReadOnlyList<string> GameArguments { get; } = gameArguments;
+    public string SavedDirSuffix => Core.SavedDirSuffix.IfNone("");
+    internal ProfileAssetPaths Assets { get; set; } = new(core.SavedDirSuffix.IfNone(""));
     internal ProtonRuntime? Proton { get; set; }
-
-    internal SharedLaunchOptions(LaunchConfiguration configuration, string directory, string? savedDirSuffix = null, ServerSettings? server = null) {
-        Chivalry2Path = Path.GetFullPath(configuration.Chiv2Path!, directory);
-        SavedDirSuffix = savedDirSuffix ?? server?.SavedDirSuffix ?? (configuration as ClientConfiguration)?.SavedDirSuffix ?? "UnchainedCLI";
-        Assets = new ProfileAssetPaths(SavedDirSuffix);
-        var proton = configuration.Proton ?? new ProtonConfiguration();
-        string? Absolute(string? value) => value == null ? null : Path.GetFullPath(value, directory);
-        ProtonConfiguration = new ProtonConfiguration {
-            Path = Absolute(proton.Path),
-            CompatDataPath = Absolute(proton.CompatDataPath),
-            SteamPath = Absolute(proton.SteamPath),
-            HelperPath = Absolute(proton.HelperPath)
-        };
-        Platform = configuration.Platform!.Value;
-        Backend = configuration.ServerBrowserBackend;
-        UpdatePlugin = configuration.UpdatePlugin;
-        AllowUnstablePlugin = configuration.AllowUnstablePlugin;
-        var specificArgs = server?.GameArgs ?? (configuration as ClientConfiguration)?.Client?.GameArgs;
-        GameArguments = Entries(configuration.GameArgs, allowEmpty: true).Concat(Entries(specificArgs, allowEmpty: true)).ToArray();
-        var setup = server?.ModSetup ?? (configuration as ClientConfiguration)?.ModSetup;
-        RegistryOptions = new RegistryOptions(setup?.Registries, directory);
-        Mods = Entries(setup?.Mods).Select(ParseCoordinates).ToArray();
-        Dlls = Entries(setup?.Dlls).Select(ParseCoordinates).ToArray();
-        if (!Uri.TryCreate(Backend, UriKind.Absolute, out var backend) || backend.Scheme is not ("http" or "https"))
-            throw new ArgumentException("server-browser-backend must be an HTTP(S) URL.");
-        if (Mods.GroupBy(m => (m.Org, m.ModuleName)).Any(g => g.Select(m => m.Version).Distinct().Count() > 1))
-            throw new ArgumentException("Only one version of each mod may be selected.");
-    }
-
-    internal static IEnumerable<string> Entries(IEnumerable<string>? values, bool allowEmpty = false) =>
-        (values ?? []).Select(value => value is null || !allowEmpty && string.IsNullOrWhiteSpace(value)
-            ? throw new ArgumentException("Configuration lists must contain strings, not null or blank entries.") : value);
-
-    public static ReleaseCoordinates ParseCoordinates(string value) {
-        var match = Regex.Match(value, @"\A([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+):([^\s:/\\]+)\z");
-        if (!match.Success) throw new ArgumentException("Invalid coordinate; expected organization/id:version (exact release tag).");
-        return new ReleaseCoordinates(match.Groups[1].Value, match.Groups[2].Value, match.Groups[3].Value);
-    }
 }
 
-internal abstract class CliLaunchOptions : LauncherCommand {
-    public SharedLaunchOptions Shared { get; }
+internal abstract class CliLaunchOptions(SharedLaunchOptions shared) : LauncherCommand {
+    public SharedLaunchOptions Shared { get; } = shared;
     public IReadOnlyList<string> GameArguments => Shared.GameArguments;
     public ProfileAssetPaths InstancePaths => Shared.Assets;
-
-    private protected CliLaunchOptions(SharedLaunchOptions shared) => Shared = shared;
-
-
-    internal static CliLaunchOptions FromConfiguration(LaunchConfiguration configuration, string directory) {
-        return configuration switch {
-            ServerConfiguration server => new ServerOptions(
-                new SharedLaunchOptions(configuration, directory, server: server.Server),
-                server.Server ?? new ServerSettings()),
-            ClientConfiguration => new ClientOptions(new SharedLaunchOptions(configuration, directory)),
-            _ => throw new ArgumentException("Expected client or server configuration.")
-        };
-    }
 
     internal override async Task<int> RunAsync(CancellationTokenSource stop) {
         await Program.PrepareAsync(this, stop.Token);
@@ -97,62 +35,13 @@ internal abstract class CliLaunchOptions : LauncherCommand {
         return await Program.SuperviseAsync(this, process, stop);
     }
 
-    public abstract LaunchOptions ToLaunchOptions();
-
-    private protected LaunchOptions BuildLaunchOptions(IEnumerable<string> prefix, LanguageExt.Option<ServerLaunchOptions> server) {
-        return new(
-        EnabledReleases: Shared.Mods.Distinct(), ServerBrowserBackend: Some(Shared.Backend),
-        LaunchArgs: string.Join(" ", prefix.Concat(GameArguments.Select(ArgumentEscaper.Escape))),
-        CheckForDependencyUpdates: Shared.UpdatePlugin, AllowUnstablePluginReleases: Shared.AllowUnstablePlugin,
-        SavedDirSuffix: Some(Shared.SavedDirSuffix), ServerLaunchOptions: server);
-    }
+    public virtual LaunchOptions ToLaunchOptions() => Shared.Core;
 }
 
-internal sealed class ClientOptions : CliLaunchOptions {
-    internal ClientOptions(SharedLaunchOptions shared) : base(shared) { }
-    public override LaunchOptions ToLaunchOptions() => BuildLaunchOptions(["TBL"], None);
-}
+internal sealed class ClientOptions(SharedLaunchOptions shared) : CliLaunchOptions(shared);
 
-internal sealed class ServerOptions : CliLaunchOptions {
-    public ServerSettings Settings { get; }
+internal sealed class ServerOptions(SharedLaunchOptions shared, bool noSpawnConsole) : CliLaunchOptions(shared) {
     internal string? PluginLoggingPath { get; set; }
-    // Chivalry removes hyphens when choosing its Saved directory (the plugin log path does not).
-    internal string GameSavedDirSuffix => Shared.Assets.Suffix;
-
-    internal ServerOptions(SharedLaunchOptions shared, ServerSettings settings)
-        : base(shared) {
-        Settings = settings;
-        if (!settings.Headless && settings.DesyncPatch)
-            throw new ArgumentException("Desync patch requires a headless server. To enable rendering, pass --no-desync-patch.");
-        if (new[] { settings.GamePort, settings.PingPort, settings.QueryPort, settings.RconPort }.Distinct().Count() != 4)
-            throw new ArgumentException("Game, ping, query, and RCON ports must be distinct.");
-        settings.LocalIp = string.IsNullOrWhiteSpace(settings.LocalIp) ? LocalAddressDetector.Detect().ToString() : settings.LocalIp.Trim();
-        if (!IPAddress.TryParse(settings.LocalIp, out var address) || address.AddressFamily != AddressFamily.InterNetwork)
-            throw new ArgumentException("local-ip must be an IPv4 address.");
-        settings.ModActors = SharedLaunchOptions.Entries(settings.ModActors).Distinct().ToList();
-        ToDiscordOptions();
-    }
-
-    public LanguageExt.Option<DiscordIntegrationLaunchOptions> ToDiscordOptions() {
-        if (Settings.Discord is not { } discord) return None;
-        var channels = new[] { discord.AdminChannelId, discord.GeneralChannelId, discord.DashboardChannelId, discord.EventLogChannelId };
-        if (string.IsNullOrWhiteSpace(discord.BotToken) && channels.All(string.IsNullOrWhiteSpace) && string.IsNullOrWhiteSpace(discord.AdminRoleId)) return None;
-        if (string.IsNullOrWhiteSpace(discord.BotToken) || channels.All(string.IsNullOrWhiteSpace))
-            throw new ArgumentException("Discord integration requires a bot token and at least one channel ID.");
-        LanguageExt.Option<string> Text(string? value) => string.IsNullOrWhiteSpace(value) ? None : Some(value.Trim());
-        return Some(new DiscordIntegrationLaunchOptions(discord.BotToken.Trim(),
-            Text(discord.AdminChannelId), Text(discord.GeneralChannelId), Text(discord.DashboardChannelId),
-            Text(discord.EventLogChannelId), Text(discord.AdminRoleId), discord.MentionAdmins));
-    }
-
-    public ServerLaunchOptions ToServerLaunchOptions() => new(
-        Settings.Headless, Settings.Name, Settings.Description, RegisterWithBackend: Settings.Register,
-        Password: string.IsNullOrWhiteSpace(Settings.Password) ? None : Some(Settings.Password.Trim()),
-        Settings.StartingMap, Settings.GamePort, BeaconPort: Settings.PingPort, Settings.QueryPort, Settings.RconPort,
-        FFATimeLimit: null, FFAScoreLimit: null, TDMTimeLimit: null, TDMTicketCount: null,
-        PlayerBotCount: null, WarmupTime: null, LocalIp: Optional(Settings.LocalIp),
-        ServerMods: Settings.ModActors ?? [], DiscordIntegration: ToDiscordOptions(),
-        Settings.DesyncPatch, Settings.UseBackendBanlist, Settings.CensorMode);
 
     public override LaunchOptions ToLaunchOptions() {
         var prefix = new List<string> { "TBL", "-server" };
@@ -161,9 +50,9 @@ internal sealed class ServerOptions : CliLaunchOptions {
             prefix.Add("--log4rs-yaml");
             prefix.Add(ArgumentEscaper.Escape(PluginLoggingPath ?? InstancePaths.Logging));
         }
-        if (Settings.NoSpawnConsole && !GameArguments.Any(arg => arg is "--no-spawn-console" or "-no-spawn-console")) prefix.Add("--no-spawn-console");
+        if (noSpawnConsole && !GameArguments.Any(arg => arg is "--no-spawn-console" or "-no-spawn-console")) prefix.Add("--no-spawn-console");
         prefix.Add("-ini:Game:[/Script/TBL.TBLTitleScreen]:bSavedHasAgreedToTOS=True");
         prefix.Add("-ini:Game:[/Script/TBL.TBLGameInstance]:FirstLoadCompleted=True");
-        return BuildLaunchOptions(prefix, Some(ToServerLaunchOptions()));
+        return Shared.Core with { LaunchArgs = string.Join(" ", prefix.Concat(GameArguments.Select(ArgumentEscaper.Escape))) };
     }
 }

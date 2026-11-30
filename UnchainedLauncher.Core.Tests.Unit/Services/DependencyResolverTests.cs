@@ -205,7 +205,9 @@ public class DependencyResolverTests {
     private static DllRelease Dll(string name, string version = "1.0.0", Dependency[]? paks = null, Dependency[]? dlls = null) =>
         new("org", name, version, "https://example.test/plugin.dll", new string('a', 64), 3,
             new PluginInfo(name, "test", []) {
-                RepoUrl = "https://github.com/org/" + name, Target = "shared",
-                ModDependencies = paks, PluginDependencies = dlls
+                RepoUrl = "https://github.com/org/" + name,
+                Target = "shared",
+                ModDependencies = paks,
+                PluginDependencies = dlls
             }, "v" + version);
 }

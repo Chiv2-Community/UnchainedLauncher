@@ -27,7 +27,6 @@ public abstract class LaunchConfiguration {
 
 public sealed class ServerConfiguration : LaunchConfiguration {
     public Dictionary<string, MapProfile?>? MapProfiles { get; set; }
-    public bool NoTui { get; set; }
     public ServerSettings? Server { get; set; }
     public Dictionary<string, ServerSettings?>? Servers { get; set; }
     // Recognized but skipped: do not deserialize or validate the inactive schema.

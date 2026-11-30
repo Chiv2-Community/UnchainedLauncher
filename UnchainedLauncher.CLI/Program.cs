@@ -2,8 +2,6 @@ using UnchainedLauncher.CLI.Commands;
 using UnchainedLauncher.CLI.Configuration;
 using UnchainedLauncher.CLI.Launching;
 using UnchainedLauncher.CLI.Launching.Proton;
-using UnchainedLauncher.CLI.Monitoring;
-using UnchainedLauncher.CLI.Terminal;
 
 namespace UnchainedLauncher.CLI;
 
@@ -49,19 +47,16 @@ public static class Program {
         if (options is ClientOptions) {
             // Match the GUI's client lifecycle: launch the game, then leave it
             // running independently. Only servers are owned by this console.
-            Console.WriteLine($"Client launched (PID {process.Id}).");
+            Console.Error.WriteLine($"Client launched (PID {process.Id}).");
             return 0;
         }
-        if (options is not ServerOptions server) throw new ArgumentException("Expected a launch request.");
+        if (options is not ServerOptions) throw new ArgumentException("Expected a launch request.");
         try {
-            using var dashboard = new ServerDashboard(!server.NoTui, server.ToServerLaunchOptions());
-            var monitor = new ServerMonitor(process, ServerLauncher.CreateQuery(server));
-            await monitor.RunAsync(dashboard, stop);
+            await process.WaitForExitAsync(stop.Token);
             return stop.IsCancellationRequested ? 0 : process.ExitCode;
         }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested) { return 0; }
         finally {
-            // The CLI owns its server: cancellation and monitor failures must not
-            // leave an unobserved server running. Kill is Core's existing stop behavior.
             if (!process.HasExited) {
                 Console.Error.WriteLine("Stopping server...");
                 await process.StopAsync();

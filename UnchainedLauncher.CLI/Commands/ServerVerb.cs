@@ -19,7 +19,6 @@ internal sealed class ServerVerb : LaunchVerb {
     [Option("headless", HelpText = "Run without rendering (true/false). Rendering requires --no-desync-patch.")] public bool? Headless { get; set; }
     [Option("censor-mode", HelpText = "none, standard, sex, or zealous.")] public CensorArg? CensorMode { get; set; }
     [Option("register", HelpText = "List in the server browser.")] public bool Register { get; set; }
-    [Option("no-tui", HelpText = "Periodic plain-text status instead of dashboard.")] public bool NoTui { get; set; }
     [Option("no-desync-patch", HelpText = "Disable the default-enabled desync patch.")] public bool NoDesyncPatch { get; set; }
     [Option("no-backend-banlist", HelpText = "Disable the default-enabled backend banlist.")] public bool NoBackendBanlist { get; set; }
     [Option("server-mod", HelpText = "Activate a blueprint class (separate from pak installation).")] public IEnumerable<string> ServerMod { get; set; } = [];
@@ -59,6 +58,6 @@ internal sealed class ServerVerb : LaunchVerb {
             AdminRoleId = DiscordAdminRoleId,
             MentionAdmins = DiscordMentionAdmins ?? true
         };
-        return new ServerConfiguration { Server = settings, NoTui = NoTui };
+        return new ServerConfiguration { Server = settings };
     }
 }

@@ -11,7 +11,6 @@ map-profiles:
 server-browser-backend: https://servers.polehammer.net
 update-plugin: true
 allow-unstable-plugin: false
-no-tui: false
 game-args: []
 servers:
   courtyard:

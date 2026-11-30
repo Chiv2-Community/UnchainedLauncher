@@ -12,11 +12,9 @@ internal sealed class ServerGroupOptions : LauncherCommand {
     }
 
     public IReadOnlyList<NamedServerOptions> Servers { get; }
-    public bool NoTui { get; }
 
-    private ServerGroupOptions(IReadOnlyList<NamedServerOptions> servers, bool noTui) {
+    private ServerGroupOptions(IReadOnlyList<NamedServerOptions> servers) {
         Servers = servers;
-        NoTui = noTui;
     }
 
     internal static ServerGroupOptions Create(ServerConfiguration configuration, string directory) {
@@ -28,7 +26,7 @@ internal sealed class ServerGroupOptions : LauncherCommand {
             if (!Regex.IsMatch(id, @"\A[A-Za-z0-9_-]+\z") || !ids.Add(id))
                 throw new ArgumentException("Server IDs must be unique (case-insensitive) and contain only letters, digits, underscores, and hyphens.");
             var suffix = settings!.SavedDirSuffix ?? id;
-            var options = new ServerOptions(new SharedLaunchOptions(configuration, directory, suffix, settings), settings, configuration.NoTui);
+            var options = new ServerOptions(new SharedLaunchOptions(configuration, directory, suffix, settings), settings);
             if (!profiles.Add(options.GameSavedDirSuffix))
                 throw new ArgumentException("Each server must use a distinct saved-dir-suffix (case-insensitive, ignoring hyphens).");
             foreach (var port in new[] { settings.GamePort, settings.PingPort, settings.QueryPort, settings.RconPort }) {
@@ -36,6 +34,6 @@ internal sealed class ServerGroupOptions : LauncherCommand {
             }
             servers.Add(new NamedServerOptions(id, options));
         }
-        return new ServerGroupOptions(servers, configuration.NoTui);
+        return new ServerGroupOptions(servers);
     }
 }

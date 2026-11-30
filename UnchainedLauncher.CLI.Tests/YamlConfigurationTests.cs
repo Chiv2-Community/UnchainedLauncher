@@ -380,7 +380,6 @@ public class YamlConfigurationTests : IDisposable {
         var options = Load("""
             update-plugin: false
             allow-unstable-plugin: true
-            no-tui: true
             server:
               saved-dir-suffix: Test_1
               mod-setup:
@@ -398,7 +397,6 @@ public class YamlConfigurationTests : IDisposable {
         Assert.Equal("Test_1", options.Shared.SavedDirSuffix);
         Assert.False(options.Shared.UpdatePlugin);
         Assert.True(options.Shared.AllowUnstablePlugin);
-        Assert.True(Assert.IsType<ServerOptions>(options).NoTui);
         var plain = Load("server: {mod-setup: { registries: [], mods: [], dlls: [] }}");
         var official = Assert.Single(ServerLauncher.CreateRegistry(plain).ModRegistries);
         Assert.IsType<GithubModRegistry>(official);
@@ -560,7 +558,7 @@ public class YamlConfigurationTests : IDisposable {
     [InlineData(true)]
     [InlineData(false)]
     public async Task ProductionSupervisionLeavesClientRunningButStopsServer(bool client) {
-        var options = Load(client ? "client: {}\n" : "no-tui: true\n", client);
+        var options = Load(client ? "client: {}\n" : "server: {}\n", client);
         using var child = Process.Start(new ProcessStartInfo {
             FileName = OperatingSystem.IsWindows() ? "cmd.exe" : "/bin/sleep",
             Arguments = OperatingSystem.IsWindows() ? "/c ping -n 30 127.0.0.1 > nul" : "30",

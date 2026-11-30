@@ -6,13 +6,12 @@ then resumes its main thread. Failed injection terminates the suspended game.
 On Linux, the native CLI invokes Proton with a bundled Windows launch helper.
 Steam and Epic Games Store/Heroic installations are supported; Epic authentication
 comes from the existing Heroic/Legendary login flow, not Steam.
-The native Rust helper uses Windows suspended launch and injection APIs; the TUI stays in
-the invoking Linux terminal. Only the game and helper run under Proton.
+The native Rust helper uses Windows suspended launch and injection APIs; the CLI runs in the invoking Linux terminal. Only the game and helper run under Proton.
 CLI servers also pass TOS-acceptance and first-load-completed INI overrides to
 avoid interactive first-run screens. The CLI also initializes the game's saved profile.
 Profile-local paks use the game's native `Saved_<suffix>/Paks` search directory.
 It uses Core for mod installation, plugin updates, signature preparation,
-process launching, DLL injection, and A2S queries.
+process launching and DLL injection.
 
 Use `--help` for the command list. Append `--help` to a command or query operation:
 `server --help`, `mod-query --help`, or `dll-query get --help`. Query operations are verbs,
@@ -91,8 +90,7 @@ dotnet publish UnchainedLauncher.CLI -c Release -r linux-x64 --self-contained tr
 Linux publication produces one executable, including the Linux .NET runtime and
 native Windows helper; .NET extracts its contents automatically at startup. Updated
 bundles extract into their own content-specific directories. Ordinary Linux builds
-copy the helper beside the CLI. Do not run the Windows CLI under Proton. Press `Q`
-or Ctrl+C in the native terminal to stop a server. Client launches leave the game
+copy the helper beside the CLI. Do not run the Windows CLI under Proton. Press Ctrl+C in the native terminal to stop a server. Client launches leave the game
 running independently.
 
 Discovery uses Steam's `libraryfolders.vdf` and game app manifest to locate the
@@ -135,8 +133,7 @@ Windows retains managed installation and handle-protected archival.
 
 DLLs are registry-validated natively, then hash/size-checked again and held open
 by the helper before injection. Per-launch IPC is private and never puts game
-credentials on the helper's command line. The native monitor uses the game's
-Unix PID for resource metrics and the helper for exit status. Cancellation stops
+credentials on the helper's command line. The CLI waits for the Proton supervisor to exit. Cancellation stops
 only the owned game, never the prefix-wide wineserver. If a server's CLI dies
 unexpectedly, the helper stops its game after the heartbeat expires.
 
@@ -172,7 +169,7 @@ Steam installation, Steam login, and Steam game manifests are **not required for
 EGS**. The CLI does not assign Chivalry 2's Steam app ID to Epic launches or choose
 Epic's runner from Steam's game settings. An explicitly selected Proton build may
 still require its normal host/runtime dependencies. Both stores use the same
-plugin injection, stdio capture, and `--no-spawn-console`
+plugin injection, server output, and `--no-spawn-console`
 paths.
 
 On each Linux EGS launch, the CLI automatically obtains fresh launch arguments
@@ -190,38 +187,24 @@ The CLI does not store credentials or add an Epic login client. Do not save laun
 tokens in YAML, shell history, screenshots, or shared logs; game arguments can
 still be visible to local process inspection.
 
-### Captured server output
+### Server output
 
-Server launches capture stdout and stderr and pass the plugin's `--attach-stdio`
-argument automatically. The launcher creates `<saveddir>/unchained/logging.yaml`
-if missing and passes its path through `--log4rs-yaml`. It selects native log4rs
-JSON on stdout and retains normal text file logs and filters. Existing YAML is
-preserved; edit it to customize logging, or pass an explicit `--log4rs-yaml` game
-argument to use another file. Proton receives the Windows-mapped path.
-`--no-spawn-console` independently
-suppresses its console window. Captured stdin is EOF, not the TUI's keyboard.
+Servers pass `--attach-stdio`. A standalone server streams stdout unchanged, including
+when piped. Child stderr and launcher diagnostics go to stderr. The CLI creates
+`<saveddir>/unchained/logging.yaml` if missing: readable text on stdout and normal
+file logging. It preserves existing files and explicit `--log4rs-yaml` game
+arguments. Proton receives a Windows-mapped path. `--no-spawn-console` suppresses
+the plugin console window without disabling its output. Server stdin is EOF.
 
-Windows supplies ordinary redirected stdio with an explicit handle inheritance
-list. Linux passes redirected handles through the bundled Windows helper using Proton
-`runinprefix`, avoiding the Steam.exe wrapper that discards inherited streams.
+For a YAML group, each line starts with its `servers` key:
 
-The helper is supplied by UnchainedLauncher, not Proton. Its request/heartbeat
-protocol is private and version-coupled to the CLI; deploy the matching bundle.
-For JSON output and integration details, see the plugin's
-[structured logging guide](https://github.com/Chiv2-Community/UnchainedPlugin/blob/feature/console-forwarding/docs/logging.md#structured-logging).
+```text
+courtyard | Loading FFA_Courtyard
+arena | Loading TO_Stronghold
+```
 
-Press **L** to switch between the dashboard and full console, **Page Up/Page Down**
-to scroll, and **End** to resume following new output. Each server has its own
-512-line history; the dashboard also shows a short preview. Plain/no-TUI mode
-prints received lines. Native log4rs JSON records are displayed as timestamp,
-level, module (or target), and message. Other output, including non-JSON startup
-diagnostics and malformed records, remains plain text.
-
-Retained history and displayed lines are bounded; terminal controls are neutralized.
-Output includes game and other DLL output, not just plugin logs. Slow readers can
-block writers. Configure a log4rs JSON file appender for a separate machine-readable
-log with all structured attributes. File appenders remain independent. Interactive
-console commands are not supported.
+Only the key is colored, consistently by name. Redirected streams retain plain
+prefixes. Set `NO_COLOR=1` to disable colors on both streams. File logs are independent.
 
 UE logging switches are not added. Chivalry 2's shipping build does not provide
 UE log output.
@@ -392,11 +375,10 @@ Separate mode-specific schemas:
   including actors, Discord, and server-only arguments; ignored blocks are not schema-validated.
 - A missing active block uses that command's defaults. `client` is a mapping, not a boolean mode switch.
 - Client launches omit `-server`, headless flags, and server-specific options,
-  do not create a server dashboard, and return after launching without stopping the game.
+  and return after launching without stopping the game.
 
 Common root options are `server-browser-backend`, `update-plugin` (default true),
 `allow-unstable-plugin` (default false), and `game-args` (list of strings).
-The root `no-tui` option (default false) is server-only.
 `server.game-args` or `client.game-args` is appended to the
 common list only for the matching command. The client schema currently supports
 `game-args`; client installation, platform, plugin, mod, and saved-profile options remain at the root.
@@ -557,7 +539,7 @@ Run `UnchainedLauncher.CLI.exe server --config-path servers.yaml`.
 See [the multi-server example](examples/servers.yaml). The existing `server` schema
 and individual CLI launch arguments still launch one server.
 
-- Keys are tab IDs: unique, case-insensitive letters, digits, underscores, and hyphens.
+- Keys are instance IDs: unique, case-insensitive letters, digits, underscores, and hyphens.
 - Each entry accepts the same fields as `server`, including its own `mod-setup`,
   `ini`, actors, arguments, password, and Discord settings. Installation, platform,
   plugin-update policy, and common arguments remain shared at the root.
@@ -594,9 +576,8 @@ and individual CLI launch arguments still launch one server.
 - All entries are validated before launch. Startup is sequential because Core
   preparation changes the installation and working directory. A startup failure
   stops previously launched servers; it does not leave a partial group running.
-- After startup, one server exiting does not stop the others. Its tab retains the
-  exit code and last metrics. Once all exit, the CLI returns the first nonzero exit
-  code in dictionary order, or zero if all succeeded. Q/Ctrl+C stops the entire group.
+- After startup, one server exiting does not stop the others. Once all exit, the CLI returns the first nonzero exit
+  code in dictionary order, or zero if all succeeded. Ctrl+C stops the entire group.
 
 Do not mix `server` and `servers` in one document. The client command and registry
 queries ignore the inactive `servers` block.
@@ -737,10 +718,9 @@ Run `server --help` for the full option list. Additional settings include:
 | `--ping-port` | `3075` |
 | `--query-port` | `7071` (A2S) |
 | `--rcon-port` | `9001` |
-| `--local-ip` | Optional override of auto-detected local IPv4; also used for A2S monitoring |
+| `--local-ip` | Optional override of auto-detected local IPv4 |
 | `--register` | Opt in to server-browser registration; off by default |
 | `--server-browser-backend` | `https://servers.polehammer.net` |
-| `--no-tui` | Periodic plain-text status instead of the dashboard |
 | `--headless true/false` | `true`; rendering requires `--no-desync-patch` |
 | `--no-desync-patch`, `--no-backend-banlist` | Disable the default-enabled server features |
 | `--censor-mode` | `none`; also `standard`, `sex`, `zealous` |
@@ -767,38 +747,10 @@ On native Windows, supply fresh Epic launch/authentication arguments after `--`
 from your external EGS launch flow.
 Avoid exposing authentication arguments and passwords in shared scripts or process listings.
 
-## Live dashboard and shutdown
+## Shutdown
 
-While the server is running, the dashboard displays:
-
-- Server name, PID, process uptime, and restart count (zero; no automatic restart).
-- Game, query, beacon, and RCON ports, local IP, and configured mod actors.
-- CPU use as a percentage of total host logical CPU capacity (0–100%).
-- Private process memory and observed peak memory in MiB, plus handle count.
-- A2S player/max-player counts, current map, game type, and query availability.
-- Bounded rolling CPU/memory/player sparklines and an uptime-state strip
-  (up to 12 hours, sampled every ten seconds, scaled to the terminal width).
-- A bounded timeline of launch, map/player changes, and query outages/recovery.
-
-Metrics refresh approximately once per second. During startup or query failure,
-player count and map are **unknown**, not zero; `?` marks missing chart samples.
-The timeline represents observed changes, not per-player join/leave identities or
-the full game log. The uptime strip shows `S` until the first successful query,
-then `U` while the process runs, including query outages, matching the GUI.
-Network throughput and RCON controls are not included yet.
-
-Press **Q** in the TUI or **Ctrl+C** to stop. **Page Up**/**Page Down** scroll wrapped content
-and **Home** returns to the top; narrow terminals do not discard long mod lists.
-With multiple servers, **Left**/**Right** select tabs, wrapping at either end.
-Click a visible tab with the primary mouse button in terminals supporting SGR mouse
-reports (including xterm-compatible terminals and Windows Terminal). Keyboard
-navigation remains available when mouse reporting is unsupported. Mouse capture
-and Windows console modes are restored on exit.
-Redirected input/output and dumb terminals
-automatically use plain-text status (every ten seconds). The CLI owns its server:
-stopping it terminates the game process, matching Core's current stop behavior;
-there is no detach mode or automatic restart. Natural exits return the server's
-exit code, argument errors return `2`, and launch/monitor failures return `1`.
+Ctrl+C stops owned servers. A natural exit returns the server's exit code;
+argument errors return `2`, and launch failures return `1`.
 
 ## Source organization
 
@@ -812,12 +764,10 @@ at the root:
 - `Launching`: launch orchestration, lifecycle, arguments and plugin logging.
   Group supervision and INI profile publication also live here.
   `Launching/Proton` owns Linux runtime discovery and helper hosting.
-- `Monitoring`: process and server samples/history.
-- `Terminal`: dialogue, console capture, dashboard and input.
-  Group tab navigation and terminal mouse support belong to this YAML layer.
+- `Terminal`: preparation and recovery dialogue.
 
 Core owns pak plans, durable ownership, caches and DLL validation/injection.
-`Launching/PluginLogging.cs` writes the game's log4rs `pluginlogging.yaml`
+`Launching/PluginLogging.cs` writes the game's log4rs `logging.yaml`
 protocol; it is not a launch-YAML parser.
 
 ## Tests
@@ -828,8 +778,8 @@ dotnet test UnchainedLauncher.CLI.Tests -c Release
 ```
 
 Tests cover parsing, Core option mapping, registry configuration, dependency checks,
-bounded history, unavailable telemetry, and monitor cancellation without a game installation.
+server output and cancellation without a game installation.
 Proton tests cover Steam metadata, library symlinks, tool/prefix overrides, private
-IPC directories, argument boundaries, and separate game/supervisor metrics.
+IPC directories, argument boundaries, and supervisor lifecycle.
 Windows and Linux CI test and publish the CLI separately from the GUI. Linux
 artifacts include the Windows Proton helper; CI does not launch the actual game.

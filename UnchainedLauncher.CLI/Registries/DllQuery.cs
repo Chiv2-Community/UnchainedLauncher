@@ -36,14 +36,8 @@ public static class DllQuery {
             await output.WriteLineAsync($"DLL ID: {Id(options.Mod!)}\nName: {Line(selected.Info?.Name ?? selected.Name)}\nVersion: {Line(selected.Tag ?? selected.Version)}\nDescription: {Line(selected.Info?.Description ?? "Metadata unavailable for this historical release.")}\nTarget: {Line(selected.Info?.Target ?? "shared")}");
             await output.WriteLineAsync($"Authors: {string.Join(", ", (selected.Info?.Authors ?? []).Select(Line))}\nRepository: {Line("https://github.com/" + selected.Id)}\nRelease date: {Date(selected.ReleaseDate)}");
             await output.WriteLineAsync($"DLL file: {Line(selected.EffectiveFileName)}\nHash (SHA-256): {Line(selected.Sha256)}\nSize: {selected.Size.ToString(CultureInfo.InvariantCulture)} bytes\nDownload URL: {Line(selected.DownloadUrl)}");
-            var plugins = selected.Info?.RequiredPlugins ?? [];
-            var mods = selected.Info?.RequiredMods ?? [];
-            await output.WriteLineAsync($"Plugin dependencies ({plugins.Count}):");
-            foreach (var dependency in plugins)
-                await output.WriteLineAsync($"  {Id(ModIdentifier.FromDependency(dependency))}: {Line(dependency.Version)}");
-            await output.WriteLineAsync($"Mod dependencies ({mods.Count}):");
-            foreach (var dependency in mods)
-                await output.WriteLineAsync($"  {Id(ModIdentifier.FromDependency(dependency))}: {Line(dependency.Version)}");
+            await WriteDependenciesAsync(output, "Plugin dependencies", selected.Info?.RequiredPlugins ?? []);
+            await WriteDependenciesAsync(output, "Mod dependencies", selected.Info?.RequiredMods ?? []);
             await output.WriteLineAsync($"Release notes: {Line(selected.ReleaseNotesMarkdown ?? "none")}");
         }
         return catalog.Errors.Count == 0 ? 0 : 1;

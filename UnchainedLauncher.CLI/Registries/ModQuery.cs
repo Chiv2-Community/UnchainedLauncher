@@ -39,12 +39,8 @@ public static class ModQuery {
         await output.WriteLineAsync($"Mod ID: {Id(options.Mod!)}\nName: {Line(selected.Info.Name)}\nVersion: {Line(selected.Tag)}\nDescription: {Line(selected.Info.Description)}");
         await output.WriteLineAsync($"Authors: {string.Join(", ", selected.Info.Authors.Select(Line))}\nRepository: {Line(selected.Info.RepoUrl)}\nHomepage: {Line(selected.Info.HomePage ?? "none")}\nRelease date: {selected.ReleaseDate.ToString("O", CultureInfo.InvariantCulture)}");
         await output.WriteLineAsync($"Pak file: {Line(selected.PakFileName)}\nPak hash (SHA-512): {Line(selected.ReleaseHash)}\nSize: {(size is null ? "unknown (not available from registry/file)" : size.Value.ToString(CultureInfo.InvariantCulture) + " bytes")}");
-        await output.WriteLineAsync($"Dependencies ({selected.Info.EffectiveModDependencies.Count}):");
-        foreach (var dependency in selected.Info.EffectiveModDependencies)
-            await output.WriteLineAsync($"  {Id(ModIdentifier.FromDependency(dependency))}: {Line(dependency.Version)}");
-        await output.WriteLineAsync($"Plugin dependencies ({selected.Info.EffectivePluginDependencies.Count}):");
-        foreach (var dependency in selected.Info.EffectivePluginDependencies)
-            await output.WriteLineAsync($"  {Id(ModIdentifier.FromDependency(dependency))}: {Line(dependency.Version)}");
+        await WriteDependenciesAsync(output, "Dependencies", selected.Info.EffectiveModDependencies);
+        await WriteDependenciesAsync(output, "Plugin dependencies", selected.Info.EffectivePluginDependencies);
         await output.WriteLineAsync($"Maps ({selected.Manifest.Maps.Count}):");
         foreach (var map in selected.Manifest.Maps)
             await output.WriteLineAsync($"  {Line(map.MapName ?? map.Path)} | {Line(map.Path)} | mode: {Line(map.GameMode ?? map.GamemodeType ?? "unknown")}");
@@ -60,6 +56,12 @@ public static class ModQuery {
         return stable.IsSome ? stable.IfNone(() => throw new InvalidOperationException())
             : mod.Releases.OrderByDescending(release => release.ReleaseDate).FirstOrDefault();
     }
+    internal static async Task WriteDependenciesAsync(TextWriter output, string label, IReadOnlyCollection<Dependency> dependencies) {
+        await output.WriteLineAsync($"{label} ({dependencies.Count}):");
+        foreach (var dependency in dependencies)
+            await output.WriteLineAsync($"  {Id(ModIdentifier.FromDependency(dependency))}: {Line(dependency.Version)}");
+    }
+
     internal static string Id(ModIdentifier id) => Line(id.Org + "/" + id.ModuleName);
     internal static string Line(string value) => new(value.Select(character => char.IsControl(character) ? ' ' : character).ToArray());
 }

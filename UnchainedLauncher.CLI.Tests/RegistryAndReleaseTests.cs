@@ -1,7 +1,6 @@
 using LanguageExt;
 using LanguageExt.Common;
 using System.Diagnostics;
-using UnchainedLauncher.CLI.Configuration;
 using UnchainedLauncher.CLI.Launching;
 using UnchainedLauncher.CLI.Registries;
 using UnchainedLauncher.CLI.Terminal;

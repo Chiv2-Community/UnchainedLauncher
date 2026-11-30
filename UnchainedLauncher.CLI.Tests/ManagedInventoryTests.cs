@@ -324,9 +324,9 @@ public class ManagedInventoryTests : IDisposable {
     public async Task ServerInstancesInstallDifferentPakSetsWithoutChangingBaseOrPeerFiles() {
         await InInstallation(async (source, common, extra, _) => {
             var registry = new AggregateModRegistry(source);
-            var first = Assert.IsType<ServerOptions>(CliLaunchOptions.Parse([
+            var first = Assert.IsType<ServerOptions>(Parsed.Launch([
                 "server", "--chivalry2-path", _root, "--platform", "Steam", "--saved-dir-suffix", "One"]));
-            var second = Assert.IsType<ServerOptions>(CliLaunchOptions.Parse([
+            var second = Assert.IsType<ServerOptions>(Parsed.Launch([
                 "server", "--chivalry2-path", _root, "--platform", "Steam", "--saved-dir-suffix", "Two",
                 "--mod", $"{extra.Info.Organization}/{extra.Info.RepoName}:{extra.Tag}"]));
             var baseFiles = Directory.GetFiles(Path.GetFullPath(FilePaths.PakDir))
@@ -372,7 +372,7 @@ public class ManagedInventoryTests : IDisposable {
             CliLaunchOptions Request(bool selected) {
                 var arguments = new List<string> { command, "--chivalry2-path", _root, "--platform", "Steam", "--saved-dir-suffix", "Reload" };
                 if (selected) arguments.AddRange(["--mod", $"{extra.Info.Organization}/{extra.Info.RepoName}:{extra.Tag}"]);
-                var request = CliLaunchOptions.Parse(arguments.ToArray());
+                var request = Parsed.Launch(arguments.ToArray());
                 request.Shared.Assets = new ProfileAssetPaths("Reload", _root);
                 return request;
             }
@@ -477,7 +477,7 @@ public class ManagedInventoryTests : IDisposable {
     }
 
     private async Task InInstallation(Func<LocalModRegistry, Release, Release, LaunchOptions, Task> action) {
-        var request = CliLaunchOptions.Parse(["server", "--chivalry2-path", _root, "--platform", "Steam"]);
+        var request = Parsed.Launch(["server", "--chivalry2-path", _root, "--platform", "Steam"]);
         await ServerLauncher.InInstallationDirectoryAsync(request, async () => {
             Directory.CreateDirectory(FilePaths.PakDir);
             File.WriteAllText(Path.Combine(FilePaths.PakDir, "pakchunk0-WindowsNoEditor.pak"), "base payload");

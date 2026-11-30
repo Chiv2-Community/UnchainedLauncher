@@ -12,10 +12,10 @@ public sealed class MapRotationTests : IDisposable {
     public MapRotationTests() => Directory.CreateDirectory(_root);
     public void Dispose() => Directory.Delete(_root, true);
 
-    private CliCommandOptions Parse(string yaml, string command = "server") {
+    private LauncherCommand Parse(string yaml, string command = "server") {
         var path = Path.Combine(_root, "server.yaml");
         File.WriteAllText(path, "chiv2-path: .\nplatform: Steam\n" + yaml);
-        return CommandLineOptions.Parse([command, "--config-path", path]);
+        return Parsed.Command([command, "--config-path", path]);
     }
 
     [Fact]
@@ -176,7 +176,7 @@ public sealed class MapRotationTests : IDisposable {
     public void InactiveSchemasSkipMapProfilesAndRotation(string command) {
         var path = Path.Combine(_root, "inactive.yaml");
         File.WriteAllText(path, "chiv2-path: .\nplatform: Steam\nmap-profiles: [invalid]\nservers: {one: {map-rotation: [missing]}}\n");
-        var options = CommandLineOptions.Parse([command, .. command == "client" ? Array.Empty<string>() : ["list"], "--config-path", path]);
+        var options = Parsed.Command([command, .. command == "client" ? Array.Empty<string>() : ["list"], "--config-path", path]);
         Assert.NotNull(options);
     }
 }

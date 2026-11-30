@@ -15,7 +15,7 @@ using static LanguageExt.Prelude;
 namespace UnchainedLauncher.CLI.Configuration;
 
 /// <summary>Settings used by both client and server launches.</summary>
-public sealed class SharedLaunchOptions {
+internal sealed class SharedLaunchOptions {
     public string Chivalry2Path { get; }
     public string SavedDirSuffix { get; }
     public InstallationType Platform { get; }
@@ -49,11 +49,12 @@ public sealed class SharedLaunchOptions {
         Backend = configuration.ServerBrowserBackend;
         UpdatePlugin = configuration.UpdatePlugin;
         AllowUnstablePlugin = configuration.AllowUnstablePlugin;
-        GameArguments = Entries(configuration.GameArgs, allowEmpty: true).ToArray();
-        var setup = server?.ModSetup ?? (configuration as ClientConfiguration)?.ModSetup ?? new ModSetupConfiguration();
-        RegistryOptions = new RegistryOptions(setup.Registries, directory);
-        Mods = Entries(setup.Mods).Select(ParseCoordinates).ToArray();
-        Dlls = Entries(setup.Dlls).Select(ParseCoordinates).ToArray();
+        var specificArgs = server?.GameArgs ?? (configuration as ClientConfiguration)?.Client?.GameArgs;
+        GameArguments = Entries(configuration.GameArgs, allowEmpty: true).Concat(Entries(specificArgs, allowEmpty: true)).ToArray();
+        var setup = server?.ModSetup ?? (configuration as ClientConfiguration)?.ModSetup;
+        RegistryOptions = new RegistryOptions(setup?.Registries, directory);
+        Mods = Entries(setup?.Mods).Select(ParseCoordinates).ToArray();
+        Dlls = Entries(setup?.Dlls).Select(ParseCoordinates).ToArray();
         if (!Uri.TryCreate(Backend, UriKind.Absolute, out var backend) || backend.Scheme is not ("http" or "https"))
             throw new ArgumentException("server-browser-backend must be an HTTP(S) URL.");
         if (Mods.GroupBy(m => (m.Org, m.ModuleName)).Any(g => g.Select(m => m.Version).Distinct().Count() > 1))
@@ -66,32 +67,34 @@ public sealed class SharedLaunchOptions {
 
     public static ReleaseCoordinates ParseCoordinates(string value) {
         var match = Regex.Match(value, @"\A([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+):([^\s:/\\]+)\z");
-        if (!match.Success) throw new ArgumentException($"Invalid coordinate '{value}'; expected organization/id:version (exact release tag).");
+        if (!match.Success) throw new ArgumentException("Invalid coordinate; expected organization/id:version (exact release tag).");
         return new ReleaseCoordinates(match.Groups[1].Value, match.Groups[2].Value, match.Groups[3].Value);
     }
 }
 
-public abstract class CliLaunchOptions : CliCommandOptions {
+internal abstract class CliLaunchOptions : LauncherCommand {
     public SharedLaunchOptions Shared { get; }
-    public IReadOnlyList<string> GameArguments { get; }
+    public IReadOnlyList<string> GameArguments => Shared.GameArguments;
     public ServerInstancePaths InstancePaths => new(Shared.Assets);
 
-    private protected CliLaunchOptions(SharedLaunchOptions shared, IEnumerable<string> gameArguments) {
-        Shared = shared;
-        GameArguments = shared.GameArguments.Concat(gameArguments).ToArray();
-    }
+    private protected CliLaunchOptions(SharedLaunchOptions shared) => Shared = shared;
 
-    public static CliLaunchOptions Parse(string[] args) => CommandLineOptions.Parse(args) as CliLaunchOptions
-        ?? throw new ArgumentException("Expected a client or server launch command.");
 
     internal static CliLaunchOptions FromConfiguration(LaunchConfiguration configuration, string directory) {
         return configuration switch {
             ServerConfiguration server => new ServerOptions(
                 new SharedLaunchOptions(configuration, directory, server: server.Server),
                 server.Server ?? new ServerSettings(), server.NoTui),
-            ClientConfiguration client => new ClientOptions(new SharedLaunchOptions(configuration, directory), SharedLaunchOptions.Entries(client.Client?.GameArgs, allowEmpty: true)),
+            ClientConfiguration => new ClientOptions(new SharedLaunchOptions(configuration, directory)),
             _ => throw new ArgumentException("Expected client or server configuration.")
         };
+    }
+
+    internal override async Task<int> RunAsync(CancellationTokenSource stop) {
+        await Program.PrepareAsync(this, stop.Token);
+        using var lease = InstancePaths.AcquireLease();
+        using var process = await ServerLauncher.LaunchAsync(this, stop.Token);
+        return await Program.SuperviseAsync(this, process, stop);
     }
 
     public abstract LaunchOptions ToLaunchOptions();
@@ -105,12 +108,12 @@ public abstract class CliLaunchOptions : CliCommandOptions {
     }
 }
 
-public sealed class ClientOptions : CliLaunchOptions {
-    internal ClientOptions(SharedLaunchOptions shared, IEnumerable<string> arguments) : base(shared, arguments) { }
+internal sealed class ClientOptions : CliLaunchOptions {
+    internal ClientOptions(SharedLaunchOptions shared) : base(shared) { }
     public override LaunchOptions ToLaunchOptions() => BuildLaunchOptions(["TBL"], None);
 }
 
-public sealed class ServerOptions : CliLaunchOptions {
+internal sealed class ServerOptions : CliLaunchOptions {
     internal IniOverrides Ini { get; }
     public ServerSettings Settings { get; }
     public bool NoTui { get; }
@@ -119,7 +122,7 @@ public sealed class ServerOptions : CliLaunchOptions {
     internal string GameSavedDirSuffix => Shared.Assets.Suffix;
 
     internal ServerOptions(SharedLaunchOptions shared, ServerSettings settings, bool noTui)
-        : base(shared, SharedLaunchOptions.Entries(settings.GameArgs, allowEmpty: true)) {
+        : base(shared) {
         Settings = settings;
         Ini = IniOverrides.Parse(settings.Ini);
         if (settings.Rotation is not null && Ini.Contains("Game", "/Script/TBL.TBLGameMode", "MapListIndex"))

@@ -58,7 +58,7 @@ public sealed class SplitProcessMonitorTests {
                   crashed: { game-port: 7000, ping-port: 7001, query-port: 7002, rcon-port: 7003 }
                   healthy: { game-port: 7004, ping-port: 7005, query-port: 7006, rcon-port: 7007 }
                 """);
-            var group = Assert.IsType<ServerGroupOptions>(CommandLineOptions.Parse(["server", "--config-path", path]));
+            var group = Assert.IsType<ServerGroupOptions>(Parsed.Command(["server", "--config-path", path]));
             foreach (var entry in group.Servers) entry.Options.Shared.Assets = new ProfileAssetPaths(entry.Id, root);
             var launches = 0;
             var queries = 0;

@@ -66,7 +66,7 @@ public sealed class ArgumentBoundaryTests : IDisposable {
     [Fact]
     public async Task NativePakDirectoryDoesNotRequireAProcessArgument() {
         var installation = Path.Combine(_directory, "Game With Spaces");
-        var options = CliLaunchOptions.Parse(["server", "--chivalry2-path", installation, "--platform", "Steam", "--local-ip", "127.0.0.1"]);
+        var options = Parsed.Launch(["server", "--chivalry2-path", installation, "--platform", "Steam", "--local-ip", "127.0.0.1"]);
         var expected = new List<string> { "TBL", "-server", "--attach-stdio", "--log4rs-yaml", options.InstancePaths.Logging };
         expected.AddRange(FirstRunArguments);
         expected.AddRange(["-saveddirsuffix=UnchainedCLI", "-unchained"]);
@@ -84,7 +84,7 @@ public sealed class ArgumentBoundaryTests : IDisposable {
         File.WriteAllText(path, $"chiv2-path: {JsonSerializer.Serialize(_directory)}\nplatform: Steam\nserver:\n" +
             "  local-ip: 127.0.0.1\n  ini:\n    Game:\n      /Script/TBL.TBLGameMode:\n" +
             $"        Custom: {{type: raw, value: {JsonSerializer.Serialize(value)}}}\n");
-        var options = CliLaunchOptions.Parse(["server", "--config-path", path]);
+        var options = Parsed.Launch(["server", "--config-path", path]);
         var expected = new List<string> { "TBL", "-server", "--attach-stdio", "--log4rs-yaml", options.InstancePaths.Logging };
         expected.AddRange(FirstRunArguments);
         expected.Add("-ini:Game:[/Script/TBL.TBLGameMode]:Custom=" + value);
@@ -96,7 +96,7 @@ public sealed class ArgumentBoundaryTests : IDisposable {
     }
 
     private CliLaunchOptions Parse(string command, bool yaml, string[] arguments, string? serverValue = null) {
-        if (!yaml) return CliLaunchOptions.Parse([command, "--chivalry2-path", _directory, "--platform", "Steam",
+        if (!yaml) return Parsed.Launch([command, "--chivalry2-path", _directory, "--platform", "Steam",
             .. command == "server" ? new[] { "--local-ip", "127.0.0.1" } : [],
             .. serverValue is null ? System.Array.Empty<string>() : ["--name", serverValue, "--description", serverValue,
                 "--starting-map", serverValue, "--password", serverValue], "--", .. arguments]);
@@ -108,7 +108,7 @@ public sealed class ArgumentBoundaryTests : IDisposable {
             (serverValue is null ? "" : string.Concat(new[] { "name", "description", "starting-map", "password" }
                 .Select(key => $"  {key}: {JsonSerializer.Serialize(serverValue)}\n"))) +
             $"  game-args: {JsonSerializer.Serialize(arguments.Skip(1))}\n");
-        return CliLaunchOptions.Parse([command, "--config-path", path]);
+        return Parsed.Launch([command, "--config-path", path]);
     }
 
     private static readonly string[] FirstRunArguments = [

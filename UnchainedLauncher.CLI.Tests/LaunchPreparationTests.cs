@@ -33,7 +33,7 @@ public sealed class LaunchPreparationTests : IDisposable {
             await local.AddRelease(release, source);
         }
         AddPlugin(local, "org/mod", ">=1.0.0");
-        var request = CliLaunchOptions.Parse(["client", "--chivalry2-path", _directory, "--platform", "Steam"]);
+        var request = Parsed.Launch(["client", "--chivalry2-path", _directory, "--platform", "Steam"]);
         request.Shared.Assets = new ProfileAssetPaths(request.Shared.SavedDirSuffix, _directory);
         var basePaks = Path.Combine(_directory, FilePaths.PakDir);
         Directory.CreateDirectory(basePaks);
@@ -90,7 +90,7 @@ public sealed class LaunchPreparationTests : IDisposable {
 
         AddPlugin(local, "org/required", "<2.0.0");
 
-        var request = CliLaunchOptions.Parse([
+        var request = Parsed.Launch([
             command, "--chivalry2-path", _directory, "--platform", "Steam",
             .. command == "server" ? new[] { "--local-ip", "127.0.0.1" } : []
         ]);
@@ -158,7 +158,7 @@ public sealed class LaunchPreparationTests : IDisposable {
         await local.AddRelease(Pak("org/b", graph == "cycle" ? ["org/a"] : []), source);
         AddPlugin(local, "org/a", ">=1.0.0");
 
-        var request = CliLaunchOptions.Parse(["client", "--chivalry2-path", _directory, "--platform", "Steam"]);
+        var request = Parsed.Launch(["client", "--chivalry2-path", _directory, "--platform", "Steam"]);
         request.Shared.Assets = new ProfileAssetPaths(request.Shared.SavedDirSuffix, _directory);
         var pakPath = Path.Combine(_directory, FilePaths.PakDir);
         Directory.CreateDirectory(pakPath);
@@ -226,7 +226,7 @@ public sealed class LaunchPreparationTests : IDisposable {
         AddPlugin(local, "ORG/shared", "<2.0.0", "org/B");
 
         string[] dlls = reverse ? ["org/B:v1.0.0", "org/A:v1.0.0"] : ["org/A:v1.0.0", "org/B:v1.0.0"];
-        var request = CliLaunchOptions.Parse([
+        var request = Parsed.Launch([
             "client", "--chivalry2-path", _directory, "--platform", "Steam",
             "--dll", dlls[0], "--dll", dlls[1],
             .. selectedTag is null ? Array.Empty<string>() : ["--mod", "org/shared:" + selectedTag]

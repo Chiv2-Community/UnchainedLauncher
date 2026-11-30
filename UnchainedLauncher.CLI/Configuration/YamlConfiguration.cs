@@ -6,8 +6,8 @@ using YamlDotNet.Serialization.NamingConventions;
 
 namespace UnchainedLauncher.CLI.Configuration;
 
-public static class YamlConfiguration {
-    public static CliCommandOptions Load(string path, bool client) {
+internal static class YamlConfiguration {
+    public static LauncherCommand Load(string path, bool client) {
         LaunchConfiguration configuration = client ? LoadDocument<ClientConfiguration>(path) : LoadDocument<ServerConfiguration>(path);
         try { configuration.Validate(); }
         catch (ValidationException ex) { throw new ArgumentException("Invalid configuration: " + ex.Message); }

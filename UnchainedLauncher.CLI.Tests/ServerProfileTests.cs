@@ -12,7 +12,7 @@ public sealed class ServerProfileTests : IDisposable {
         if (Directory.Exists(_directory)) Directory.Delete(_directory, recursive: true);
     }
 
-    private CliLaunchOptions Request(string command) => CliLaunchOptions.Parse([
+    private CliLaunchOptions Request(string command) => Parsed.Launch([
         command, "--chivalry2-path", _directory, "--platform", "Steam", "--saved-dir-suffix", "ServerProfileTest",
         .. command == "server" ? new[] { "--local-ip", "127.0.0.1" } : []
     ]);
@@ -34,7 +34,7 @@ public sealed class ServerProfileTests : IDisposable {
 
     [Fact]
     public void ServerInitializesTheGameObservedHyphenStrippedProfile() {
-        var request = CliLaunchOptions.Parse(["server", "--chivalry2-path", _directory, "--platform", "Steam",
+        var request = Parsed.Launch(["server", "--chivalry2-path", _directory, "--platform", "Steam",
             "--saved-dir-suffix", "Host-court-yard", "--local-ip", "127.0.0.1"]);
         ServerLauncher.InitializeServerProfile(request, suffix => {
             Assert.Equal("Hostcourtyard", suffix);
@@ -47,7 +47,7 @@ public sealed class ServerProfileTests : IDisposable {
 
     [Fact]
     public void HyphenOnlyServerProfileIsRejected() {
-        Assert.Throws<ArgumentException>(() => CliLaunchOptions.Parse(["server", "--chivalry2-path", _directory,
+        Assert.Throws<ArgumentException>(() => Parsed.Launch(["server", "--chivalry2-path", _directory,
             "--platform", "Steam", "--saved-dir-suffix", "---", "--local-ip", "127.0.0.1"]));
     }
 
@@ -140,7 +140,7 @@ public sealed class ServerProfileTests : IDisposable {
             """);
         File.WriteAllText(Path.Combine(_directory, "Engine.ini"), "[Custom]\nNeighbor=engine\nSelected=1\n");
         File.WriteAllText(Path.Combine(_directory, "GameUserSettings.ini"), "untouched");
-        var request = CliLaunchOptions.Parse(["server", "--config-path", config]);
+        var request = Parsed.Launch(["server", "--config-path", config]);
 
         ServerLauncher.InitializeServerProfile(request, _ => _directory);
 

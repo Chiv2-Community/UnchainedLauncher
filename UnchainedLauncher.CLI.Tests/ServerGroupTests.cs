@@ -31,11 +31,11 @@ public sealed class ServerGroupTests : IDisposable {
             rcon-port: 7007
         """;
 
-    private CliCommandOptions Parse(string body, string command = "server", params string[] extra) {
+    private LauncherCommand Parse(string body, string command = "server", params string[] extra) {
         Directory.CreateDirectory(_root);
         var path = Path.Combine(_root, "servers.yaml");
         File.WriteAllText(path, "chiv2-path: ./game\nplatform: Steam\nno-tui: true\n" + body);
-        return CommandLineOptions.Parse([command, "--config-path", path, .. extra]);
+        return Parsed.Command([command, "--config-path", path, .. extra]);
     }
 
     private ServerGroupOptions Group() {
@@ -141,8 +141,8 @@ public sealed class ServerGroupTests : IDisposable {
         Directory.CreateDirectory(_root);
         var path = Path.Combine(_root, "query.yaml");
         File.WriteAllText(path, "chiv2-path: .\nplatform: Steam\nservers: [invalid, server, schema]\nmod-setup: {registries: []}");
-        Assert.IsType<ClientOptions>(CommandLineOptions.Parse(["client", "--config-path", path]));
-        Assert.IsType<ModQueryOptions>(CommandLineOptions.Parse(["mod-query", "list", "--config-path", path]));
+        Assert.IsType<ClientOptions>(Parsed.Command(["client", "--config-path", path]));
+        Assert.IsType<ModQueryOptions>(Parsed.Command(["mod-query", "list", "--config-path", path]));
     }
 
     private sealed class PendingQuery : IA2S {

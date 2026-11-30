@@ -18,7 +18,7 @@ public sealed class IniOverrideTests : IDisposable {
         var path = Path.Combine(_directory, "server.yaml");
         File.WriteAllText(path, "chiv2-path: .\nplatform: Steam\nserver:\n  ini:\n    Game:\n      " + Section + ":\n" +
             string.Join("\n", fields.Split('\n').Select(line => "        " + line)));
-        return Assert.IsType<ServerOptions>(CommandLineOptions.Parse(["server", "--config-path", path]));
+        return Assert.IsType<ServerOptions>(Parsed.Command(["server", "--config-path", path]));
     }
 
     [Fact]
@@ -169,7 +169,7 @@ public sealed class IniOverrideTests : IDisposable {
                   CustomSection:
                     PluginOption: {type: Boolean, value: true}
             """);
-        var options = Assert.IsType<ServerOptions>(CommandLineOptions.Parse(["server", "--config-path", path]));
+        var options = Assert.IsType<ServerOptions>(Parsed.Command(["server", "--config-path", path]));
         File.WriteAllText(Path.Combine(_directory, "Engine.ini"), "[/Script/OnlineSubsystemUtils.IpNetDriver]\nMaxClientRate=12345\n");
         ServerLauncher.InitializeServerProfile(options, suffix => {
             Assert.Equal("MyServer", suffix);

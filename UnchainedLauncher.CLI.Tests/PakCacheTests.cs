@@ -129,8 +129,8 @@ public sealed class PakCacheTests : IDisposable {
 
     [Fact]
     public void DefaultClientUsesGuiSharedProfileWhileCliCanSelectAnother() {
-        var client = CliLaunchOptions.Parse(["client", "--chivalry2-path", _root, "--platform", "Steam"]);
-        var separate = CliLaunchOptions.Parse(["client", "--chivalry2-path", _root, "--platform", "Steam", "--saved-dir-suffix", "Another"]);
+        var client = Parsed.Launch(["client", "--chivalry2-path", _root, "--platform", "Steam"]);
+        var separate = Parsed.Launch(["client", "--chivalry2-path", _root, "--platform", "Steam", "--saved-dir-suffix", "Another"]);
         Assert.Equal(ProfileAssetPaths.SharedSuffix, client.Shared.SavedDirSuffix);
         Assert.Equal(new ProfileAssetPaths(ProfileAssetPaths.SharedSuffix).Plugins, client.InstancePaths.Plugins);
         Assert.NotEqual(client.InstancePaths.Plugins, separate.InstancePaths.Plugins);

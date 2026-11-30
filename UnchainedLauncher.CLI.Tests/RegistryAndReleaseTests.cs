@@ -188,7 +188,7 @@ public class RegistryAndReleaseTests : IDisposable {
             await registry.AddRelease(release, source);
             var manager = new ModManager(registry, new PakDir(paks, []), []);
             Assert.False((await manager.UpdateModsList()).HasErrors);
-            var options = CliLaunchOptions.Parse(["server", "--chivalry2-path", _directory, "--platform", "Steam"]).ToLaunchOptions();
+            var options = Parsed.Launch(["server", "--chivalry2-path", _directory, "--platform", "Steam"]).ToLaunchOptions();
             var dialogue = new ConsoleDialogue();
             Assert.True((await new Chivalry2ModsInstaller(manager, dialogue).PrepareLaunch(options)).IsSome);
             var registryPak = Path.Combine(registry.RegistryPath, release.Info.Organization, release.Info.RepoName,
@@ -231,7 +231,7 @@ public class RegistryAndReleaseTests : IDisposable {
             if (i == 0) await registry.AddRelease(Common().Releases.Single() with { ReleaseHash = hash }, source);
             args.AddRange(["--add-registry", "local:" + registryPath, "--mod", $"org/mod{i}:v1.0.0", "--server-mod", actors[i]]);
         }
-        var options = CliLaunchOptions.Parse(args.ToArray());
+        var options = Parsed.Launch(args.ToArray());
         if (useYaml) {
             string Quote(string value) => "'" + value.Replace("'", "''") + "'";
             var yaml = new List<string> { "chiv2-path: " + Quote(install), "platform: Steam", "server:", "  mod-setup:", "    registries:" };
@@ -242,7 +242,7 @@ public class RegistryAndReleaseTests : IDisposable {
             yaml.AddRange(actors.Select(actor => "    - " + Quote(actor)));
             var config = Path.Combine(_directory, "launch.yaml");
             File.WriteAllLines(config, yaml);
-            options = CliLaunchOptions.Parse(["server", "--config-path", config]);
+            options = Parsed.Launch(["server", "--config-path", config]);
         }
         var aggregate = ServerLauncher.CreateRegistry(options);
         var official = Assert.Single(aggregate.ModRegistries.OfType<GithubModRegistry>());
@@ -294,7 +294,7 @@ public class RegistryAndReleaseTests : IDisposable {
     [InlineData(true)]
     public async Task ProductionDirectoryScopeRestoresCallerAfterFailureOrCancellation(bool cancel) {
         var callerDirectory = Directory.GetCurrentDirectory();
-        var options = CliLaunchOptions.Parse(["server", "--chivalry2-path", _directory, "--platform", "Steam"]);
+        var options = Parsed.Launch(["server", "--chivalry2-path", _directory, "--platform", "Steam"]);
         await Assert.ThrowsAnyAsync<Exception>(() => ServerLauncher.InInstallationDirectoryAsync<int>(options, () => {
             Assert.Equal(_directory, Directory.GetCurrentDirectory());
             if (cancel) throw new OperationCanceledException();

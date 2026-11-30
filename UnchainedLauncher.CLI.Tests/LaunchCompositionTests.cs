@@ -9,7 +9,7 @@ public class LaunchCompositionTests {
     [InlineData("server")]
     [InlineData("client")]
     public void BothLaunchTypesComposeSharedSettingsAndUseCorePlatform(string command) {
-        var options = CliLaunchOptions.Parse([
+        var options = Parsed.Launch([
             command, "--chivalry2-path", ".", "--platform", "EGS", "--saved-dir-suffix=Common",
             "--no-plugin-update", "--allow-unstable-plugin", "--mod=org/test:v1",
             "--dll=org/plugin:v2", "--add-registry=github:owner/repo", "--", "-log"

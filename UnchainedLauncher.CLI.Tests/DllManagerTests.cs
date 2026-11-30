@@ -60,7 +60,7 @@ public sealed class DllManagerTests {
                 var assets = new ProfileAssetPaths("Conflict", root);
                 var mods = new ModManager(registry, assets.CreatePakDir(root), []);
                 var session = new DllManager(registry, mods, assets.Plugins, cacheDirectory: assets.DllCache);
-                var options = CliLaunchOptions.Parse(["client", "--chivalry2-path", root, "--platform", "Steam"]);
+                var options = Parsed.Launch(["client", "--chivalry2-path", root, "--platform", "Steam"]);
                 await Assert.ThrowsAsync<InvalidOperationException>(() => session.PrepareLaunch(options.ToLaunchOptions()));
                 Assert.False(Directory.Exists(assets.Plugins));
                 Assert.False(Directory.Exists(assets.DllCache));
@@ -100,7 +100,7 @@ public sealed class DllManagerTests {
             Assert.Null(selected.Info);
             Assert.Null(selected.ReleaseDate);
             Assert.Null(selected.DllFileName);
-            var query = Assert.IsType<ModQueryOptions>(CommandLineOptions.Parse(
+            var query = Assert.IsType<ModQueryOptions>(Parsed.Command(
                 ["dll-query", "get", historical.Id, "--version", historical.Tag!]));
             var output = new StringWriter();
             Assert.Equal(0, await DllQuery.RunAsync(query, registry, output, new StringWriter(), CancellationToken.None));
@@ -112,7 +112,7 @@ public sealed class DllManagerTests {
             using var http = new HttpClient(new DownloadHandler([1, 2, 3]));
             var session = new DllManager(registry, mods, assets.Plugins,
                 [new(historical.Organization, historical.Name, historical.Tag!)], client: http, cacheDirectory: assets.DllCache);
-            var options = CliLaunchOptions.Parse([server ? "server" : "client", "--chivalry2-path", root, "--platform", "Steam"]);
+            var options = Parsed.Launch([server ? "server" : "client", "--chivalry2-path", root, "--platform", "Steam"]);
             Assert.True((await session.PrepareLaunch(options.ToLaunchOptions())).IsSome);
             Assert.True(MatchesFile(Assert.Single(session.GetProtonDlls()).Path, historical));
             Assert.Empty(mods.EnabledModReleaseCoordinates);
@@ -168,7 +168,7 @@ public sealed class DllManagerTests {
             var mods = new ModManager(registry, assets.CreatePakDir(root), []);
             using var http = new HttpClient(new DownloadHandler([1, 2, 3]));
             var session = new DllManager(registry, mods, assets.Plugins, client: http, cacheDirectory: assets.DllCache);
-            var options = CliLaunchOptions.Parse(["client", "--chivalry2-path", root, "--platform", "Steam"]);
+            var options = Parsed.Launch(["client", "--chivalry2-path", root, "--platform", "Steam"]);
             if (modernOverride) Assert.True((await session.PrepareLaunch(options.ToLaunchOptions())).IsSome);
             else {
                 var error = await Assert.ThrowsAsync<InvalidOperationException>(() => session.PrepareLaunch(options.ToLaunchOptions()));
@@ -542,7 +542,7 @@ public sealed class DllManagerTests {
             var paths = new List<string>();
             using var http = new HttpClient(new DownloadHandler([1, 2, 3]));
             foreach (var suffix in new[] { "One", "Two" }) {
-                var options = CliLaunchOptions.Parse([
+                var options = Parsed.Launch([
                     command, "--chivalry2-path", root, "--platform", "Steam", "--saved-dir-suffix", suffix]);
                 options.Shared.Assets = new ProfileAssetPaths(suffix, root);
                 var mods = ServerLauncher.CreateModManager(options, registry);
@@ -585,7 +585,7 @@ public sealed class DllManagerTests {
             var registry = new AggregateModRegistry(new LocalModRegistry(Path.Combine(root, "registry")));
             var mods = new ModManager(registry, new PakDir(Path.Combine(root, "paks"), []), []);
             CliLaunchOptions Parse(params string[] extra) {
-                var options = CliLaunchOptions.Parse([command, "--chivalry2-path", root, "--platform", "Steam", .. extra]);
+                var options = Parsed.Launch([command, "--chivalry2-path", root, "--platform", "Steam", .. extra]);
                 options.Shared.Assets = new ProfileAssetPaths(options.Shared.SavedDirSuffix, root);
                 return options;
             }

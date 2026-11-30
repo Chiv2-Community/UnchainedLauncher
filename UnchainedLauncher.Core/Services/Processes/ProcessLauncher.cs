@@ -91,7 +91,6 @@ namespace UnchainedLauncher.Core.Services.Processes {
         /// </summary>
         /// <param name="workingDirectory"></param>
         /// <param name="args"></param>
-        /// 
         /// <returns>
         /// The process that was created.
         /// </returns>

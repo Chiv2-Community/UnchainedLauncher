@@ -19,11 +19,9 @@ public class LaunchCompositionTests {
         var shared = Assert.IsType<SharedLaunchOptions>(options.Shared);
         Assert.Equal(InstallationType.EpicGamesStore, shared.Platform);
         Assert.Equal("Common", shared.SavedDirSuffix);
-        Assert.False(shared.UpdatePlugin);
-        Assert.True(shared.AllowUnstablePlugin);
-        Assert.Single(shared.Mods);
-        Assert.Single(shared.Dlls);
-        Assert.Single(shared.Registries);
+        Assert.Single(shared.Core.EnabledReleases);
+        Assert.Single(shared.Core.EnabledDlls);
+        Assert.Single(shared.RegistryOptions.Registries);
         Assert.Equal(new[] { "-log" }, shared.GameArguments);
         var core = options.ToLaunchOptions();
         Assert.False(core.CheckForDependencyUpdates);
@@ -35,7 +33,6 @@ public class LaunchCompositionTests {
     public void ServerHasNoClientModeFlagAndClientHasNoServerSettings() {
         Assert.Null(typeof(ServerOptions).GetProperty("Client"));
         Assert.Null(typeof(ClientOptions).GetProperty("Settings"));
-        Assert.Null(typeof(ClientOptions).GetMethod("ToServerLaunchOptions"));
         Assert.Null(typeof(ServerOptions).GetProperty("UpdatePlugin"));
         Assert.Null(typeof(ClientOptions).GetProperty("UpdatePlugin"));
         Assert.Equal(typeof(InstallationType), typeof(SharedLaunchOptions).GetProperty("Platform")!.PropertyType);

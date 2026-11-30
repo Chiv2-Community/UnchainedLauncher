@@ -114,23 +114,26 @@ internal static class SettingsResolution {
             Layers = nativeLayers.AsReadOnly()
         };
         var packages = new ModSetupConfiguration {
-            Registries = SharedLaunchOptions.Entries(global.Registries).Concat(SharedLaunchOptions.Entries(server.Registries)).Distinct().ToList(),
+            Registries = Entries(global.Registries).Concat(Entries(server.Registries)).Distinct().ToList(),
             Mods = Packages(packageLayers.SelectMany(layer => layer.Mods ?? []), "mod"),
             Dlls = Packages(packageLayers.SelectMany(layer => layer.Plugins ?? []), "plugin")
         };
         return new ResolvedServerSettings(always, actors, packages, rotation);
     }
 
+    private static IEnumerable<string> Entries(IEnumerable<string>? values) => (values ?? []).Select(value =>
+        string.IsNullOrWhiteSpace(value) ? throw new ArgumentException("Configuration entries must not be null or blank.") : value);
+
     private static List<string> Packages(IEnumerable<string> values, string kind) {
-        var selected = SharedLaunchOptions.Entries(values).Distinct().ToList();
-        var coordinates = selected.Select(SharedLaunchOptions.ParseCoordinates).ToArray();
+        var selected = Entries(values).Distinct().ToList();
+        var coordinates = selected.Select(CliLaunchOptions.ParseCoordinates).ToArray();
         if (coordinates.GroupBy(item => (item.Org.ToLowerInvariant(), item.ModuleName.ToLowerInvariant())).Any(group => group.Select(item => item.Version).Distinct().Count() > 1))
             throw new ValidationException($"Conflicting versions of a {kind} are selected across settings or rotation entries.");
         return selected;
     }
 
     private static IReadOnlyList<string> Actors(IEnumerable<SettingsBlock> layers) =>
-        Array.AsReadOnly(SharedLaunchOptions.Entries(layers.SelectMany(layer => layer.ModActors ?? [])).Distinct(StringComparer.Ordinal).ToArray());
+        Array.AsReadOnly(Entries(layers.SelectMany(layer => layer.ModActors ?? [])).Distinct(StringComparer.Ordinal).ToArray());
 
     private static string MapLeaf(string map) => map.Split('/').Last().Split('.')[0];
 

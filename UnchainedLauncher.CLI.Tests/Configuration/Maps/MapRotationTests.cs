@@ -26,21 +26,21 @@ public sealed class MapRotationTests : IDisposable {
         var group = Assert.IsType<ServerGroupOptions>(ParseFixture("legacy-multi-server"));
         var first = group.Servers[0].Options;
         var second = group.Servers[1].Options;
-        Assert.Equal(1, first.Settings.Rotation!.StartIndex);
-        Assert.Equal(0, second.Settings.Rotation!.StartIndex);
-        Assert.Equal("FFA_Wardenglade", first.ToServerLaunchOptions().Map);
-        Assert.Equal("FFA_Courtyard", second.ToServerLaunchOptions().Map);
-        Assert.Equal(["FFA_Courtyard", "FFA_Wardenglade", "FFA_Courtyard"], first.Settings.Rotation.Maps);
-        Assert.Equal(["Courtyard", "FFA Wardenglade", "Courtyard reprise"], first.Settings.Rotation.Names);
-        Assert.Equal(["FFA_Courtyard", "FFA_Bazaar"], second.Settings.Rotation.Maps);
+        Assert.Equal(1, first.Rotation!.StartIndex);
+        Assert.Equal(0, second.Rotation!.StartIndex);
+        Assert.Equal("FFA_Wardenglade", first.ToLaunchOptions().ServerLaunchOptions.Single().Map);
+        Assert.Equal("FFA_Courtyard", second.ToLaunchOptions().ServerLaunchOptions.Single().Map);
+        Assert.Equal(["FFA_Courtyard", "FFA_Wardenglade", "FFA_Courtyard"], first.Rotation.Maps);
+        Assert.Equal(["Courtyard", "FFA Wardenglade", "Courtyard reprise"], first.Rotation.Names);
+        Assert.Equal(["FFA_Courtyard", "FFA_Bazaar"], second.Rotation.Maps);
     }
 
     [Fact]
     public void OmittedRotationUsesTheDefaultStartupMap() {
         var path = Path.Combine(AppContext.BaseDirectory, "test-resources", "server-configuration", "startup-defaults", "input", "server.yaml");
         var options = YamlTestResources.Server(Parsed.Command(["server", "--config-path", path]));
-        Assert.Null(options.Settings.Rotation);
-        Assert.Equal("FFA_Courtyard", options.ToServerLaunchOptions().Map);
+        Assert.Null(options.Rotation);
+        Assert.Equal("FFA_Courtyard", options.ToLaunchOptions().ServerLaunchOptions.Single().Map);
     }
 
     [Theory]
@@ -54,7 +54,7 @@ public sealed class MapRotationTests : IDisposable {
         Assert.Equal("FFA_Courtyard", options.ToLaunchOptions().ServerLaunchOptions.Map(server => server.Map).IfNone(""));
         File.WriteAllText(Path.Combine(_root, "Game.ini"), $"[{Section}]\n" + (savedIndex is null ? "" : $"MapListIndex={savedIndex}\n"));
         ServerLauncher.ReadSavedRotationIndex(options, _root);
-        Assert.Equal(expected, options.Settings.Rotation!.StartIndex);
+        Assert.Equal(expected, options.Rotation!.StartIndex);
         Assert.Equal(expected == 0 ? "FFA_Courtyard" : "FFA_Wardenglade", options.ToLaunchOptions().ServerLaunchOptions.Map(server => server.Map).IfNone(""));
     }
 
@@ -131,21 +131,21 @@ public sealed class MapRotationTests : IDisposable {
     [InlineData("FOO_BAR", "Foo bar")]
     public void MissingProfileNamesBecomeReadableLabels(string key, string expected) {
         var options = YamlTestResources.Server(Parse("readable-name", ("KEY", key)));
-        Assert.Equal(expected, Assert.Single(options.Settings.Rotation!.Names));
+        Assert.Equal(expected, Assert.Single(options.Rotation!.Names));
     }
 
     [Fact]
     public void GeneratedNamesPreserveModesAndMapWords() {
         var options = YamlTestResources.Server(ParseFixture("legacy-generated-labels"));
-        Assert.Equal(["FFA Courtyard", "Night Wardenglade", "TO Galencourt", "TO Tournament Grounds"], options.Settings.Rotation!.Names);
+        Assert.Equal(["FFA Courtyard", "Night Wardenglade", "TO Galencourt", "TO Tournament Grounds"], options.Rotation!.Names);
     }
 
     [Fact]
     public void ExplicitLabelsAreIndependentOfMapAndDirectoryIdentity() {
         var options = YamlTestResources.Server(ParseFixture("legacy-explicit-labels"));
-        Assert.Equal(["Wardenglade / GiantSlayers", "Later FFA"], options.Settings.Rotation!.Names);
-        Assert.Equal(["FFA_Wardenglade", "FFA_Wardenglade"], options.Settings.Rotation.Maps);
-        Assert.Equal(["wardenglade-giantslayers", "inline-1"], options.Settings.Rotation.Profiles);
+        Assert.Equal(["Wardenglade / GiantSlayers", "Later FFA"], options.Rotation!.Names);
+        Assert.Equal(["FFA_Wardenglade", "FFA_Wardenglade"], options.Rotation.Maps);
+        Assert.Equal(["wardenglade-giantslayers", "inline-1"], options.Rotation.Profiles);
     }
 
     [Theory]

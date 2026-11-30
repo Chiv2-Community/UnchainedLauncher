@@ -90,9 +90,9 @@ public class YamlConfigurationTests : IDisposable {
             ? address is null ? Load("empty-server") : Load("local-ip", false, ("ADDRESS", address))
             : Parsed.Launch(["server", "--chivalry2-path", ".", "--platform", "Steam",
                 .. address is null ? Array.Empty<string>() : ["--local-ip", address]]));
-        Assert.Equal(AddressFamily.InterNetwork, IPAddress.Parse(options.Settings.LocalIp!).AddressFamily);
-        if (address is not null) Assert.Equal(address, options.Settings.LocalIp);
-        Assert.Equal(options.Settings.LocalIp, options.ToServerLaunchOptions().LocalIp.IfNone(""));
+        var ip = options.ToLaunchOptions().ServerLaunchOptions.Single().LocalIp.IfNone("");
+        Assert.Equal(AddressFamily.InterNetwork, IPAddress.Parse(ip).AddressFamily);
+        if (address is not null) Assert.Equal(address, ip);
     }
 
     [Fact]
@@ -117,9 +117,9 @@ public class YamlConfigurationTests : IDisposable {
                     [command, .. ignored, "--config-path=" + path, "--help"]
                 }) {
                     var options = YamlTestResources.ParseLaunch(args);
-                    Assert.True(options.Shared.UpdatePlugin);
+                    Assert.True(options.Shared.Core.CheckForDependencyUpdates);
                     Assert.Empty(options.GameArguments);
-                    if (command == "server") Assert.Equal("From YAML", Assert.IsType<ServerOptions>(options).Settings.Name);
+                    if (command == "server") Assert.Equal("From YAML", Assert.IsType<ServerOptions>(options).ToLaunchOptions().ServerLaunchOptions.Single().Name);
                     else Assert.IsType<ClientOptions>(options);
                 }
             }
@@ -132,7 +132,7 @@ public class YamlConfigurationTests : IDisposable {
         File.WriteAllText(response, "--name expanded --platform Invalid");
         foreach (var token in new[] { "@" + response, "@" + Path.Combine(_directory, "missing.rsp") }) {
             var options = Parsed.Launch(["server", "--chivalry2-path", ".", "--platform", "Steam", "--name", token]);
-            Assert.Equal(token, Assert.IsType<ServerOptions>(options).Settings.Name);
+            Assert.Equal(token, Assert.IsType<ServerOptions>(options).ToLaunchOptions().ServerLaunchOptions.Single().Name);
             Assert.Throws<ArgumentException>(() => Parsed.Launch(["server", "--chivalry2-path", ".", "--platform", "Steam", token]));
         }
     }
@@ -199,7 +199,7 @@ public class YamlConfigurationTests : IDisposable {
     [Fact]
     public void ServerIgnoresClientBlockAndEachCommandValidatesOnlyItsOwnSchema() {
         var server = Load("server-ignores-client");
-        Assert.Equal("Correct", Assert.IsType<ServerOptions>(server).Settings.Name);
+        Assert.Equal("Correct", Assert.IsType<ServerOptions>(server).ToLaunchOptions().ServerLaunchOptions.Single().Name);
         Assert.Throws<ArgumentException>(() => Load("invalid-client-mapping", client: true));
         Assert.Throws<ArgumentException>(() => Load("invalid-client-key", client: true));
         Assert.IsType<ClientOptions>(Load("client-ignores-server-scalar", client: true));
@@ -267,14 +267,14 @@ public class YamlConfigurationTests : IDisposable {
 
     [Fact]
     public void ServerSafetyFlagsDefaultOnAndCanBeDisabledInYaml() {
-        var defaults = Assert.IsType<ServerOptions>(Load("empty-server")).ToServerLaunchOptions();
+        var defaults = Assert.IsType<ServerOptions>(Load("empty-server")).ToLaunchOptions().ServerLaunchOptions.Single();
         Assert.True(defaults.Headless);
         Assert.True(defaults.DesyncPatch);
         Assert.True(defaults.UseBackendBanlist);
         Assert.True(defaults.LocalIp.IsSome);
         Assert.Contains("-nullrhi", defaults.ToCLIArgs().Select(arg => arg.Rendered));
         Assert.Contains("--desync-patch", defaults.ToCLIArgs().Select(arg => arg.Rendered));
-        var disabled = Assert.IsType<ServerOptions>(Load("disabled-safety")).ToServerLaunchOptions();
+        var disabled = Assert.IsType<ServerOptions>(Load("disabled-safety")).ToLaunchOptions().ServerLaunchOptions.Single();
         Assert.False(disabled.DesyncPatch);
         Assert.False(disabled.UseBackendBanlist);
         Assert.DoesNotContain("--desync-patch", disabled.ToCLIArgs().Select(arg => arg.Rendered));
@@ -297,7 +297,7 @@ public class YamlConfigurationTests : IDisposable {
     [Fact]
     public void RenderingWithExplicitlyDisabledDesyncPatchInYamlIsAllowed() {
         var options = Assert.IsType<ServerOptions>(Load("rendering-disabled-patch"));
-        var server = options.ToServerLaunchOptions();
+        var server = options.ToLaunchOptions().ServerLaunchOptions.Single();
         Assert.False(server.Headless);
         Assert.False(server.DesyncPatch);
         Assert.True(server.UseBackendBanlist);
@@ -326,14 +326,14 @@ public class YamlConfigurationTests : IDisposable {
         var options = Load("relative-paths");
         Assert.Equal(cwd, Directory.GetCurrentDirectory());
         Assert.Equal(Path.Combine(_directory, "game installation"), options.Shared.Chivalry2Path);
-        Assert.Equal(Path.Combine(_directory, "local registry"), options.Shared.Registries[0].Location);
-        Assert.Equal(Path.Combine(_directory, "registries.json"), options.Shared.Registries[1].Location);
-        Assert.Equal("owner/repo", options.Shared.Registries[2].Location);
-        Assert.Equal(2, options.Shared.Mods.Count);
-        Assert.Single(options.Shared.Dlls);
+        Assert.Equal(Path.Combine(_directory, "local registry"), options.Shared.RegistryOptions.Registries[0].Location);
+        Assert.Equal(Path.Combine(_directory, "registries.json"), options.Shared.RegistryOptions.Registries[1].Location);
+        Assert.Equal("owner/repo", options.Shared.RegistryOptions.Registries[2].Location);
+        Assert.Equal(2, options.Shared.Core.EnabledReleases.Count());
+        Assert.Single(options.Shared.Core.EnabledDlls);
         Assert.Equal("Test_1", options.Shared.SavedDirSuffix);
-        Assert.False(options.Shared.UpdatePlugin);
-        Assert.True(options.Shared.AllowUnstablePlugin);
+        Assert.False(options.Shared.Core.CheckForDependencyUpdates);
+        Assert.True(options.Shared.Core.AllowUnstablePluginReleases);
         var plain = Load("empty-packages");
         var official = Assert.Single(plain.Shared.RegistryOptions.CreateRegistry().ModRegistries);
         Assert.IsType<GithubModRegistry>(official);
@@ -343,7 +343,7 @@ public class YamlConfigurationTests : IDisposable {
     [Fact]
     public void AllServerAndDiscordFieldsMapToCoreAndRenderedArguments() {
         var options = Load("all-server-fields");
-        var server = Assert.IsType<ServerOptions>(options).ToServerLaunchOptions();
+        var server = Assert.IsType<ServerOptions>(options).ToLaunchOptions().ServerLaunchOptions.Single();
         Assert.True(server.Headless);
         Assert.Equal("YAML Server", server.Name);
         Assert.Equal("Example MOTD", server.Description);
@@ -432,8 +432,8 @@ public class YamlConfigurationTests : IDisposable {
         foreach (var command in new[] { "server", "client" }) {
             var options = YamlTestResources.ParseLaunch([command, "--config-path", path]);
             Assert.Equal(expected, options.Shared.Platform);
-            Assert.False(options.Shared.UpdatePlugin);
-            Assert.True(options.Shared.AllowUnstablePlugin);
+            Assert.False(options.Shared.Core.CheckForDependencyUpdates);
+            Assert.True(options.Shared.Core.AllowUnstablePluginReleases);
         }
     }
 
@@ -450,9 +450,9 @@ public class YamlConfigurationTests : IDisposable {
     [Fact]
     public void EmptyOptionalServerFieldsAreAllowed() {
         var options = Load("empty-optionals");
-        Assert.Equal("", Assert.IsType<ServerOptions>(options).Settings.Description);
-        Assert.True(Assert.IsType<ServerOptions>(options).ToServerLaunchOptions().Password.IsNone);
-        Assert.True(Assert.IsType<ServerOptions>(options).ToDiscordOptions().IsNone);
+        Assert.Equal("", Assert.IsType<ServerOptions>(options).ToLaunchOptions().ServerLaunchOptions.Single().Description);
+        Assert.True(Assert.IsType<ServerOptions>(options).ToLaunchOptions().ServerLaunchOptions.Single().Password.IsNone);
+        Assert.True(Assert.IsType<ServerOptions>(options).ToLaunchOptions().ServerLaunchOptions.Single().DiscordIntegration.IsNone);
     }
 
     [Theory]

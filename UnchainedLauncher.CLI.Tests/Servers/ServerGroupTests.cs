@@ -31,9 +31,9 @@ public sealed class ServerGroupTests : IDisposable {
         Assert.Equal(["courtyard", "arena"], group.Servers.Select(entry => entry.Id));
         Assert.Equal(["courtyard", "arena"], group.Servers.Select(entry => entry.Options.Shared.SavedDirSuffix));
         Assert.All(group.Servers, entry => Assert.Equal(Path.Combine(_root, "game"), entry.Options.Shared.Chivalry2Path));
-        Assert.Equal(["Courtyard", "Arena"], group.Servers.Select(entry => entry.Options.Settings.Name));
-        Assert.Equal(["FFA_Courtyard", "TO_Stronghold"], group.Servers.Select(entry => entry.Options.ToServerLaunchOptions().Map));
-        Assert.Equal(7006, group.Servers[1].Options.ToServerLaunchOptions().QueryPort);
+        Assert.Equal(["Courtyard", "Arena"], group.Servers.Select(entry => entry.Options.ToLaunchOptions().ServerLaunchOptions.Single().Name));
+        Assert.Equal(["FFA_Courtyard", "TO_Stronghold"], group.Servers.Select(entry => entry.Options.ToLaunchOptions().ServerLaunchOptions.Single().Map));
+        Assert.Equal(7006, group.Servers[1].Options.ToLaunchOptions().ServerLaunchOptions.Single().QueryPort);
         Assert.Equal(2, group.Servers.Select(entry => entry.Options.InstancePaths.Paks).Distinct().Count());
         Assert.Equal(2, group.Servers.Select(entry => entry.Options.InstancePaths.Plugins).Distinct().Count());
     }
@@ -95,10 +95,10 @@ public sealed class ServerGroupTests : IDisposable {
         var entry = Assert.Single(group.Servers);
         Assert.Equal("server", entry.Id);
         Assert.Equal("server", entry.Options.Shared.SavedDirSuffix);
-        Assert.Equal("FFA_Courtyard", entry.Options.Settings.StartingMap);
+        Assert.Equal("FFA_Courtyard", entry.Options.ToLaunchOptions().ServerLaunchOptions.Single().Map);
         var cli = Assert.IsType<ServerOptions>(Parsed.Command(["server", "--chivalry2-path", ".", "--platform", "Steam"]));
         Assert.Equal("UnchainedCLI", cli.Shared.SavedDirSuffix);
-        Assert.Equal("FFA_Courtyard", cli.Settings.StartingMap);
+        Assert.Equal("FFA_Courtyard", cli.ToLaunchOptions().ServerLaunchOptions.Single().Map);
     }
 
     [Fact]
@@ -106,12 +106,12 @@ public sealed class ServerGroupTests : IDisposable {
         var group = Assert.IsType<ServerGroupOptions>(Parse("independent-packages"));
         var first = group.Servers[0].Options;
         var second = group.Servers[1].Options;
-        Assert.Equal("one", Assert.Single(first.Shared.Mods).ModuleName);
-        Assert.Equal("two", Assert.Single(second.Shared.Mods).ModuleName);
-        Assert.Single(first.Shared.Dlls);
-        Assert.Empty(second.Shared.Dlls);
-        Assert.Equal(Path.Combine(_root, "one"), Assert.Single(first.Shared.Registries).Location);
-        Assert.Equal(Path.Combine(_root, "two"), Assert.Single(second.Shared.Registries).Location);
+        Assert.Equal("one", Assert.Single(first.Shared.Core.EnabledReleases).ModuleName);
+        Assert.Equal("two", Assert.Single(second.Shared.Core.EnabledReleases).ModuleName);
+        Assert.Single(first.Shared.Core.EnabledDlls);
+        Assert.Empty(second.Shared.Core.EnabledDlls);
+        Assert.Equal(Path.Combine(_root, "one"), Assert.Single(first.Shared.RegistryOptions.Registries).Location);
+        Assert.Equal(Path.Combine(_root, "two"), Assert.Single(second.Shared.RegistryOptions.Registries).Location);
         Assert.True(first.Ini.Contains("Game", "/Script/TBL.TBLGameMode", "BotBackfillEnabled"));
         Assert.False(second.Ini.Contains("Game", "/Script/TBL.TBLGameMode", "BotBackfillEnabled"));
     }
@@ -149,7 +149,7 @@ public sealed class ServerGroupTests : IDisposable {
         var group = Assert.IsType<ServerGroupOptions>(Parse("servers", "server", "--name", "ignored", "--platform", "invalid",
             "--unsafe-very-dangerous-load-all-dlls"));
         Assert.All(group.Servers, entry => Assert.True(entry.Options.Shared.UnsafeLoadAllDlls));
-        Assert.Equal("Courtyard", group.Servers[0].Options.Settings.Name);
+        Assert.Equal("Courtyard", group.Servers[0].Options.ToLaunchOptions().ServerLaunchOptions.Single().Name);
         Assert.All(Group().Servers, entry => Assert.False(entry.Options.Shared.UnsafeLoadAllDlls));
     }
 
@@ -193,7 +193,7 @@ public sealed class ServerGroupTests : IDisposable {
         var exits = new List<Task>();
         var order = new List<string>();
         Assert.Equal(0, await ServerGroupRunner.RunAsync(Group(), stop, async (options, _) => {
-            order.Add(options.Settings.Name);
+            order.Add(options.ToLaunchOptions().ServerLaunchOptions.Single().Name);
             var child = Child();
             exits.Add(child.WaitForExitAsync());
             if (exits.Count == 2) stop.CancelAfter(250);

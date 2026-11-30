@@ -37,8 +37,8 @@ public sealed class SettingsResolutionTests : IDisposable {
     [Fact]
     public void CombinesAndDeduplicatesAlwaysOnAndSlotActorsWithoutEnablingSlotActorsGlobally() {
         var server = Server("actor-union");
-        Assert.Equal(new[] { "global", "shared", "server" }, server.Settings.ModActors);
-        var rotation = server.Settings.Rotation!;
+        Assert.Equal(new[] { "global", "shared", "server" }, server.ToLaunchOptions().ServerLaunchOptions.Single().ServerMods);
+        var rotation = server.Rotation!;
         Assert.Equal(new[] { "global", "shared", "server", "server-map", "preset" }, rotation.Actors![0]);
         Assert.Equal(new[] { "global", "shared", "server", "preset", "inline" }, rotation.Actors[1]);
         Assert.DoesNotContain("preset", rotation.Actors[2]);
@@ -55,7 +55,7 @@ public sealed class SettingsResolutionTests : IDisposable {
     [Fact]
     public async Task RuleSpecificityPrecedesScopeAndEqualSpecificityRetainsScopeAndDeclarationOrder() {
         var server = Server("specificity-rules");
-        var rotation = server.Settings.Rotation!;
+        var rotation = server.Rotation!;
         await MapProfileIni.PrepareAsync(server, CancellationToken.None);
         var slots = new (string Map, string MapValue, string PresetValue)[] {
             ("FFA_Courtyard", "MapValue=30", "PresetValue=40"),
@@ -122,7 +122,7 @@ public sealed class SettingsResolutionTests : IDisposable {
             ("FFA_Courtyard", 16, 8, 6, 180, 25),
             ("FFA_Bazaar", 20, 2, 4, 180, 15)
         };
-        Assert.Equal(slots.Select(slot => slot.Map), server.Settings.Rotation!.Maps);
+        Assert.Equal(slots.Select(slot => slot.Map), server.Rotation!.Maps);
         for (var slot = 0; slot < slots.Length; slot++) {
             var (_, maxPlayers, lowBots, highBots, spectate, wait) = slots[slot];
             var directory = Path.Combine(_root, "composed", slot.ToString());
@@ -149,13 +149,13 @@ public sealed class SettingsResolutionTests : IDisposable {
     [Fact]
     public void PresetMatchingUsesThePluginsCaseInsensitiveNames() {
         var server = Server("preset-case");
-        Assert.Equal("FFA_Courtyard", server.Settings.Rotation!.Maps[0]);
+        Assert.Equal("FFA_Courtyard", server.Rotation!.Maps[0]);
     }
 
     [Fact]
     public async Task RepeatedPresetAliasesCannotAddWildcardOrExactRuleMatches() {
         var server = Server("native-profile-aliases");
-        Assert.Equal(new[] { "foo", "foo_slot-1" }, server.Settings.Rotation!.Profiles);
+        Assert.Equal(new[] { "foo", "foo_slot-1" }, server.Rotation!.Profiles);
         await MapProfileIni.PrepareAsync(server, CancellationToken.None);
         var directory = Path.Combine(_root, "composed");
         NativeIniTestLayers.Compose(server, 1).Apply(directory);
@@ -165,10 +165,10 @@ public sealed class SettingsResolutionTests : IDisposable {
     [Fact]
     public void PackagesFromAllUsedSlotsAreStagedWithoutEnablingTheirActorsGlobally() {
         var server = Server("used-slot-packages");
-        Assert.Equal(5, server.Shared.Mods.Count);
-        Assert.Equal(2, server.Shared.Dlls.Count);
-        Assert.DoesNotContain(server.Shared.Mods, item => item.ModuleName == "unused");
-        Assert.Empty(server.Settings.ModActors!);
+        Assert.Equal(5, server.Shared.Core.EnabledReleases.Count());
+        Assert.Equal(2, server.Shared.Core.EnabledDlls.Count);
+        Assert.DoesNotContain(server.Shared.Core.EnabledReleases, item => item.ModuleName == "unused");
+        Assert.Empty(server.ToLaunchOptions().ServerLaunchOptions.Single().ServerMods!);
     }
 
     [Theory]
@@ -220,10 +220,10 @@ public sealed class SettingsResolutionTests : IDisposable {
     [Fact]
     public void GlobalSettingsAloneApplyToTheDefaultServer() {
         var server = Server("global-only");
-        Assert.Equal(new[] { "always" }, server.Settings.ModActors);
-        Assert.Single(server.Shared.Mods);
-        Assert.Equal("FFA_Courtyard", server.Settings.StartingMap);
-        Assert.Null(server.Settings.Rotation);
+        Assert.Equal(new[] { "always" }, server.ToLaunchOptions().ServerLaunchOptions.Single().ServerMods);
+        Assert.Single(server.Shared.Core.EnabledReleases);
+        Assert.Equal("FFA_Courtyard", server.ToLaunchOptions().ServerLaunchOptions.Single().Map);
+        Assert.Null(server.Rotation);
     }
 
     [Fact]
@@ -314,7 +314,7 @@ public sealed class SettingsResolutionTests : IDisposable {
         var config = YamlConfiguration.LoadDocument<ServerConfiguration>(Path.Combine(_root, "direct.yaml"));
         Assert.Equal(Path.Combine(_root, "parts", "installation"), config.Chiv2Path);
         Assert.Equal(Path.Combine(_root, "parts", "proton"), server.Shared.ProtonConfiguration.Path);
-        Assert.Equal(Path.Combine(_root, "parts", "registry"), server.Shared.Registries[0].Location);
+        Assert.Equal(Path.Combine(_root, "parts", "registry"), server.Shared.RegistryOptions.Registries[0].Location);
     }
 
     [Theory]
@@ -391,8 +391,8 @@ public sealed class SettingsResolutionTests : IDisposable {
     public void EffectiveProfileNamesAreStableAcrossReorderingAndDistinctDisplayLabels() {
         var first = LoadServer(Fixture("profile-identity", "first.yaml"));
         var second = LoadServer(Path.Combine(_root, "second.yaml"));
-        Assert.Equal(first.Settings.Rotation!.Profiles[0], second.Settings.Rotation!.Profiles[1]);
-        Assert.NotEqual(first.Settings.Rotation.Profiles[0], first.Settings.Rotation.Profiles[2]);
-        Assert.DoesNotContain("map-indices", first.Settings.Rotation.Profiles[0]);
+        Assert.Equal(first.Rotation!.Profiles[0], second.Rotation!.Profiles[1]);
+        Assert.NotEqual(first.Rotation.Profiles[0], first.Rotation.Profiles[2]);
+        Assert.DoesNotContain("map-indices", first.Rotation.Profiles[0]);
     }
 }

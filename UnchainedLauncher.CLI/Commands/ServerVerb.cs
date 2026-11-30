@@ -1,6 +1,9 @@
 using CommandLine;
-using System.ComponentModel.DataAnnotations;
-using UnchainedLauncher.CLI.Configuration;
+using LanguageExt;
+using System.Net;
+using System.Net.Sockets;
+using UnchainedLauncher.CLI.Launching;
+using static LanguageExt.Prelude;
 using UnchainedLauncher.Core.Services.Processes.Chivalry;
 
 namespace UnchainedLauncher.CLI.Commands;
@@ -31,39 +34,38 @@ internal sealed class ServerVerb : LaunchVerb {
     [Option("discord-admin-role-id", HelpText = "Admin role.")] public string? DiscordAdminRoleId { get; set; }
     [Option("discord-mention-admins", HelpText = "Mention admins (true/false).")] public bool? DiscordMentionAdmins { get; set; }
 
+    internal ServerLaunchOptions BuildServerOptions() {
+        var headless = Headless ?? true;
+        if (!headless && !NoDesyncPatch)
+            throw new ArgumentException("Desync patch requires a headless server. To enable rendering, pass --no-desync-patch or set servers.<name>.desync-patch: false in YAML.");
+        var name = Name ?? "Unchained Server";
+        var map = StartingMap.SingleOrDefault() ?? "FFA_Courtyard";
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        ArgumentException.ThrowIfNullOrWhiteSpace(map);
+        int game = GamePort ?? 7777, ping = PingPort ?? 3075, query = QueryPort ?? 7071, rcon = RconPort ?? 9001;
+        int[] ports = [game, ping, query, rcon];
+        if (ports.Any(port => port is < 1 or > 65535) || ports.Distinct().Count() != ports.Length)
+            throw new ArgumentException("Game, ping, query, and RCON ports must be distinct and between 1 and 65535.");
+        var ip = string.IsNullOrWhiteSpace(LocalIp) ? LocalAddressDetector.Detect().ToString() : LocalIp.Trim();
+        if (!IPAddress.TryParse(ip, out var address) || address.AddressFamily != AddressFamily.InterNetwork)
+            throw new ArgumentException("local-ip must be an IPv4 address.");
+        var censor = CensorMode ?? CensorArg.None;
+        if (!Enum.IsDefined(censor)) throw new ArgumentException("Invalid censor-mode.");
+        if (ServerMod.Any(string.IsNullOrWhiteSpace)) throw new ArgumentException("Server mod actors must not be blank.");
+        return new(headless, name, Description ?? "", Register, Text(Password), map, game, ping, query, rcon,
+            FFATimeLimit: null, FFAScoreLimit: null, TDMTimeLimit: null, TDMTicketCount: null, PlayerBotCount: null, WarmupTime: null,
+            Some(ip), ServerMod.Distinct().ToArray(), BuildDiscord(), !NoDesyncPatch, !NoBackendBanlist, censor);
+    }
 
-    private sealed class DirectLaunch : LaunchConfiguration { }
+    private static Option<string> Text(string? value) => string.IsNullOrWhiteSpace(value) ? None : Some(value.Trim());
 
-    protected override CliLaunchOptions BuildOptions(string[] gameArgs) {
-        var launch = Configure(new DirectLaunch(), gameArgs);
-        var settings = new ServerSettings { SavedDirSuffix = SavedDirSuffix ?? "UnchainedCLI", ModSetup = ModSetup() };
-        settings.NoSpawnConsole = NoSpawnConsole;
-        settings.Name = Name ?? settings.Name;
-        settings.Description = Description ?? settings.Description;
-        settings.StartingMap = StartingMap.SingleOrDefault() ?? settings.StartingMap;
-        settings.Password = Password;
-        settings.LocalIp = LocalIp;
-        settings.GamePort = GamePort ?? settings.GamePort;
-        settings.PingPort = PingPort ?? settings.PingPort;
-        settings.QueryPort = QueryPort ?? settings.QueryPort;
-        settings.RconPort = RconPort ?? settings.RconPort;
-        settings.Headless = Headless ?? settings.Headless;
-        settings.CensorMode = CensorMode ?? settings.CensorMode;
-        settings.Register = Register;
-        settings.DesyncPatch = !NoDesyncPatch;
-        settings.UseBackendBanlist = !NoBackendBanlist;
-        settings.ModActors = [.. ServerMod];
-        settings.Discord = new DiscordSettings {
-            BotToken = DiscordBotToken,
-            AdminChannelId = DiscordAdminChannelId,
-            GeneralChannelId = DiscordGeneralChannelId,
-            DashboardChannelId = DiscordDashboardChannelId,
-            EventLogChannelId = DiscordEventLogChannelId,
-            AdminRoleId = DiscordAdminRoleId,
-            MentionAdmins = DiscordMentionAdmins ?? true
-        };
-        try { Validator.ValidateObject(settings, new ValidationContext(settings), validateAllProperties: true); }
-        catch (ValidationException ex) { throw new ArgumentException(ex.Message); }
-        return new ServerOptions(new SharedLaunchOptions(launch, Directory.GetCurrentDirectory(), server: settings), settings);
+    private Option<DiscordIntegrationLaunchOptions> BuildDiscord() {
+        var channels = new[] { DiscordAdminChannelId, DiscordGeneralChannelId, DiscordDashboardChannelId, DiscordEventLogChannelId };
+        var hasChannel = channels.Any(id => !string.IsNullOrWhiteSpace(id));
+        if (string.IsNullOrWhiteSpace(DiscordBotToken) && !hasChannel && string.IsNullOrWhiteSpace(DiscordAdminRoleId)) return None;
+        if (string.IsNullOrWhiteSpace(DiscordBotToken) || !hasChannel)
+            throw new ArgumentException("Discord integration requires a bot token and at least one channel ID.");
+        return Some(new DiscordIntegrationLaunchOptions(DiscordBotToken.Trim(), Text(DiscordAdminChannelId), Text(DiscordGeneralChannelId),
+            Text(DiscordDashboardChannelId), Text(DiscordEventLogChannelId), Text(DiscordAdminRoleId), DiscordMentionAdmins ?? true));
     }
 }

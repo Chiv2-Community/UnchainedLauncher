@@ -29,8 +29,8 @@ public class LocalAddressDetectorTests {
     [Fact]
     public void ExplicitOverrideIsNotReplacedAndClientDoesNotGetServerLocalIp() {
         var server = Parsed.Launch(["server", "--chivalry2-path", ".", "--platform", "Steam", "--local-ip=192.168.50.10"]);
-        Assert.Equal("192.168.50.10", Assert.IsType<ServerOptions>(server).Settings.LocalIp);
-        Assert.Contains("--local-ip 192.168.50.10", Assert.IsType<ServerOptions>(server).ToServerLaunchOptions().ToCLIArgs().Select(arg => arg.Rendered));
+        Assert.Equal("192.168.50.10", Assert.IsType<ServerOptions>(server).ToLaunchOptions().ServerLaunchOptions.Single().LocalIp.IfNone(""));
+        Assert.Contains("--local-ip 192.168.50.10", Assert.IsType<ServerOptions>(server).ToLaunchOptions().ServerLaunchOptions.Single().ToCLIArgs().Select(arg => arg.Rendered));
         var client = Parsed.Launch(["client", "--chivalry2-path", ".", "--platform", "Steam"]);
         Assert.IsType<ClientOptions>(client);
         Assert.True(client.ToLaunchOptions().ServerLaunchOptions.IsNone);

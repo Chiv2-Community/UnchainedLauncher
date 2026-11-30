@@ -21,7 +21,7 @@ public static class Program {
     }
 
     internal static Task PrepareAsync(CliLaunchOptions launch, CancellationToken token) {
-        if (launch.Shared.Dlls.Count > 0) {
+        if (launch.Shared.Core.EnabledDlls.Count > 0) {
             Console.Error.WriteLine("Resolving explicitly selected DLL releases from dll_db; native code will execute in the game.");
             Console.Error.WriteLine("Tracking: https://github.com/Chiv2-Community/UnchainedLauncher/issues/149");
         }

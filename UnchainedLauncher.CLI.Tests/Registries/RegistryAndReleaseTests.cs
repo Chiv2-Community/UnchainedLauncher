@@ -110,8 +110,8 @@ public class RegistryAndReleaseTests : IDisposable {
         if (useYaml) {
             var config = YamlTestResources.Write(_directory, "registry/many-mods",
                 ("INSTALL", System.Text.Json.JsonSerializer.Serialize(install)),
-                ("REGISTRIES", System.Text.Json.JsonSerializer.Serialize(options.Shared.Registries.Select(r => r.Kind + ":" + r.Location))),
-                ("MODS", System.Text.Json.JsonSerializer.Serialize(options.Shared.Mods.Select(m => $"{m.Org}/{m.ModuleName}:{m.Version}"))),
+                ("REGISTRIES", System.Text.Json.JsonSerializer.Serialize(options.Shared.RegistryOptions.Registries.Select(r => r.Kind + ":" + r.Location))),
+                ("MODS", System.Text.Json.JsonSerializer.Serialize(options.Shared.Core.EnabledReleases.Select(m => $"{m.Org}/{m.ModuleName}:{m.Version}"))),
                 ("ACTORS", System.Text.Json.JsonSerializer.Serialize(actors)));
             options = YamlTestResources.ParseLaunch(["server", "--config-path", config]);
         }
@@ -122,9 +122,9 @@ public class RegistryAndReleaseTests : IDisposable {
         // Keep metadata deterministic/offline; assert the official production entry above,
         // then use all real local registries created by the production factory for installs.
         var offline = new AggregateModRegistry(aggregate.ModRegistries.OfType<LocalModRegistry>().Cast<IModRegistry>().ToArray());
-        var manager = new ModManager(offline, new PakDir(paks, []), options.Shared.Mods);
+        var manager = new ModManager(offline, new PakDir(paks, []), options.Shared.Core.EnabledReleases);
         Assert.False((await manager.UpdateModsList()).HasErrors);
-        ProfileLaunchPreparer.ValidateReleases(manager, options.Shared.Mods);
+        ProfileLaunchPreparer.ValidateReleases(manager, options.Shared.Core.EnabledReleases);
         var process = new CapturingProcessLauncher();
         await ServerLauncher.InInstallationDirectoryAsync(options, async () => {
             Assert.Equal(install, Directory.GetCurrentDirectory());

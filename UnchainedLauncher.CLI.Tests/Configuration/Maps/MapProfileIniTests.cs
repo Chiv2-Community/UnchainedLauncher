@@ -34,7 +34,7 @@ public sealed class MapProfileIniTests : IDisposable {
             .Distinct(StringComparer.OrdinalIgnoreCase).Count());
         return entries.Children.Select((node, index) => {
             var entry = Assert.IsType<YamlMappingNode>(node);
-            Assert.Equal(server.Settings.Rotation!.Names[index], ((YamlScalarNode)entry["name"]).Value);
+            Assert.Equal(server.Rotation!.Names[index], ((YamlScalarNode)entry["name"]).Value);
             return Path.Combine(directory, "profiles", ((YamlScalarNode)entry["profile"]).Value!);
         }).ToArray();
     }
@@ -55,7 +55,7 @@ public sealed class MapProfileIniTests : IDisposable {
         Assert.Equal(File.ReadAllText(Path.Combine(directories[0], "engine.ini")), File.ReadAllText(Path.Combine(inline, "engine.ini")));
         Assert.NotEqual(directories[0], directories[1]);
         Assert.False(Directory.Exists(Path.Combine(server.MapProfilePath!, "ini-overrides", "map-indices")));
-        Assert.Equal(3, server.Settings.Rotation!.StartIndex);
+        Assert.Equal(3, server.Rotation!.StartIndex);
         var day = File.ReadAllText(Path.Combine(directories[0], "engine.ini"));
         var night = File.ReadAllText(Path.Combine(directories[1], "Engine.ini"));
         Assert.False(Directory.Exists(directories[3]));

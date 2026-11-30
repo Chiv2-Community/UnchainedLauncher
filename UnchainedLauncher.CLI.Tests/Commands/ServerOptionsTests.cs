@@ -12,13 +12,13 @@ public class ServerOptionsTests {
     [Fact]
     public void DefaultsProduceHeadlessServerLaunch() {
         var options = Assert.IsType<ServerOptions>(Parsed.Launch(Args()));
-        var server = options.ToServerLaunchOptions();
+        var server = options.ToLaunchOptions().ServerLaunchOptions.Single();
         Assert.True(server.Headless);
         Assert.False(server.RegisterWithBackend);
         Assert.True(server.DesyncPatch);
         Assert.True(server.UseBackendBanlist);
-        Assert.NotNull(options.Settings.LocalIp);
-        Assert.Equal(options.Settings.LocalIp, server.LocalIp.IfNone(""));
+        Assert.True(System.Net.IPAddress.TryParse(server.LocalIp.IfNone(""), out var address));
+        Assert.Equal(System.Net.Sockets.AddressFamily.InterNetwork, address.AddressFamily);
         Assert.Equal(7777, server.GamePort);
         Assert.Equal(7071, server.QueryPort);
         Assert.Equal("FFA_Courtyard", server.Map);
@@ -34,18 +34,18 @@ public class ServerOptionsTests {
             "--dll", "org/plugin:v2", "--add-registry", "github:owner/repo",
             "local:my registry", "config:registries.json",
             "--server-mod", "/Game/Mods/Test.Test_C", "/Game/Mods/Other.Other_C"));
-        Assert.Equal(2, options.Shared.Mods.Count);
-        Assert.Single(options.Shared.Dlls);
-        Assert.Equal(3, options.Shared.Registries.Count);
-        Assert.Equal(2, Assert.IsType<ServerOptions>(options).ToServerLaunchOptions().ServerMods.Count());
-        Assert.Equal("v1.2.3", options.Shared.Mods[0].Version);
-        Assert.True(Path.IsPathFullyQualified(options.Shared.Registries[1].Location));
+        Assert.Equal(2, options.Shared.Core.EnabledReleases.Count());
+        Assert.Single(options.Shared.Core.EnabledDlls);
+        Assert.Equal(3, options.Shared.RegistryOptions.Registries.Count);
+        Assert.Equal(2, Assert.IsType<ServerOptions>(options).ToLaunchOptions().ServerLaunchOptions.Single().ServerMods.Count());
+        Assert.Equal("v1.2.3", options.Shared.Core.EnabledReleases.First().Version);
+        Assert.True(Path.IsPathFullyQualified(options.Shared.RegistryOptions.Registries[1].Location));
     }
 
     [Fact]
     public void GameArgumentsAreEscapedAndNotParsedAsLauncherOptions() {
         var options = Parsed.Launch(Args("--", "-AUTH_PASSWORD=secret with spaces", "--mod", "game value"));
-        Assert.Empty(options.Shared.Mods);
+        Assert.Empty(options.Shared.Core.EnabledReleases);
         Assert.Equal(3, options.GameArguments.Count);
         Assert.Contains("\"-AUTH_PASSWORD=secret with spaces\"", options.ToLaunchOptions().LaunchArgs);
         Assert.Contains("\"game value\"", options.ToLaunchOptions().LaunchArgs);
@@ -57,7 +57,7 @@ public class ServerOptionsTests {
             "--password", "secret", "--local-ip", "127.0.0.2", "--game-port", "10001", "--ping-port", "10002",
             "--query-port", "10003", "--rcon-port", "10004", "--register", "--no-plugin-update",
             "--allow-unstable-plugin", "--server-browser-backend", "https://example.test", "--saved-dir-suffix", "Test_1"));
-        var server = Assert.IsType<ServerOptions>(options).ToServerLaunchOptions();
+        var server = Assert.IsType<ServerOptions>(options).ToLaunchOptions().ServerLaunchOptions.Single();
         Assert.Equal("Test Server", server.Name);
         Assert.Equal("Test MOTD", server.Description);
         Assert.Equal("TO_Test", server.Map);
@@ -120,7 +120,7 @@ public class ServerOptionsTests {
         var options = Parsed.Launch(Args("--headless=false", "--no-desync-patch",
             "--censor-mode=standard", "--discord-bot-token=token",
             "--discord-general-channel-id=123", "--discord-mention-admins=false"));
-        var server = Assert.IsType<ServerOptions>(options).ToServerLaunchOptions();
+        var server = Assert.IsType<ServerOptions>(options).ToLaunchOptions().ServerLaunchOptions.Single();
         Assert.False(server.Headless);
         Assert.False(server.DesyncPatch);
         Assert.True(server.UseBackendBanlist);
@@ -142,7 +142,7 @@ public class ServerOptionsTests {
         Assert.Contains("--no-desync-patch", error.Message);
         Assert.Contains("servers.<name>.desync-patch: false", error.Message);
         var options = Parsed.Launch(Args(arguments.Concat(["--no-desync-patch"]).ToArray()));
-        var server = Assert.IsType<ServerOptions>(options).ToServerLaunchOptions();
+        var server = Assert.IsType<ServerOptions>(options).ToLaunchOptions().ServerLaunchOptions.Single();
         Assert.False(server.Headless);
         Assert.False(server.DesyncPatch);
         Assert.True(server.UseBackendBanlist);
@@ -154,8 +154,8 @@ public class ServerOptionsTests {
     [Fact]
     public void DefaultEnabledServerFlagsCanBeDisabledOnCommandLine() {
         var options = Parsed.Launch(Args("--no-desync-patch", "--no-backend-banlist"));
-        Assert.False(Assert.IsType<ServerOptions>(options).ToServerLaunchOptions().DesyncPatch);
-        Assert.False(Assert.IsType<ServerOptions>(options).ToServerLaunchOptions().UseBackendBanlist);
+        Assert.False(Assert.IsType<ServerOptions>(options).ToLaunchOptions().ServerLaunchOptions.Single().DesyncPatch);
+        Assert.False(Assert.IsType<ServerOptions>(options).ToLaunchOptions().ServerLaunchOptions.Single().UseBackendBanlist);
     }
 
     [Fact]

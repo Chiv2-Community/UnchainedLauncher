@@ -23,13 +23,7 @@ internal static class YamlLaunchSelector {
         var permission = Array.IndexOf(inputs, flag);
         if (permission != Array.LastIndexOf(inputs, flag) || inputs.Any(t => t.StartsWith(flag + "=", StringComparison.Ordinal) || t.StartsWith(flag + ":", StringComparison.Ordinal)))
             throw new ArgumentException("DLL loading permission requires one standalone flag.");
-        var loaded = YamlConfiguration.Load(path, inputs[0] == "client");
-        if (permission >= 0 && !CouldBeValue(inputs, permission)) {
-            if (loaded is CliLaunchOptions single) single.Shared.EnableUnsafeDllLoading();
-            if (loaded is ServerGroupOptions group)
-                foreach (var server in group.Servers) server.Options.Shared.EnableUnsafeDllLoading();
-        }
-        return loaded;
+        return YamlConfiguration.Load(path, inputs[0] == "client", permission >= 0 && !CouldBeValue(inputs, permission));
     }
 
     private static bool IsSelector(string token) => token == Selector || token.StartsWith(Selector + "=", StringComparison.Ordinal);

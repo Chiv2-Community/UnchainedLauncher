@@ -7,7 +7,7 @@ namespace UnchainedLauncher.CLI.Launching;
 
 internal static class MapProfileIni {
     internal static async Task PrepareAsync(CliLaunchOptions request, CancellationToken token) {
-        if (request is not ServerOptions server || server.Settings.Rotation is not { } rotation || !rotation.HasOverrides && rotation.Actors is null) return;
+        if (request is not ServerOptions server || server.Rotation is not { } rotation || !rotation.HasOverrides && rotation.Actors is null) return;
         var layers = rotation.Layers.Where(layer => !layer.Ini.IsEmpty).ToArray();
         var identities = layers.Select(layer => new { layer.Group, layer.Name, layer.Ini.Identity }).ToArray();
         string Hash(byte[] bytes) => Convert.ToHexStringLower(SHA256.HashData(bytes));

@@ -7,7 +7,7 @@ namespace UnchainedLauncher.CLI.Tests.Configuration.Maps;
 internal static class NativeIniTestLayers {
     internal static IReadOnlyList<string> Select(ServerOptions server, int slot) {
         var root = Path.Combine(server.MapProfilePath!, "ini-overrides");
-        var rotation = server.Settings.Rotation!;
+        var rotation = server.Rotation!;
         var yaml = new YamlStream();
         yaml.Load(new StringReader(File.ReadAllText(Path.Combine(server.MapProfilePath!, "unchained.yaml"))));
         var profiles = (YamlSequenceNode)((YamlMappingNode)yaml.Documents[0].RootNode)["match-rotation"];

@@ -17,7 +17,7 @@ internal sealed class ServerGroupOptions : LauncherCommand {
         Servers = servers;
     }
 
-    internal static ServerGroupOptions Create(ServerConfiguration configuration, string directory) {
+    internal static ServerGroupOptions Create(ServerConfiguration configuration, string directory, bool permission) {
         var servers = new List<NamedServerOptions>();
         var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var profiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -26,8 +26,8 @@ internal sealed class ServerGroupOptions : LauncherCommand {
             if (!Regex.IsMatch(id, @"\A[A-Za-z0-9_-]+\z") || !ids.Add(id))
                 throw new ArgumentException("Server IDs must be unique (case-insensitive) and contain only letters, digits, underscores, and hyphens.");
             var suffix = settings!.SavedDirSuffix ?? id;
-            var options = new ServerOptions(new SharedLaunchOptions(configuration, directory, suffix, settings), settings);
-            if (!profiles.Add(options.GameSavedDirSuffix))
+            var options = (ServerOptions)YamlConfiguration.Bind(configuration, directory, permission, settings, suffix);
+            if (!profiles.Add(options.InstancePaths.Suffix))
                 throw new ArgumentException("Each server must use a distinct saved-dir-suffix (case-insensitive, ignoring hyphens).");
             foreach (var port in new[] { settings.GamePort, settings.PingPort, settings.QueryPort, settings.RconPort }) {
                 if (!ports.Add(port)) throw new ArgumentException($"Port {port} is used by more than one server. Assign distinct game, ping, query, and RCON ports to every server.");

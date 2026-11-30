@@ -37,19 +37,19 @@ public class ProfileReleaseValidationTests : IDisposable {
     public void ValidRequestedReleaseAndCommonDependencyPass() {
         var coordinate = new ReleaseCoordinates("org", "mod", "v1.2.3");
         var manager = Manager([coordinate], Common(), Mod("org", "mod", "v1.2.3"));
-        ProfileLaunchPreparer.ValidateReleases(manager, [coordinate]);
+        Chivalry2ModsInstaller.ValidateReleases(manager, [coordinate]);
     }
 
     [Fact]
     public void MissingRequestedReleaseFailsInsteadOfSilentlyIgnoringIt() {
         var coordinate = new ReleaseCoordinates("org", "mod", "v1.2.3");
         var manager = Manager([coordinate], Common(), Mod("org", "mod", "v2.0.0"));
-        Assert.Throws<ArgumentException>(() => ProfileLaunchPreparer.ValidateReleases(manager, [coordinate]));
+        Assert.Throws<ArgumentException>(() => Chivalry2ModsInstaller.ValidateReleases(manager, [coordinate]));
     }
 
     [Fact]
     public void MissingCommonReleaseFails() {
-        Assert.Throws<InvalidOperationException>(() => ProfileLaunchPreparer.ValidateReleases(Manager([]), []));
+        Assert.Throws<InvalidOperationException>(() => Chivalry2ModsInstaller.ValidateReleases(Manager([]), []));
     }
 
     [Fact]
@@ -67,7 +67,7 @@ public class ProfileReleaseValidationTests : IDisposable {
         common.Releases.Add(older);
         var coordinate = ReleaseCoordinates.FromRelease(older);
         var manager = Manager([coordinate], common);
-        Assert.Throws<ArgumentException>(() => ProfileLaunchPreparer.ValidateReleases(manager, [coordinate]));
+        Assert.Throws<ArgumentException>(() => Chivalry2ModsInstaller.ValidateReleases(manager, [coordinate]));
     }
 
     [Fact]
@@ -76,7 +76,7 @@ public class ProfileReleaseValidationTests : IDisposable {
         older.Releases.Add(Mod("org", "mod", "v2.0.0").Releases.Single());
         var coordinate = new ReleaseCoordinates("org", "mod", "v1.0.0");
         var manager = Manager([coordinate], Common(), older, Mod("org", "old-dependency", "v1.0.0"));
-        ProfileLaunchPreparer.ValidateReleases(manager, [coordinate]);
+        Chivalry2ModsInstaller.ValidateReleases(manager, [coordinate]);
         var plan = PakLaunchPlan.Create(manager);
         Assert.Equal(["Unchained-Mods", "old-dependency", "mod"], plan.Releases.Select(release => release.Info.RepoName));
         Assert.Equal("v1.0.0", plan.Releases.Last().Tag);
@@ -107,7 +107,7 @@ public class ProfileReleaseValidationTests : IDisposable {
         Assert.Equal(sorted, manager.SortByDependencies(manager.GetEnabledAndDependencyReleases()).ToArray());
         File.WriteAllText(Path.Combine(_directory, "unknown.pak"), "untouched");
         if (graph is "valid" or "out-of-order") {
-            ProfileLaunchPreparer.ValidateReleases(manager, requested);
+            Chivalry2ModsInstaller.ValidateReleases(manager, requested);
             var plan = PakLaunchPlan.Create(manager);
             var preceding = new System.Collections.Generic.HashSet<ModIdentifier>();
             foreach (var release in plan.Releases) {

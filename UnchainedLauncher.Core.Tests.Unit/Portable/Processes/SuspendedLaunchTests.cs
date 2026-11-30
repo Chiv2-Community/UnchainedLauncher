@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using System.Text.Json;
 using UnchainedLauncher.Core.Services.Mods;
-using UnchainedLauncher.Core.Services.Mods.Registry;
 using UnchainedLauncher.Core.Services.Processes;
 using UnchainedLauncher.Core.Services.Processes.Chivalry;
 using UnchainedLauncher.Core.Services.Processes.Chivalry.LaunchPreparers;
@@ -76,16 +75,12 @@ public sealed class SuspendedLaunchTests : IDisposable {
     public async Task PreparedDllFailuresNeverResumeTheNativeMainThread(string failure) {
         if (!OperatingSystem.IsWindows()) return;
         var release = Release("Chiv2-Community/UnchainedPlugin");
-        var package = Path.Combine(_directory, "dll_db", "packages", release.Organization);
-        Directory.CreateDirectory(package);
-        File.WriteAllText(Path.Combine(package, release.Name + ".json"), SerializePackage(release));
-        var registry = new AggregateModRegistry(new LocalModRegistry(_directory));
         var assets = new ProfileAssetPaths("BeforeResume", _directory);
-        var mods = new ModManager(registry, assets.CreatePakDir(_directory), []);
         using var http = new HttpClient(new DownloadHandler([1, 2, 3]));
         var options = TestLaunch.Server with { ServerLaunchOptions = default };
-        var manager = await DllLaunchPreparer.PrepareTargetsAsync(options, registry, mods, assets.Plugins,
-            client: http, cacheDirectory: assets.DllCache);
+        var manager = UnchainedLauncher.Core.Services.Dlls.DllManager.CreateForLaunch(
+            assets.Plugins, [release], [release], http, () => [], assets.DllCache);
+        await manager.PrepareAsync();
         var injector = new DllInjector(manager);
         var dll = Assert.Single(injector.GetProtonDlls()).Path;
         if (failure == "missing") File.Delete(dll);

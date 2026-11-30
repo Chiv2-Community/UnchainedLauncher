@@ -1,11 +1,14 @@
 using System.Security.Cryptography;
 using UnchainedLauncher.CLI.Configuration;
 using UnchainedLauncher.CLI.Launching;
+using UnchainedLauncher.CLI.Terminal;
+using UnchainedLauncher.Core.JsonModels.ModMetadata;
 using UnchainedLauncher.Core.Services.Mods;
 using UnchainedLauncher.Core.Services.Mods.Registry;
 using UnchainedLauncher.Core.Services.Processes;
 using UnchainedLauncher.Core.Services.Processes.Chivalry.LaunchPreparers;
 using UnchainedLauncher.Core.Utilities;
+using UnchainedLauncher.UnrealModScanner.JsonModels;
 using Xunit;
 using static UnchainedLauncher.Core.Tests.Unit.Portable.Dlls.DllTestData;
 
@@ -15,7 +18,7 @@ public sealed class ProfileDllTests {
     [Theory]
     [InlineData("client")]
     [InlineData("server")]
-    public async Task ProfilesHaveSeparateInventoriesAndShareImmutableLinuxDllCache(string command) {
+    public async Task ProfilesHaveIsolatedSelectionsAndShareImmutableLinuxDllCache(string command) {
         var root = Path.Combine(Path.GetTempPath(), "dll-instances-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
         try {
@@ -23,7 +26,9 @@ public sealed class ProfileDllTests {
             var packagePath = Path.Combine(root, "registry", "dll_db", "packages", "Chiv2-Community");
             Directory.CreateDirectory(packagePath);
             File.WriteAllText(Path.Combine(packagePath, "UnchainedPlugin.json"), SerializePackage(release));
-            var registry = new AggregateModRegistry(new LocalModRegistry(Path.Combine(root, "registry")));
+            var local = new LocalModRegistry(Path.Combine(root, "registry"));
+            await SeedCommonPak(local, root);
+            var registry = new AggregateModRegistry(local);
             var globalPlugins = Path.Combine(root, FilePaths.PluginDir);
             Directory.CreateDirectory(globalPlugins);
             var loose = Path.Combine(globalPlugins, "user.dll");
@@ -35,15 +40,16 @@ public sealed class ProfileDllTests {
                     command, "--chivalry2-path", root, "--platform", "Steam", "--saved-dir-suffix", suffix]);
                 options.Shared.Assets = new ProfileAssetPaths(suffix, root);
                 var mods = ServerLauncher.CreateModManager(options, registry);
+                Assert.False((await mods.UpdateModsList()).HasErrors);
                 var launch = options.ToLaunchOptions();
-                var dlls = await DllLaunchPreparer.PrepareTargetsAsync(launch, registry, mods, options.InstancePaths.Plugins,
-                    client: http, cacheDirectory: options.InstancePaths.DllCache);
-                var installed = Assert.Single(new DllInjector(dlls).GetProtonDlls(command == "server")).Path;
+                var prepared = await new Chivalry2ModsInstaller(options.InstancePaths.Plugins, mods, new ConsoleDialogue(),
+                    client: http, cacheDirectory: options.InstancePaths.DllCache).PrepareAsync(launch);
+                Assert.NotNull(prepared);
+                var installed = Assert.Single(new DllInjector(prepared!.Dlls!).GetProtonDlls(command == "server")).Path;
                 Assert.True(MatchesFile(installed, release));
-                Assert.True(File.Exists(Path.Combine(options.InstancePaths.Plugins, "dll_manager.json")));
                 paths.Add(installed);
             }
-            if (OperatingSystem.IsLinux()) Assert.Equal(paths[0], paths[1]); // Shared immutable cache, separate inventories.
+            if (OperatingSystem.IsLinux()) Assert.Equal(paths[0], paths[1]); // Shared immutable cache, isolated selections.
             else Assert.NotEqual(paths[0], paths[1]);
             Assert.All(paths, path => Assert.Equal(new byte[] { 1, 2, 3 }, File.ReadAllBytes(path)));
             Assert.Equal([loose], Directory.GetFiles(globalPlugins, "*", SearchOption.AllDirectories));
@@ -64,8 +70,9 @@ public sealed class ProfileDllTests {
             var packagePath = Path.Combine(root, "registry", "dll_db", "packages", "Chiv2-Community");
             Directory.CreateDirectory(packagePath);
             File.WriteAllText(Path.Combine(packagePath, "UnchainedPlugin.json"), SerializePackage(older, newer));
-            var registry = new AggregateModRegistry(new LocalModRegistry(Path.Combine(root, "registry")));
-            var mods = new ModManager(registry, new PakDir(Path.Combine(root, "paks"), []), []);
+            var local = new LocalModRegistry(Path.Combine(root, "registry"));
+            await SeedCommonPak(local, root);
+            var registry = new AggregateModRegistry(local);
             CliLaunchOptions Parse(params string[] extra) {
                 var options = Parsed.Launch([command, "--chivalry2-path", root, "--platform", "Steam", .. extra]);
                 options.Shared.Assets = new ProfileAssetPaths(options.Shared.SavedDirSuffix, root);
@@ -73,13 +80,16 @@ public sealed class ProfileDllTests {
             }
             string[] pin = ["--dll", "Chiv2-Community/UnchainedPlugin:v1.0.0"];
             var initial = Parse(pin);
+            var mods = ServerLauncher.CreateModManager(initial, registry);
+            Assert.False((await mods.UpdateModsList()).HasErrors);
             var downloads = new DownloadHandler([1, 2, 3]);
             using var client = new HttpClient(downloads);
-            Task<UnchainedLauncher.Core.Services.Dlls.DllManager> Prepare(CliLaunchOptions request) =>
-                DllLaunchPreparer.PrepareTargetsAsync(request.ToLaunchOptions(), registry, mods, request.InstancePaths.Plugins,
-                    client: client, cacheDirectory: request.InstancePaths.DllCache);
-            var dlls = await Prepare(initial);
-            var installed = Assert.Single(new DllInjector(dlls).GetProtonDlls(command == "server")).Path;
+            Task<PreparedProfile?> Prepare(CliLaunchOptions request) =>
+                new Chivalry2ModsInstaller(request.InstancePaths.Plugins, mods, new ConsoleDialogue(),
+                    client: client, cacheDirectory: request.InstancePaths.DllCache).PrepareAsync(request.ToLaunchOptions());
+            var prepared = await Prepare(initial);
+            Assert.NotNull(prepared);
+            var installed = Assert.Single(new DllInjector(prepared!.Dlls!).GetProtonDlls(command == "server")).Path;
             Assert.True(MatchesFile(installed, older));
 
             var unpinned = Parse("--no-plugin-update");
@@ -99,4 +109,17 @@ public sealed class ProfileDllTests {
         finally { Directory.Delete(root, recursive: true); }
     }
 
+    private static async Task SeedCommonPak(LocalModRegistry registry, string root) {
+        var source = Path.Combine(root, "fixture", "common.pak");
+        Directory.CreateDirectory(Path.GetDirectoryName(source)!);
+        await File.WriteAllBytesAsync(source, [5, 6, 7]);
+        var release = new UnchainedLauncher.Core.JsonModels.ModMetadata.Release("v1.0.0",
+            Convert.ToHexString(SHA512.HashData([5, 6, 7])).ToLowerInvariant(), "common.pak", DateTime.UnixEpoch,
+            new ModInfo("https://github.com/Chiv2-Community/Unchained-Mods", "Unchained-Mods", "test", null, null, [], [], []),
+            new AssetCollections([], [], [], [], []), null);
+        await registry.AddRelease(release, source);
+        var signature = Path.Combine(root, FilePaths.PakDir, "pakchunk0-WindowsNoEditor.sig");
+        Directory.CreateDirectory(Path.GetDirectoryName(signature)!);
+        await File.WriteAllTextAsync(signature, "signature");
+    }
 }

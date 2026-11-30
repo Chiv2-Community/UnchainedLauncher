@@ -72,8 +72,8 @@ public class CommandLineOptionsTests {
     [InlineData("dll-query versions")]
     public void HelpPathsMatchTheAdvertisedGrammar(string path) {
         var words = path.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        var text = Parsed.Help(["help", .. words]);
-        Assert.Equal(text, Parsed.Help([.. words, "--help"]));
+        var text = Parsed.Help([.. words, "--help"]);
+        Assert.Throws<ArgumentException>(() => CommandLineOptions.Parse(["help", .. words]));
         Assert.Contains("Usage: UnchainedLauncher.CLI " + path, text);
         Assert.DoesNotContain("Display version information", text);
         Assert.DoesNotContain("--list", text);

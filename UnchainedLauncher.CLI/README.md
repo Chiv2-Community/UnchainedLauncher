@@ -8,9 +8,8 @@ This branch supports command-line launch options. YAML launch configuration,
 multi-server groups, map profiles and typed INI overrides are provided by the
 separate `feature/server-yaml` branch.
 
-Use `help` or `--help` for the command list. `help server` and `server --help`
-show the same options. For registry commands, use `help mod-query`,
-`help dll-query get`, or `mod-query versions --help`. Query operations are verbs,
+Use `--help` for the command list. Append `--help` to a command or query operation:
+`server --help`, `mod-query --help`, or `dll-query get --help`. Query operations are verbs,
 not switches. Repeat list options once per value; singleton options cannot repeat.
 
 ## Build

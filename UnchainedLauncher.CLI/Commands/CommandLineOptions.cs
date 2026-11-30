@@ -73,8 +73,10 @@ internal static class CommandLineOptions {
         text.Heading = "Unchained Launcher";
         text.Copyright = "";
         var usage = rootHelp ? "<command> [options]" : query ? command + " " + (helpVerb switch {
-            "get" => "get organization/id [--version tag]", "versions" => "versions organization/id",
-            "list" => "list", _ => "<list|get|versions>"
+            "get" => "get organization/id [--version tag]",
+            "versions" => "versions organization/id",
+            "list" => "list",
+            _ => "<list|get|versions>"
         }) + " [registry options]" : command + " [launch options] [-- game arguments]";
         return $"Usage: UnchainedLauncher.CLI {usage}\n{text}";
     }

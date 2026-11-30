@@ -46,6 +46,7 @@
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
   </PropertyGroup>
   <ItemGroup Condition="'$(PortableBuild)' == 'true'">
+    <Compile Include="Usings.cs" />
     <Compile Include="Portable/**/*.cs" />
   </ItemGroup>
   <ItemGroup Condition="'$(PortableBuild)' != 'true'">

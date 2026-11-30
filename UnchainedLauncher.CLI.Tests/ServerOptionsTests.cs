@@ -1,4 +1,3 @@
-using UnchainedLauncher.CLI.Commands;
 using UnchainedLauncher.CLI.Configuration;
 using UnchainedLauncher.CLI.Registries;
 using UnchainedLauncher.Core.JsonModels;

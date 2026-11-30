@@ -1,3 +1,4 @@
+using UnchainedLauncher.CLI.Commands;
 using UnchainedLauncher.CLI.Configuration;
 using UnchainedLauncher.CLI.Registries;
 using UnchainedLauncher.Core.JsonModels;
@@ -121,10 +122,10 @@ public class ServerOptionsTests {
 
     [Fact]
     public void HelpDoesNotRequireInstallation() {
-        Assert.True(CliLaunchOptions.Parse([]).Help);
-        Assert.True(CliLaunchOptions.Parse(["--help"]).Help);
-        Assert.True(CliLaunchOptions.Parse(["server", "--help"]).Help);
-        var help = CliLaunchOptions.Parse(["server", "--help"]).HelpText;
+        Assert.IsType<HelpCommand>(CommandLineOptions.Parse([]));
+        Assert.IsType<HelpCommand>(CommandLineOptions.Parse(["--help"]));
+        Assert.IsType<HelpCommand>(CommandLineOptions.Parse(["server", "--help"]));
+        var help = Assert.IsType<HelpCommand>(CommandLineOptions.Parse(["server", "--help"])).HelpText;
         Assert.Contains("--starting-map", help);
         Assert.DoesNotContain("--map", help);
     }

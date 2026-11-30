@@ -9,8 +9,7 @@ public class CommandLineOptionsTests {
     [InlineData("server")]
     [InlineData("client")]
     public void GeneratedHelpIsSpecificToTheCommand(string command) {
-        var options = CliLaunchOptions.Parse([command, "--help"]);
-        Assert.True(options.Help);
+        var options = Assert.IsType<HelpCommand>(CommandLineOptions.Parse([command, "--help"]));
         Assert.Contains("--chivalry2-path", options.HelpText);
         Assert.DoesNotContain("--config-path", options.HelpText);
         Assert.Equal(command == "server", options.HelpText.Contains("--no-desync-patch"));
@@ -19,8 +18,7 @@ public class CommandLineOptionsTests {
 
     [Fact]
     public void RootHelpListsBothCommands() {
-        var options = CliLaunchOptions.Parse([]);
-        Assert.True(options.Help);
+        var options = Assert.IsType<HelpCommand>(CommandLineOptions.Parse([]));
         Assert.Contains("server", options.HelpText);
         Assert.Contains("client", options.HelpText);
     }
@@ -55,7 +53,7 @@ public class CommandLineOptionsTests {
                 return root.Parse(tokens, configuration);
             });
             if (args.Contains("--platform=Invalid")) Assert.Throws<ArgumentException>(Parse);
-            else Assert.True(Parse().Help);
+            else Assert.IsType<HelpCommand>(Parse());
             Assert.Equal(1, calls);
         }
     }
@@ -66,7 +64,6 @@ public class CommandLineOptionsTests {
         Assert.Throws<ArgumentException>(() => CliLaunchOptions.Parse([.. prefix, "unexpected"]));
         string[] forwarded = ["--help", "--config-path", "not-a-launcher-config", "-AUTH_PASSWORD=with spaces", "", "@game-file"];
         var options = CliLaunchOptions.Parse([.. prefix, "--", .. forwarded]);
-        Assert.False(options.Help);
         Assert.Equal(forwarded, options.GameArguments);
     }
 }

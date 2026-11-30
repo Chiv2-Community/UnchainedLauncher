@@ -11,7 +11,7 @@ public sealed class BaseCliScopeTests {
     public void LaunchConfigurationFilesAreNotAcceptedByTheBaseCli(string command) {
         Assert.Throws<ArgumentException>(() => CommandLineOptions.Parse([
             command, "--chivalry2-path", ".", "--platform", "Steam", "--config-path", "launch.yaml"]));
-        var help = CommandLineOptions.Parse([command, "--help"]);
+        var help = Assert.IsType<HelpCommand>(CommandLineOptions.Parse([command, "--help"]));
         Assert.DoesNotContain("--config-path", help.HelpText);
     }
 

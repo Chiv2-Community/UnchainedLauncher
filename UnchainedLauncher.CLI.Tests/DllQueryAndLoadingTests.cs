@@ -21,7 +21,7 @@ public sealed class DllQueryAndLoadingTests : IDisposable {
         Assert.False(CliLaunchOptions.Parse(args).Shared.UnsafeLoadAllDlls);
         Assert.True(CliLaunchOptions.Parse([.. args, UnsafeDllLoading.FlagName]).Shared.UnsafeLoadAllDlls);
         Assert.False(CliLaunchOptions.Parse([.. args, "--", UnsafeDllLoading.FlagName]).Shared.UnsafeLoadAllDlls);
-        var help = CommandLineOptions.Parse([command, "--help"]);
+        var help = Assert.IsType<HelpCommand>(CommandLineOptions.Parse([command, "--help"]));
         Assert.DoesNotContain(UnsafeDllLoading.FlagName, help.HelpText);
     }
 
@@ -94,12 +94,11 @@ public sealed class DllQueryAndLoadingTests : IDisposable {
     [InlineData("versions")]
     public void DllCommandsReuseOneParserAndHidePermissionInHelp(string operation) {
         var count = 0;
-        var help = CommandLineOptions.Parse(["dll-query", operation, "--help"], (root, tokens, config) => {
+        var help = Assert.IsType<HelpCommand>(CommandLineOptions.Parse(["dll-query", operation, "--help"], (root, tokens, config) => {
             count++;
             return root.Parse(tokens, config);
-        });
+        }));
         Assert.Equal(1, count);
-        Assert.True(help.Help);
         Assert.DoesNotContain(UnsafeDllLoading.FlagName, help.HelpText);
         Assert.Contains("--add-registry", help.HelpText);
     }

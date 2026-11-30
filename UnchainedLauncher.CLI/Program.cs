@@ -20,7 +20,7 @@ public static class Program {
             Console.Error.WriteLine("Use '--help' for usage.");
             return 2;
         }
-        if (command.Help) { Console.Write(command.HelpText); return 0; }
+        if (command is HelpCommand help) { Console.Write(help.HelpText); return 0; }
         if (command is CliLaunchOptions { Shared.Dlls.Count: > 0 }) {
             Console.Error.WriteLine("Resolving explicitly selected DLL releases from dll_db; native code will execute in the game.");
             Console.Error.WriteLine("Tracking: https://github.com/Chiv2-Community/UnchainedLauncher/issues/149");

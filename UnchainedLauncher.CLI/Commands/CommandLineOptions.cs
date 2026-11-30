@@ -37,7 +37,7 @@ internal static class CommandLineOptions {
             var help = new HelpAction();
             parsed.InvocationConfiguration.Output = output;
             help.Invoke(parsed);
-            return CliLaunchOptions.ForHelp(output.ToString());
+            return new HelpCommand(output.ToString());
         }
         ThrowErrors(parsed);
         if (isQuery) {

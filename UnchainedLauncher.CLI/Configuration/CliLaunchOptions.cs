@@ -72,20 +72,13 @@ public sealed class SharedLaunchOptions {
 }
 
 public abstract class CliLaunchOptions : CliCommandOptions {
-    private readonly SharedLaunchOptions? _shared;
-    public SharedLaunchOptions Shared => _shared ?? throw new InvalidOperationException("Help is not a launch request.");
+    public SharedLaunchOptions Shared { get; }
     public IReadOnlyList<string> GameArguments { get; }
     public ServerInstancePaths InstancePaths => new(Shared.Assets);
 
     private protected CliLaunchOptions(SharedLaunchOptions shared, IEnumerable<string> gameArguments) {
-        _shared = shared;
+        Shared = shared;
         GameArguments = shared.GameArguments.Concat(gameArguments).ToArray();
-    }
-
-    private protected CliLaunchOptions(string helpText) {
-        Help = true;
-        HelpText = helpText;
-        GameArguments = [];
     }
 
     public static CliLaunchOptions Parse(string[] args) => CommandLineOptions.Parse(args) as CliLaunchOptions
@@ -109,14 +102,6 @@ public abstract class CliLaunchOptions : CliCommandOptions {
         LaunchArgs: string.Join(" ", prefix.Concat(GameArguments.Select(ArgumentEscaper.Escape))),
         CheckForDependencyUpdates: Shared.UpdatePlugin, AllowUnstablePluginReleases: Shared.AllowUnstablePlugin,
         SavedDirSuffix: Some(Shared.SavedDirSuffix), ServerLaunchOptions: server);
-    }
-
-    internal static CliLaunchOptions ForHelp(string text) => new HelpOptions(text);
-
-    private sealed class HelpOptions : CliLaunchOptions {
-        // Help is a parser result, never a launch; shared settings are not constructed.
-        public HelpOptions(string text) : base(text) { }
-        public override LaunchOptions ToLaunchOptions() => throw new InvalidOperationException("Help is not a launch request.");
     }
 }
 

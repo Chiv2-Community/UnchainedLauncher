@@ -77,8 +77,7 @@ public sealed class ModQueryTests : IDisposable {
     [InlineData("get")]
     [InlineData("versions")]
     public async Task HelpDoesNotAccessRegistries(string operation) {
-        var result = CommandLineOptions.Parse(["mod-query", operation, "--help"]);
-        Assert.True(result.Help);
+        var result = Assert.IsType<HelpCommand>(CommandLineOptions.Parse(["mod-query", operation, "--help"]));
         Assert.Contains("--add-registry", result.HelpText);
         Assert.DoesNotContain("--config-path", result.HelpText);
         Assert.Equal(0, await Program.Main(["mod-query", operation, "--help"]));

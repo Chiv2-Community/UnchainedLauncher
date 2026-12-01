@@ -13,7 +13,6 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Threading;
 using UnchainedLauncher.Core.Extensions;
-using UnchainedLauncher.Core.JsonModels.ModMetadata;
 using UnchainedLauncher.Core.Services.Mods;
 using UnchainedLauncher.Core.Services.Mods.Registry;
 using UnchainedLauncher.GUI.ViewModels;
@@ -174,32 +173,21 @@ public class AvailableModsAndMapsService : IDisposable {
         var scannedPaks = _cachedScanManifest?.Paks.Where(pak => !string.IsNullOrWhiteSpace(pak.PakPath)).ToList() ?? [];
         string? CurrentHash(string path) => hashes != null && hashes.TryGetValue(Path.GetFullPath(path), out var hash) ? hash : null;
         // Unknown ownership stays conservative; known ownership must match the bytes on disk.
-        // Only scanned files need content validation and an ownership snapshot.
         var managedPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var replacedPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var registeredLocal = new Dictionary<string, Release>(StringComparer.OrdinalIgnoreCase);
         if (scannedPaks.Count > 0 || hashes?.Count > 0) {
             var ownership = await _modManager.PakDir.GetManagedPaks();
             foreach (var pak in ownership) {
                 var path = Path.GetFullPath(Path.Combine(_modManager.PakDir.DirPath, pak.PakFileName));
                 var release = _modManager.GetRelease(pak.Coordinates).FirstOrDefault();
                 var hash = CurrentHash(path);
-                if (release != null && !string.IsNullOrWhiteSpace(release.ReleaseHash) && hash != null
-                    && !string.Equals(hash, release.ReleaseHash, StringComparison.OrdinalIgnoreCase))
+                if (PakReleaseLookup.IsReplaced(release, hash))
                     replacedPaths.Add(path);
                 else
                     managedPaths.Add(path);
-                if (release != null && hash != null && hash.Equals(release.ReleaseHash, StringComparison.OrdinalIgnoreCase))
-                    registeredLocal[path] = release;
             }
         }
-        var byHash = _modManager.Mods.SelectMany(mod => mod.Releases)
-            .OrderByDescending(release => release.Version).ThenByDescending(release => release.ReleaseDate)
-            .ToLookup(release => release.ReleaseHash, StringComparer.OrdinalIgnoreCase);
-        foreach (var (path, hash) in hashes ?? new Dictionary<string, string?>()) {
-            if (hash != null && !registeredLocal.ContainsKey(path) && byHash[hash].FirstOrDefault() is { } release)
-                registeredLocal[path] = release;
-        }
+        var registeredLocal = new PakReleaseLookup(_modManager.Mods.SelectMany(mod => mod.Releases)).MatchFiles(hashes);
         var releasePaks = new List<(string PakPath, AssetCollections Inventory, string ReleaseHash, string Source)>();
         foreach (var release in releases) {
             var path = await _modManager.PakDir.GetManagedPakFilePath(ReleaseCoordinates.FromRelease(release));
@@ -246,9 +234,6 @@ public class AvailableModsAndMapsService : IDisposable {
             }
         }
     }
-
-    // External pak changes do not raise mod-manager events.
-    public Task RefreshCatalog() => RefreshCatalogAsync();
 
     public async Task RefreshCatalogAsync() {
         // A scan or toggle during validation must not let launch use an older snapshot.

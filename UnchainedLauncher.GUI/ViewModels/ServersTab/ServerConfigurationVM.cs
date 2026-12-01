@@ -236,11 +236,6 @@ namespace UnchainedLauncher.GUI.ViewModels.ServersTab {
             UserSettings.LoadFrom(ini.GameUserSettings.TBLGameUserSettings);
         }
 
-        public bool SaveINI() {
-            var ini = ToChivalry2INI();
-            return ini.SaveINIProfile(SavedDirSuffix(Name));
-        }
-
         private Chivalry2INI ToChivalry2INI() {
             var engineIni = new EngineINI(IpNetDriver.ToModel());
 
@@ -485,7 +480,7 @@ namespace UnchainedLauncher.GUI.ViewModels.ServersTab {
         private void OpenIniFolder() {
             try {
                 var iniDir = FilePaths.Chiv2ConfigPath(SavedDirSuffix(Name));
-                if (!SaveINI()) throw new IOException("Could not prepare the INI directory.");
+                IniPreparation.Apply(IniPreparation.FromModel(iniDir, ToChivalry2INI()));
 
                 Process.Start(new ProcessStartInfo {
                     FileName = iniDir,

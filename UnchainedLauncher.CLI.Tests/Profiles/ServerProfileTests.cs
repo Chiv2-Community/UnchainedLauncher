@@ -19,7 +19,7 @@ public sealed class ServerProfileTests : IDisposable {
 
     [Fact]
     public void ServerCreatesStartupSettingsInTheSelectedProfile() {
-        ServerLauncher.InitializeServerProfile(Request("server"), suffix => {
+        CliLauncher.InitializeServerProfile(Request("server"), suffix => {
             Assert.Equal("ServerProfileTest", suffix);
             return _directory;
         });
@@ -36,7 +36,7 @@ public sealed class ServerProfileTests : IDisposable {
     public void ServerInitializesTheGameObservedHyphenStrippedProfile() {
         var request = Parsed.Launch(["server", "--chivalry2-path", _directory, "--platform", "Steam",
             "--saved-dir-suffix", "Host-court-yard", "--local-ip", "127.0.0.1"]);
-        ServerLauncher.InitializeServerProfile(request, suffix => {
+        CliLauncher.InitializeServerProfile(request, suffix => {
             Assert.Equal("Hostcourtyard", suffix);
             return _directory;
         });
@@ -71,7 +71,7 @@ public sealed class ServerProfileTests : IDisposable {
         File.WriteAllText(Path.Combine(_directory, "Engine.ini"), "engine untouched");
         File.WriteAllText(Path.Combine(_directory, "GameUserSettings.ini"), "player untouched");
 
-        ServerLauncher.InitializeServerProfile(Request("server"), _ => _directory);
+        CliLauncher.InitializeServerProfile(Request("server"), _ => _directory);
         var ini = File.ReadAllText(path);
         Assert.Contains("bSavedHasAgreedToTOS=True", ini);
         Assert.Contains("FirstLoadCompleted=True", ini);
@@ -82,13 +82,13 @@ public sealed class ServerProfileTests : IDisposable {
         Assert.Equal("engine untouched", File.ReadAllText(Path.Combine(_directory, "Engine.ini")));
         Assert.Equal("player untouched", File.ReadAllText(Path.Combine(_directory, "GameUserSettings.ini")));
 
-        ServerLauncher.InitializeServerProfile(Request("server"), _ => _directory);
+        CliLauncher.InitializeServerProfile(Request("server"), _ => _directory);
         Assert.Equal(ini, File.ReadAllText(path));
     }
 
     [Fact]
     public void ClientDoesNotResolveOrCreateAProfile() {
-        ServerLauncher.InitializeServerProfile(Request("client"), _ => throw new InvalidOperationException("Client must not initialize a profile."));
+        CliLauncher.InitializeServerProfile(Request("client"), _ => throw new InvalidOperationException("Client must not initialize a profile."));
         Assert.False(Directory.Exists(_directory));
     }
 
@@ -97,7 +97,7 @@ public sealed class ServerProfileTests : IDisposable {
         Directory.CreateDirectory(_directory);
         var blocked = Path.Combine(_directory, "blocked");
         File.WriteAllText(blocked, "not a directory");
-        Assert.ThrowsAny<IOException>(() => ServerLauncher.InitializeServerProfile(Request("server"), _ => blocked));
+        Assert.ThrowsAny<IOException>(() => CliLauncher.InitializeServerProfile(Request("server"), _ => blocked));
     }
 
 }

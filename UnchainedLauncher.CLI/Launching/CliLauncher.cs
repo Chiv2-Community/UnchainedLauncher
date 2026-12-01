@@ -13,7 +13,7 @@ using UnchainedLauncher.Core.Utilities;
 
 namespace UnchainedLauncher.CLI.Launching;
 
-internal static class ServerLauncher {
+internal static class CliLauncher {
     public static async Task<LaunchedGame> LaunchAsync(CliLaunchOptions request, CancellationToken cancellationToken) {
         var options = request.Shared;
         var executable = Path.Combine(options.Chivalry2Path, FilePaths.GameBinPath);
@@ -59,7 +59,7 @@ internal static class ServerLauncher {
     }
 
     internal static ModManager CreateModManager(CliLaunchOptions request, AggregateModRegistry registry, CancellationToken cancellationToken = default) {
-        return LegacyOwnershipMigration.LoadProfile(request.InstancePaths.ModMetadata, registry,
+        return LegacyOwnershipMigration.LoadProfile(request.InstancePaths.PakInventory, registry,
             request.InstancePaths.CreatePakDir(request.Shared.Chivalry2Path, cancellationToken: cancellationToken),
             request.Shared.Core.EnabledReleases).Manager;
     }

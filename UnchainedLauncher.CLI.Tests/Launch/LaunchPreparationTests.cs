@@ -1,5 +1,6 @@
 using System.Net;
 using System.Security.Cryptography;
+using System.Text.Json;
 using UnchainedLauncher.CLI.Launching;
 using UnchainedLauncher.CLI.Terminal;
 using UnchainedLauncher.Core.JsonModels.ModMetadata;
@@ -42,7 +43,7 @@ public sealed class LaunchPreparationTests : IDisposable {
         Directory.CreateDirectory(basePaks);
         File.WriteAllText(Path.Combine(basePaks, "pakchunk0-WindowsNoEditor.sig"), "signature");
         var registry = new AggregateModRegistry(local);
-        var manager = ServerLauncher.CreateModManager(request, registry);
+        var manager = CliLauncher.CreateModManager(request, registry);
         Assert.False((await manager.UpdateModsList()).HasErrors);
         var unknownSigs = new[] { "UserBackup.sig", "mod_1_P.sig" };
         foreach (var name in unknownSigs) File.WriteAllText(Path.Combine(manager.PakDir.DirPath, name), "unknown " + name);
@@ -106,7 +107,7 @@ public sealed class LaunchPreparationTests : IDisposable {
         Directory.CreateDirectory(pakPath);
         File.WriteAllText(Path.Combine(pakPath, "pakchunk0-WindowsNoEditor.sig"), "signature");
         var registry = new AggregateModRegistry(local);
-        var manager = ServerLauncher.CreateModManager(request, registry);
+        var manager = CliLauncher.CreateModManager(request, registry);
         Assert.False((await manager.UpdateModsList()).HasErrors);
         Assert.Empty(manager.EnabledModReleaseCoordinates);
 
@@ -122,12 +123,12 @@ public sealed class LaunchPreparationTests : IDisposable {
             dlls = result?.Dlls;
             return result is null ? LanguageExt.Option<LaunchOptions>.None : result.Options;
         }
-        var cachePath = request.InstancePaths.ModMetadata;
+        var cachePath = request.InstancePaths.PakInventory;
         if (hasTransitiveDependency && !dependencyPublished) {
             Assert.True((await Prepare()).IsNone);
             Assert.Contains("Missing Pak dependency for launch target: org/transitive", diagnostics.ToString());
             Assert.Empty(Directory.GetFiles(request.InstancePaths.Paks, "*.pak"));
-            Assert.Empty(((PakDir)new ModManagerCodec(registry).Deserialize(File.ReadAllText(cachePath)).Result!.PakDir).ManagedPaks);
+            Assert.Empty(JsonSerializer.Deserialize<PakDirMetadata>(File.ReadAllText(cachePath))!.ManagedPaks);
         }
         else {
             var options = request.ToLaunchOptions();
@@ -178,7 +179,7 @@ public sealed class LaunchPreparationTests : IDisposable {
         Directory.CreateDirectory(pakPath);
         File.WriteAllText(Path.Combine(pakPath, "pakchunk0-WindowsNoEditor.sig"), "signature");
         var registry = new AggregateModRegistry(local);
-        var manager = ServerLauncher.CreateModManager(request, registry);
+        var manager = CliLauncher.CreateModManager(request, registry);
         Assert.False((await manager.UpdateModsList()).HasErrors);
         var selected = new ReleaseCoordinates("org", "a", "v1.0.0");
         if (validateDirectly) {
@@ -198,10 +199,10 @@ public sealed class LaunchPreparationTests : IDisposable {
             var inputs = await LaunchInputs.FromRequestAsync(manager, request.ToLaunchOptions(), Path.Combine(_directory, "plugins"),
                 client: client, cacheDirectory: Path.Combine(_directory, "dll-cache"));
             var result = await new Chivalry2ModsInstaller(manager,
-                new ConsoleDialogue(new StringReader(""), diagnostics, () => false), inputs.Dlls).PrepareAsync(inputs.Options);
+                new ConsoleDialogue(new StringReader("keep"), diagnostics, () => true), inputs.Dlls).PrepareAsync(inputs.Options);
             return result is null ? LanguageExt.Option<LaunchOptions>.None : result.Options;
         }
-        var cachePath = request.InstancePaths.ModMetadata;
+        var cachePath = request.InstancePaths.PakInventory;
         if (graph == "acyclic") {
             Assert.True((await Prepare()).IsSome);
             Assert.Equal(4, Directory.GetFiles(request.InstancePaths.Paks, "*.pak").Length);
@@ -210,7 +211,7 @@ public sealed class LaunchPreparationTests : IDisposable {
             Assert.True((await Prepare()).IsNone);
             Assert.Contains("cycle", diagnostics.ToString());
             Assert.Equal([unknown], Directory.GetFiles(request.InstancePaths.Paks, "*.pak"));
-            Assert.Empty(((PakDir)new ModManagerCodec(registry).Deserialize(File.ReadAllText(cachePath)).Result!.PakDir).ManagedPaks);
+            Assert.Empty(JsonSerializer.Deserialize<PakDirMetadata>(File.ReadAllText(cachePath))!.ManagedPaks);
         }
         Assert.Equal(graph == "acyclic", manager.EnabledModReleaseCoordinates.Contains(selected));
         Assert.Equal("preserve unknown bytes", File.ReadAllText(unknown));
@@ -254,7 +255,7 @@ public sealed class LaunchPreparationTests : IDisposable {
         Directory.CreateDirectory(pakPath);
         File.WriteAllText(Path.Combine(pakPath, "pakchunk0-WindowsNoEditor.sig"), "signature");
         var registry = new AggregateModRegistry(local);
-        var manager = ServerLauncher.CreateModManager(request, registry);
+        var manager = CliLauncher.CreateModManager(request, registry);
         Assert.False((await manager.UpdateModsList()).HasErrors);
         var original = manager.EnabledModReleaseCoordinates.ToArray();
         Assert.Equal(2, request.Shared.Core.EnabledDlls.Count);
@@ -268,7 +269,7 @@ public sealed class LaunchPreparationTests : IDisposable {
                 .PrepareAsync(inputs.Options);
             return result is null ? LanguageExt.Option<LaunchOptions>.None : result.Options;
         }
-        var cachePath = request.InstancePaths.ModMetadata;
+        var cachePath = request.InstancePaths.PakInventory;
 
         if (incompatible || selectedTag == "v2.0.0") {
             Assert.True((await Prepare()).IsNone);
@@ -276,9 +277,9 @@ public sealed class LaunchPreparationTests : IDisposable {
             Assert.Contains("ORG/shared", diagnostics.ToString(), StringComparison.OrdinalIgnoreCase);
             Assert.Equal(original, manager.EnabledModReleaseCoordinates);
             Assert.Empty(Directory.GetFiles(request.InstancePaths.Paks, "*.pak"));
-            var saved = new ModManagerCodec(registry).Deserialize(File.ReadAllText(cachePath)).Result!;
-            Assert.Equal(original, saved.EnabledModReleaseCoordinates);
-            Assert.Empty(Assert.IsType<PakDir>(saved.PakDir).ManagedPaks);
+            using var saved = JsonDocument.Parse(File.ReadAllText(cachePath));
+            Assert.False(saved.RootElement.TryGetProperty("EnabledModReleases", out _));
+            Assert.Empty(JsonSerializer.Deserialize<PakDirMetadata>(saved.RootElement)!.ManagedPaks);
         }
         else {
             Assert.True((await Prepare()).IsSome);

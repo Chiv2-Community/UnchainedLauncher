@@ -1,7 +1,7 @@
 using StructuredINI;
 using UnchainedLauncher.CLI.Configuration;
-using UnchainedLauncher.Core.INIModels;
 using UnchainedLauncher.CLI.Terminal;
+using UnchainedLauncher.Core.INIModels;
 using UnchainedLauncher.Core.Services.Processes.Chivalry;
 using UnchainedLauncher.Core.Services.Processes.Chivalry.LaunchPreparers;
 

@@ -6,7 +6,6 @@ using UnchainedLauncher.Core.Services.Mods.Registry;
 using UnchainedLauncher.Core.Services.Processes;
 using UnchainedLauncher.Core.Services.Processes.Chivalry.LaunchPreparers;
 using UnchainedLauncher.Core.Utilities;
-using UnchainedLauncher.Core.Tests.Unit.Portable;
 
 namespace UnchainedLauncher.Core.Tests.Unit.Portable.Dlls;
 

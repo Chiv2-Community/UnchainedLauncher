@@ -1,9 +1,9 @@
 using StructuredINI;
 using System.Globalization;
 using System.Security.Cryptography;
-using UnchainedLauncher.Core.Utilities;
 using UnchainedLauncher.Core.INIModels.Game;
 using UnchainedLauncher.Core.Services.Processes.Chivalry;
+using UnchainedLauncher.Core.Utilities;
 
 namespace UnchainedLauncher.Core.INIModels;
 
@@ -64,8 +64,10 @@ public static class IniPreparation {
         var files = plan.Files.Select(file => {
             if (!file.Name.Equals("Game.ini", StringComparison.OrdinalIgnoreCase) || file.Patch == null) return file;
             var sections = file.Patch.Sections.Select(section => section.Name.Equals(GameModeSection, StringComparison.OrdinalIgnoreCase)
-                ? section with { Lines = section.Lines.Where(line => !line.TrimStart().StartsWith("MapListIndex=", StringComparison.OrdinalIgnoreCase))
-                    .Append("MapListIndex=" + index.ToString(CultureInfo.InvariantCulture)).ToArray() } : section).ToArray();
+                ? section with {
+                    Lines = section.Lines.Where(line => !line.TrimStart().StartsWith("MapListIndex=", StringComparison.OrdinalIgnoreCase))
+                    .Append("MapListIndex=" + index.ToString(CultureInfo.InvariantCulture)).ToArray()
+                } : section).ToArray();
             return file with { Patch = file.Patch with { Sections = sections } };
         }).ToArray();
         return plan with { Files = files, Rotation = rotation with { StartIndex = index } };

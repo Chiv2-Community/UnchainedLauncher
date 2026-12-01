@@ -38,7 +38,10 @@ namespace UnchainedLauncher.Core.Tests.Unit.Services.Server {
                         var playerCap = maxPlayers - (desyncPatch ? 1 : 0);
                         var expected = explicitRules ? new AutoBalance(12, 32, 3) : new AutoBalance(0, playerCap, 8);
                         Assert.Equal(playerCap, configuration.GameSession.MaxPlayers);
-                        Assert.True(configuration.SaveINI());
+                        var settings = configuration.ToServerConfiguration();
+                        IniPreparation.Apply(
+                            IniPreparation.FromModel(
+                                FilePaths.Chiv2ConfigPath(settings.SavedDirSuffix), settings.IniSettings!));
                         var saved = Chivalry2INI.LoadINIProfile(ServerConfigurationVM.SavedDirSuffix(name));
                         Assert.Equal(maxPlayers, saved.Game.GameSession.MaxPlayers);
                         Assert.Equal(expected, Assert.Single(saved.Game.TBLGameMode.AutoBalanceOptions));

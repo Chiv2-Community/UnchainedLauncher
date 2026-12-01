@@ -1,4 +1,5 @@
 using UnchainedLauncher.CLI.Configuration;
+using UnchainedLauncher.Core.INIModels;
 using UnchainedLauncher.CLI.Terminal;
 using UnchainedLauncher.CLI.Launching;
 using UnchainedLauncher.Core.Services.Processes.Chivalry;
@@ -8,7 +9,7 @@ namespace UnchainedLauncher.CLI.Tests;
 
 internal static class IniTestPreparation {
     internal static void Apply(this IniOverrides ini, string directory, string? cacheDirectory = null) =>
-        UnchainedLauncher.Core.INIModels.IniPreparation.Apply(ini.ToPreparation(directory, cacheDirectory));
+        IniPreparation.Apply(ini.ToPreparation(directory, cacheDirectory));
 
     internal static LaunchOptions PrepareServer(ServerOptions server, string? directory = null) {
         var options = server.ToLaunchOptions();

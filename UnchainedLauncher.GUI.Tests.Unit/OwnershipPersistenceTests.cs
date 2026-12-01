@@ -187,7 +187,7 @@ public sealed class OwnershipPersistenceTests : IDisposable {
         persistence.Save();
         var coordinates = Coordinates() with { Version = tag };
         var request = new ModInstallRequest(coordinates,
-            path => new FileWriter(path, new MemoryStream([1, 2, 3]), 3));
+            path => new FileWriter(path, new MemoryStream([1, 2, 3]), 3), PayloadHash);
         var results = 0;
         await foreach (var result in manager.PakDir.InstallModSet([request], Option<AccumulatedMemoryProgress>.None)) {
             Assert.True(result.IsRight);

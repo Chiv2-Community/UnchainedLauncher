@@ -12,6 +12,58 @@ namespace UnchainedLauncher.Core.Tests.Unit.Portable.Dlls;
 
 public sealed class DllStorageTests {
     [Theory]
+    [InlineData("missing-selection", false)]
+    [InlineData("missing-selection", true)]
+    [InlineData("revoked-metadata", false)]
+    [InlineData("changed-metadata", false)]
+    [InlineData("changed-metadata", true)]
+    [InlineData("selected-version", true)]
+    public async Task InjectionRechecksLivePakSelectionsAndPinnedMetadata(string change, bool development) {
+        var root = Directory.CreateTempSubdirectory("dll-live-graph-");
+        try {
+            UnchainedLauncher.Core.JsonModels.ModMetadata.Release Pak(string name, string tag = "v1.0.0") =>
+                new(tag, "hash", name + ".pak", DateTime.UnixEpoch,
+                    new("https://github.com/org/" + name, name, "", null, null, [], [], [], PluginDependencies: []),
+                    new([], [], [], [], []), null);
+            var pak = Pak("pak");
+            var leaf = Pak("leaf", "v2.0.0");
+            var registry = new AggregateModRegistry();
+            var mods = new ModManager(registry, new PakDir(root.FullName, []),
+                [ReleaseCoordinates.FromRelease(pak)], [new(pak.Info, [pak]), new(leaf.Info, [leaf])]);
+            var plugin = Release("org/plugin") with {
+                Info = Release("org/plugin").Info! with {
+                    ModDependencies = [new("https://github.com/org/pak", "^1.0.0")]
+                }
+            };
+            using var http = new HttpClient(new DownloadHandler([1, 2, 3]));
+            var dlls = DllManager.CreateForLaunch(Path.Combine(root.FullName, "Plugins"), [plugin], [plugin], http,
+                () => LaunchDependencies.SelectedPaks(mods), allowUnmanagedPakDependencies: development);
+            await dlls.PrepareAsync();
+            var injector = new DllInjector(dlls);
+            Assert.Single(injector.GetProtonDlls());
+            switch (change) {
+                case "missing-selection":
+                    mods.DisableModRelease(ReleaseCoordinates.FromRelease(pak));
+                    break;
+                case "revoked-metadata":
+                    await mods.UpdateModsList();
+                    break;
+                case "changed-metadata":
+                    pak.Info.PluginDependencies!.Add(new("https://github.com/org/absent", "*"));
+                    break;
+                case "selected-version":
+                    pak.Info.Dependencies!.Add(new("https://github.com/org/leaf", "<2.0.0"));
+                    mods.EnableModRelease(ReleaseCoordinates.FromRelease(leaf));
+                    break;
+            }
+            var error = Record.Exception(() => injector.GetProtonDlls());
+            Assert.True(error is InvalidOperationException or ArgumentException, error?.ToString());
+            Assert.False(injector.Inject(new System.Diagnostics.Process()));
+        }
+        finally { root.Delete(recursive: true); }
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task RequestLocalManagersDoNotReadOrPersistGuiSelections(bool server) {
@@ -81,8 +133,10 @@ public sealed class DllStorageTests {
             using var http = new HttpClient(handler);
             using var stop = new CancellationTokenSource();
             stop.Cancel();
-            var installer = new Chivalry2ModsInstaller(assets.Plugins, mods, new InventoryDialogue(), stop.Token, http, assets.DllCache);
-            await Assert.ThrowsAsync<OperationCanceledException>(() => installer.PrepareAsync(TestLaunch.Server));
+            await Assert.ThrowsAsync<OperationCanceledException>(() =>
+                LaunchInputs.FromRequestAsync(mods, TestLaunch.Server, assets.Plugins, stop.Token, http, assets.DllCache));
+            var installer = new Chivalry2ModsInstaller(mods, new InventoryDialogue());
+            await Assert.ThrowsAsync<OperationCanceledException>(() => installer.PrepareAsync(TestLaunch.Server, stop.Token));
             Assert.Equal(0, handler.Requests);
             Assert.False(Directory.Exists(assets.DllCache));
         }

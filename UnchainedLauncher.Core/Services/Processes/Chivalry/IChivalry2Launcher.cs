@@ -52,6 +52,8 @@ public record LaunchOptions(
 ) {
     public IReadOnlyList<ReleaseCoordinates> EnabledDlls { get; init; } = [];
     public DependencyResolutionSettings Dependencies { get; init; } = new();
+    public bool KeepUnmanagedPaks { get; init; }
+    public bool RequireCommonMods { get; init; }
     public IReadOnlyList<CLIArg> ToCLIArgs() {
         var args = new List<CLIArg> {
             new RawArgs(LaunchArgs),

@@ -68,16 +68,18 @@ public sealed class SharedLaunchPreparationTests {
             DllManager? saved = null;
             if (gui) {
                 saved = new DllManager(pluginPath, state, http,
-                    server => PakLaunchPlan.Create(mods, plugins: saved, server: server).Releases,
+                    () => LaunchDependencies.SelectedPaks(mods),
                     () => ["https://registry.test/dll_db"], assets.DllCache);
                 await saved.RefreshAsync();
             }
             else await File.WriteAllTextAsync(state, "{\"org/unrequested\":\"9.0.0\"}");
             var before = await File.ReadAllTextAsync(state);
-            var installer = gui
-                ? new Chivalry2ModsInstaller(mods, new InventoryDialogue(), new Settings(), saved!)
-                : new Chivalry2ModsInstaller(pluginPath, mods, new InventoryDialogue(), client: http, cacheDirectory: assets.DllCache);
             var options = TestLaunch.Server with { EnabledReleases = [ReleaseCoordinates.FromRelease(selected)] };
+            var inputs = gui
+                ? new LaunchInputs(await LaunchInputs.FromSavedAsync(mods, saved!, new Settings(), new InventoryDialogue(), options), saved!)
+                : await LaunchInputs.FromRequestAsync(mods, options, pluginPath, client: http, cacheDirectory: assets.DllCache);
+            options = inputs.Options;
+            var installer = new Chivalry2ModsInstaller(mods, new InventoryDialogue(), inputs.Dlls);
             if (corruptDll) {
                 await Assert.ThrowsAsync<InvalidOperationException>(() => installer.PrepareAsync(options));
                 Assert.Empty(paks.ManagedPaks);

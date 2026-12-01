@@ -39,8 +39,10 @@ internal static class ServerLauncher {
             }
 
             var launch = request.ToLaunchOptions();
-            var result = await new Chivalry2ModsInstaller(request.InstancePaths.Plugins, manager, new ConsoleDialogue(),
-                cancellationToken, cacheDirectory: request.InstancePaths.DllCache).PrepareAsync(launch)
+            var inputs = await LaunchInputs.FromRequestAsync(manager, launch, request.InstancePaths.Plugins,
+                cancellationToken, cacheDirectory: request.InstancePaths.DllCache);
+            var result = await new Chivalry2ModsInstaller(manager, new ConsoleDialogue(), inputs.Dlls)
+                .PrepareAsync(inputs.Options, cancellationToken)
                 ?? throw new InvalidOperationException("Launch preparation was cancelled.");
             if (options.Platform == InstallationType.Steam) {
                 var appIdPath = Path.Combine(options.Chivalry2Path, FilePaths.SteamAppIdPath);

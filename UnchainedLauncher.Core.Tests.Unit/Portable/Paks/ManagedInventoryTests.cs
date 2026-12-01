@@ -302,7 +302,7 @@ public class ManagedInventoryTests : IDisposable {
             await Prepare(manager, launch);
 
             var owned = ((PakDir)manager.PakDir).ManagedPaks.ToArray();
-            var expectedOrder = PakLaunchPlan.Create(manager).Releases
+            var expectedOrder = LaunchDependencies.Resolve(manager, launch).Paks
                 .Select(ReleaseCoordinates.FromRelease).ToArray();
             Assert.Equal(expectedOrder, owned.OrderBy(pak => pak.Priority)
                 .Select(pak => pak.Coordinates));

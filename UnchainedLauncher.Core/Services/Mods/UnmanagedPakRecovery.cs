@@ -19,7 +19,9 @@ internal static class UnmanagedPakRecovery {
         var unmanaged = new List<PakInventoryFile>();
         // An intent cannot authorize duplicate cleanup, even for identical release bytes.
         unmanaged.AddRange(files.Where(file => !file.Managed && IsPending(file)));
-        foreach (var group in files.Where(file => !IsPending(file)).GroupBy(file => file.Hash)) {
+        // A profile's unrequested files stay user-owned, including byte-identical copies.
+        if (paks.Isolated) unmanaged.AddRange(files.Where(file => !file.Managed && !IsPending(file)));
+        foreach (var group in files.Where(file => !paks.Isolated && !IsPending(file)).GroupBy(file => file.Hash)) {
             var ordered = group.OrderByDescending(file => file.Managed).ThenBy(file => file.Path.Length)
                 .ThenBy(file => file.Path, StringComparer.OrdinalIgnoreCase).ToList();
             var retained = ordered[0];

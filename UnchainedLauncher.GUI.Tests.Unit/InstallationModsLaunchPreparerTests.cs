@@ -30,7 +30,7 @@ public sealed class InstallationModsLaunchPreparerTests : IDisposable {
         File.WriteAllText(Path.Combine(Paks, "user.pak"), "unknown payload");
         File.WriteAllText(Path.Combine(Paks, "user.sig"), "unknown signature");
         var source = Path.Combine(_root, "payload.pak");
-        File.WriteAllText(source, "approved payload");
+        File.WriteAllText(source, "approved payload " + _root);
         var hash = FileHelpers.Sha512(source).Match(Right: h => h, Left: e => throw new Exception(e.Message));
         Release Release(string name, params Dependency[] dependencies) => new("v1.0.0", hash, "mod.pak", DateTime.UnixEpoch,
             new($"https://github.com/org/{name}", name, "test", null, null, [], [], dependencies.ToList()),
@@ -250,7 +250,7 @@ public sealed class InstallationModsLaunchPreparerTests : IDisposable {
                     Directory.CreateDirectory(Config);
                     var bytes = File.ReadAllBytes(Path.Combine(_root, "payload.pak"));
                     return new FileWriter(path, new MemoryStream(bytes), bytes.Length);
-                });
+                }, _other.ReleaseHash);
             var failure = await Record.ExceptionAsync(async () => {
                 await foreach (var _ in manager.PakDir.InstallModSet([request], Option<AccumulatedMemoryProgress>.None)) { }
             });

@@ -24,9 +24,9 @@ public static class LaunchDependencies {
             .Where(release => !rootCoordinates.Contains(ReleaseCoordinates.FromRelease(release))).Concat(roots).ToArray();
         var dlls = plugins?.Releases ?? [];
         var available = new AvailableDependencies(
-            options.Dependencies.AutomaticallyDownloadPakDependencies ? [] :
+            !options.Dependencies.AutomaticallyEnablePakDependencies || options.Dependencies.AutomaticallyDownloadPakDependencies ? [] :
                 paks.Where(manager.PakDir.IsAvailableLocally).Select(ReleaseCoordinates.FromRelease).ToArray(),
-            options.Dependencies.AutomaticallyDownloadDllDependencies ? [] :
+            !options.Dependencies.AutomaticallyEnableDllDependencies || options.Dependencies.AutomaticallyDownloadDllDependencies ? [] :
                 dlls.Where(release => plugins!.IsAvailableLocally(release))
                     .Select(release => new ReleaseCoordinates(release.Organization, release.Name, release.Tag ?? release.Version)).ToArray());
         return DependencyResolver.Resolve(paks, dlls, requested, options.EnabledDlls,

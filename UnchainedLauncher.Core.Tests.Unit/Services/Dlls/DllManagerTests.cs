@@ -24,10 +24,13 @@ namespace UnchainedLauncher.Core.Tests.Unit.Services.Dlls {
 
         private DllManager Manager() => new(PluginPath, StatePath, _http);
 
-        private Chivalry2ModsInstaller Installer(DllManager plugins, UpdateDialogue dialogue) {
+        private IChivalry2LaunchPreparer<UnchainedLauncher.Core.Services.Processes.Chivalry.LaunchOptions> Installer(DllManager plugins, UpdateDialogue dialogue) {
             var paks = Directory.CreateDirectory(Path.Combine(_dir, "paks")).FullName;
             var mods = new ModManager(new AggregateModRegistry(), new UnchainedLauncher.Core.Services.Mods.PakDir(paks, []), []);
-            return new Chivalry2ModsInstaller(mods, dialogue, new DevelopmentSettings(), plugins);
+            return Chivalry2LaunchPreparer.Create<UnchainedLauncher.Core.Services.Processes.Chivalry.LaunchOptions>(
+                async options => LanguageExt.Prelude.Some(await LaunchInputs.FromSavedAsync(mods, plugins,
+                    new DevelopmentSettings(), dialogue, options)))
+                .AndThen(new Chivalry2ModsInstaller(mods, dialogue, plugins));
         }
 
         private sealed class DevelopmentSettings : IUnmanagedPakSettings {

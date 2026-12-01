@@ -6,6 +6,7 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using UnchainedLauncher.Core.Services.Dependencies;
 using UnchainedLauncher.Core.Utilities;
 
 namespace UnchainedLauncher.Core.Services.Dlls {
@@ -26,15 +27,18 @@ namespace UnchainedLauncher.Core.Services.Dlls {
         private readonly Dictionary<string, string> _enabled;
         private readonly object _gate = new();
         private bool _defaultPending;
-        private readonly Func<bool, IReadOnlyList<UnchainedLauncher.Core.JsonModels.ModMetadata.Release>> _modReleases;
+        private readonly Func<IReadOnlyList<UnchainedLauncher.Core.JsonModels.ModMetadata.Release>> _modReleases;
+        private readonly Func<bool> _allowUnmanagedPakDependencies;
         public IReadOnlyList<DllRelease> Releases { get; private set; } = [];
         public event EventHandler? SelectionChanged;
 
         public DllManager(string pluginDirectory, string? statePath, HttpClient http,
             Func<IReadOnlyList<UnchainedLauncher.Core.JsonModels.ModMetadata.Release>>? modReleases = null,
-            Func<IReadOnlyList<string>>? registryUrls = null, string? cacheDirectory = null) {
+            Func<IReadOnlyList<string>>? registryUrls = null, string? cacheDirectory = null,
+            Func<bool>? allowUnmanagedPakDependencies = null) {
             _registryUrls = registryUrls ?? (() => [DefaultDatabaseUrl]);
-            _modReleases = _ => modReleases?.Invoke() ?? [];
+            _modReleases = modReleases ?? (() => []);
+            _allowUnmanagedPakDependencies = allowUnmanagedPakDependencies ?? (() => false);
             var plugins = Path.TrimEndingDirectorySeparator(Path.GetFullPath(pluginDirectory));
             _root = Path.Combine(plugins, "Managed");
             _legacyCliRoot = Path.Combine(plugins, ".dll-managed");
@@ -60,13 +64,6 @@ namespace UnchainedLauncher.Core.Services.Dlls {
             }
         }
 
-        public DllManager(string pluginDirectory, string? statePath, HttpClient http,
-            Func<bool, IReadOnlyList<UnchainedLauncher.Core.JsonModels.ModMetadata.Release>> resolvedMods,
-            Func<IReadOnlyList<string>>? registryUrls = null, string? cacheDirectory = null)
-            : this(pluginDirectory, statePath, http, modReleases: null, registryUrls, cacheDirectory) {
-            _modReleases = resolvedMods;
-        }
-
         public static IReadOnlyList<DllRelease> ParseIndex(string json) {
             var entries = JsonSerializer.Deserialize<List<DllRelease>>(json)
                           ?? throw new InvalidDataException("Missing DLL index.");
@@ -87,8 +84,9 @@ namespace UnchainedLauncher.Core.Services.Dlls {
         public static DllManager CreateForLaunch(string pluginDirectory, IReadOnlyList<DllRelease> catalog,
             IReadOnlyList<DllRelease> selected, HttpClient http,
             Func<IReadOnlyList<UnchainedLauncher.Core.JsonModels.ModMetadata.Release>> modReleases,
-            string? cacheDirectory = null) {
-            var manager = new DllManager(pluginDirectory, null, http, modReleases, () => [], cacheDirectory) {
+            string? cacheDirectory = null, bool allowUnmanagedPakDependencies = false) {
+            var manager = new DllManager(pluginDirectory, null, http, modReleases, () => [], cacheDirectory,
+                () => allowUnmanagedPakDependencies) {
                 Releases = ValidateReleases(catalog).ToArray(),
                 _approvedSources = "[]"
             };
@@ -278,28 +276,8 @@ namespace UnchainedLauncher.Core.Services.Dlls {
 
         private DllRelease[] SelectedReleases(bool server = false) {
             lock (_gate) {
-                var selected = EnabledForTarget(server);
-                DependencyValidator.Validate(_modReleases(server), selected);
-                var ordered = new List<DllRelease>();
-                var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                var visiting = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                void Visit(DllRelease release) {
-                    if (visited.Contains(release.Id)) return;
-                    if (!visiting.Add(release.Id)) throw new InvalidOperationException("Circular plugin dependency.");
-                    foreach (var dependency in release.Info?.RequiredPlugins ?? []) {
-                        var url = new Uri(dependency.RepoUrl);
-                        var id = url.AbsolutePath.Trim('/');
-                        var required = selected.SingleOrDefault(candidate => candidate.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
-                        if (required == null || !PluginInfo.MatchesVersion(required.Version, dependency.Version))
-                            throw new InvalidOperationException($"Enable a compatible registered dependency first: {id} {dependency.Version}");
-                        Visit(required);
-                    }
-                    visiting.Remove(release.Id);
-                    visited.Add(release.Id);
-                    ordered.Add(release);
-                }
-                foreach (var release in selected) Visit(release);
-                return ordered.ToArray();
+                return DependencyResolver.ResolveSelected(_modReleases(), EnabledForTarget(server), server,
+                    _allowUnmanagedPakDependencies()).Dlls.ToArray();
             }
         }
 

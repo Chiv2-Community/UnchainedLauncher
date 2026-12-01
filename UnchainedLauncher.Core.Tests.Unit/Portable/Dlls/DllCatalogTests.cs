@@ -60,8 +60,8 @@ public sealed class DllCatalogTests {
                 Assert.Contains("Conflicting DLL registry records", Assert.Single(catalog.Errors));
                 var assets = new ProfileAssetPaths("Conflict", root);
                 var mods = new ModManager(registry, assets.CreatePakDir(root), []);
-                var installer = new Chivalry2ModsInstaller(assets.Plugins, mods, new InventoryDialogue(), cacheDirectory: assets.DllCache);
-                await Assert.ThrowsAsync<InvalidOperationException>(() => installer.PrepareAsync(TestLaunch.Server));
+                await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                    LaunchInputs.FromRequestAsync(mods, TestLaunch.Server, assets.Plugins, cacheDirectory: assets.DllCache));
                 Assert.False(Directory.Exists(assets.Plugins));
                 Assert.False(Directory.Exists(assets.DllCache));
             }
@@ -170,8 +170,8 @@ public sealed class DllCatalogTests {
             Assert.NotEmpty(catalog.Errors);
             var assets = new ProfileAssetPaths("Invalid", root);
             var mods = new ModManager(registry, assets.CreatePakDir(root), []);
-            var installer = new Chivalry2ModsInstaller(assets.Plugins, mods, new InventoryDialogue(), cacheDirectory: assets.DllCache);
-            var error = await Assert.ThrowsAsync<InvalidOperationException>(() => installer.PrepareAsync(TestLaunch.Server));
+            var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                LaunchInputs.FromRequestAsync(mods, TestLaunch.Server, assets.Plugins, cacheDirectory: assets.DllCache));
             Assert.Contains("DLL registry loading failed", error.Message);
             Assert.False(Directory.Exists(assets.Plugins));
             Assert.False(Directory.Exists(assets.DllCache));

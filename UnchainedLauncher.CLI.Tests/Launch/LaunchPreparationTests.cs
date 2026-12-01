@@ -49,8 +49,10 @@ public sealed class LaunchPreparationTests : IDisposable {
         using var stop = new CancellationTokenSource();
         using var client = new HttpClient(new DownloadHandler(() => { if (cancelDuringDllDownload) stop.Cancel(); }));
         async Task<LanguageExt.Option<LaunchOptions>> Prepare() {
-            var result = await new Chivalry2ModsInstaller(request.InstancePaths.Plugins, manager, new ConsoleDialogue(),
-                stop.Token, client, Path.Combine(_directory, "dll-cache")).PrepareAsync(request.ToLaunchOptions());
+            var inputs = await LaunchInputs.FromRequestAsync(manager, request.ToLaunchOptions(), request.InstancePaths.Plugins,
+                stop.Token, client, Path.Combine(_directory, "dll-cache"));
+            var result = await new Chivalry2ModsInstaller(manager, new ConsoleDialogue(), inputs.Dlls)
+                .PrepareAsync(inputs.Options, stop.Token);
             return result is null ? LanguageExt.Option<LaunchOptions>.None : result.Options;
         }
         if (cancelDuringDllDownload) {
@@ -114,8 +116,10 @@ public sealed class LaunchPreparationTests : IDisposable {
         DllManager? dlls = null;
         using var diagnostics = new StringWriter();
         async Task<LanguageExt.Option<LaunchOptions>> Prepare() {
-            var result = await new Chivalry2ModsInstaller(plugins, manager, new ConsoleDialogue(new StringReader(""), diagnostics, () => false),
-                client: client, cacheDirectory: Path.Combine(_directory, "dll-cache")).PrepareAsync(request.ToLaunchOptions());
+            var inputs = await LaunchInputs.FromRequestAsync(manager, request.ToLaunchOptions(), plugins,
+                client: client, cacheDirectory: Path.Combine(_directory, "dll-cache"));
+            var result = await new Chivalry2ModsInstaller(manager, new ConsoleDialogue(new StringReader(""), diagnostics, () => false), inputs.Dlls)
+                .PrepareAsync(inputs.Options);
             dlls = result?.Dlls;
             return result is null ? LanguageExt.Option<LaunchOptions>.None : result.Options;
         }
@@ -133,13 +137,12 @@ public sealed class LaunchPreparationTests : IDisposable {
             Assert.True(File.Exists(cachePath));
             var paks = Directory.GetFiles(request.InstancePaths.Paks, "*.pak");
             Assert.Equal(hasTransitiveDependency ? 3 : 2, paks.Length);
-            var plan = PakLaunchPlan.Create(manager);
-            Assert.Same(plan, PakLaunchPlan.Create(manager));
+            var plan = LaunchDependencies.Resolve(manager, prepared, dlls);
             Assert.Equal(hasTransitiveDependency ? new[] { "Unchained-Mods", "transitive", "required" }
-                : new[] { "Unchained-Mods", "required" }, plan.Releases.Select(release => release.Info.RepoName));
+                : new[] { "Unchained-Mods", "required" }, plan.Paks.Select(release => release.Info.RepoName));
             Assert.All(paks, pak => Assert.Equal("signature", File.ReadAllText(Path.ChangeExtension(pak, ".sig"))));
             // The injection boundary must not freeze the pre-install snapshot after metadata changes.
-            plan.Releases.Last().Info.Dependencies!.Add(new Dependency("https://github.com/org/changed-before-resume", "*"));
+            plan.Paks.Last().Info.Dependencies!.Add(new Dependency("https://github.com/org/changed-before-resume", "*"));
             Assert.Contains("org/changed-before-resume", Assert.Throws<InvalidOperationException>(() =>
                 new DllInjector(dlls!).GetProtonDlls(prepared.ServerLaunchOptions.IsSome)).Message);
             Assert.Equal(paks, Directory.GetFiles(request.InstancePaths.Paks, "*.pak"));
@@ -183,7 +186,7 @@ public sealed class LaunchPreparationTests : IDisposable {
             manager.EnableModRelease(selected);
             if (graph == "acyclic") Chivalry2ModsInstaller.ValidateReleases(manager, [selected]);
             else Assert.Contains("cycle", Assert.Throws<InvalidOperationException>(() =>
-                PakLaunchPlan.Create(manager)).Message);
+                LaunchDependencies.Resolve(manager, request.ToLaunchOptions())).Message);
             Assert.Empty(Directory.GetFiles(request.InstancePaths.Paks, "*.pak"));
             return;
         }
@@ -194,9 +197,10 @@ public sealed class LaunchPreparationTests : IDisposable {
         using var client = new HttpClient(new DownloadHandler());
         using var diagnostics = new StringWriter();
         async Task<LanguageExt.Option<LaunchOptions>> Prepare() {
-            var result = await new Chivalry2ModsInstaller(Path.Combine(_directory, "plugins"), manager,
-                new ConsoleDialogue(new StringReader(""), diagnostics, () => false),
-                client: client, cacheDirectory: Path.Combine(_directory, "dll-cache")).PrepareAsync(request.ToLaunchOptions());
+            var inputs = await LaunchInputs.FromRequestAsync(manager, request.ToLaunchOptions(), Path.Combine(_directory, "plugins"),
+                client: client, cacheDirectory: Path.Combine(_directory, "dll-cache"));
+            var result = await new Chivalry2ModsInstaller(manager,
+                new ConsoleDialogue(new StringReader(""), diagnostics, () => false), inputs.Dlls).PrepareAsync(inputs.Options);
             return result is null ? LanguageExt.Option<LaunchOptions>.None : result.Options;
         }
         var cachePath = request.InstancePaths.ModMetadata;
@@ -261,8 +265,10 @@ public sealed class LaunchPreparationTests : IDisposable {
         var plugins = Path.Combine(_directory, "plugins");
         using var diagnostics = new StringWriter();
         async Task<LanguageExt.Option<LaunchOptions>> Prepare() {
-            var result = await new Chivalry2ModsInstaller(plugins, manager, new ConsoleDialogue(new StringReader(""), diagnostics, () => false),
-                client: client, cacheDirectory: Path.Combine(_directory, "dll-cache")).PrepareAsync(request.ToLaunchOptions());
+            var inputs = await LaunchInputs.FromRequestAsync(manager, request.ToLaunchOptions(), plugins,
+                client: client, cacheDirectory: Path.Combine(_directory, "dll-cache"));
+            var result = await new Chivalry2ModsInstaller(manager, new ConsoleDialogue(new StringReader(""), diagnostics, () => false), inputs.Dlls)
+                .PrepareAsync(inputs.Options);
             return result is null ? LanguageExt.Option<LaunchOptions>.None : result.Options;
         }
         var cachePath = request.InstancePaths.ModMetadata;

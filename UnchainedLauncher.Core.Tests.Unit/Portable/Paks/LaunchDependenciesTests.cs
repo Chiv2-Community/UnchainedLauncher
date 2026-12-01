@@ -2,10 +2,11 @@ using UnchainedLauncher.Core.JsonModels.ModMetadata;
 using UnchainedLauncher.Core.Services.Dlls;
 using UnchainedLauncher.Core.Services.Mods;
 using UnchainedLauncher.Core.Services.Mods.Registry;
+using UnchainedLauncher.Core.Services.Dependencies;
 
 namespace UnchainedLauncher.Core.Tests.Unit.Portable.Paks;
 
-public sealed class PakLaunchPlanTests : IDisposable {
+public sealed class LaunchDependenciesTests : IDisposable {
     private readonly DirectoryInfo _paks = Directory.CreateTempSubdirectory("pak-plan-");
     public void Dispose() => _paks.Delete(recursive: true);
 
@@ -19,6 +20,15 @@ public sealed class PakLaunchPlanTests : IDisposable {
         new(new AggregateModRegistry(), new PakDir(_paks.FullName, []), roots.Select(ReleaseCoordinates.FromRelease),
             releases.GroupBy(ModIdentifier.FromRelease).Select(group => new Mod(group.First().Info, group.ToList())));
 
+    private static ResolvedDependencies Resolve(ModManager manager, bool includeDependencies = true,
+        IReadOnlyList<Release>? roots = null, CancellationToken cancellationToken = default, DllManager? plugins = null) =>
+        LaunchDependencies.Resolve(manager, TestLaunch.Server with {
+            EnabledDlls = plugins?.GetEnabledReleases(true)
+                .Select(release => new ReleaseCoordinates(release.Organization, release.Name, release.Tag ?? release.Version)).ToArray() ?? [],
+            Dependencies = new(AutomaticallyEnablePakDependencies: includeDependencies,
+                AllowUnmanagedPakDependencies: !includeDependencies)
+        }, plugins, roots, cancellationToken);
+
     [Fact]
     public void IntersectingRangesBacktrackAndKeepExplicitPinsAndExactEdges() {
         var leaf1 = Release("leaf");
@@ -27,9 +37,9 @@ public sealed class PakLaunchPlanTests : IDisposable {
         var right = Release("right", "v1.0.0", Requires("leaf", "<2.0.0"));
         var latest = Release("right", "v2.0.0", Requires("absent"));
         var manager = Manager([left, right], latest, leaf2, right, left, leaf1);
-        var plan = PakLaunchPlan.Create(manager);
-        Assert.Equal([leaf1, left, right], plan.Releases);
-        Assert.Same(plan, PakLaunchPlan.Create(manager));
+        var plan = Resolve(manager);
+        Assert.Equal([leaf1, left, right], plan.Paks);
+        Assert.Equal(plan.Paks, Resolve(manager).Paks);
         Assert.Equal([ReleaseCoordinates.FromRelease(left), ReleaseCoordinates.FromRelease(right)], manager.EnabledModReleaseCoordinates);
     }
 
@@ -44,39 +54,38 @@ public sealed class PakLaunchPlanTests : IDisposable {
         var root = Release("root", "v1.0.0", Requires(graph == "absent" ? "absent" : graph == "self" ? "root" : "leaf",
             graph is "range" or "pin" ? "<2.0.0" : "*"));
         var manager = Manager(graph == "pin" ? [root, leaf] : [root], root, leaf);
-        Assert.Throws<InvalidOperationException>(() => PakLaunchPlan.Create(manager));
+        Assert.Throws<InvalidOperationException>(() => Resolve(manager));
         Assert.Empty(((PakDir)manager.PakDir).ManagedPaks);
         root.Info.Dependencies!.Clear();
-        Assert.NotEmpty(PakLaunchPlan.Create(manager).Releases);
+        Assert.NotEmpty(Resolve(manager).Paks);
     }
 
     [Fact]
-    public async Task SnapshotInvalidatesForSelectionRefreshAndInPlaceDependencyChanges() {
+    public async Task ResolutionReadsSelectionRefreshAndInPlaceDependencyChanges() {
         var leaf = Release("leaf");
         var root = Release("root");
         var manager = Manager([root], root, leaf);
-        var first = PakLaunchPlan.Create(manager);
-        Assert.Same(first, PakLaunchPlan.Create(manager, roots: [root]));
+        var first = Resolve(manager);
+        Assert.Equal([root], first.Paks);
+        Assert.Equal(first.Paks, Resolve(manager, roots: [root]).Paks);
         root.Info.Dependencies!.Add(Requires("leaf"));
-        var changed = PakLaunchPlan.Create(manager);
-        Assert.NotSame(first, changed);
-        Assert.Equal([leaf, root], changed.Releases);
+        var changed = Resolve(manager);
+        Assert.Equal([leaf, root], changed.Paks);
         manager.EnableModRelease(ReleaseCoordinates.FromRelease(leaf));
-        var selected = PakLaunchPlan.Create(manager);
-        Assert.NotSame(changed, selected);
+        Assert.Equal(changed.Paks, Resolve(manager).Paks);
         await manager.UpdateModsList();
-        Assert.Throws<ArgumentException>(() => PakLaunchPlan.Create(manager));
+        Assert.Throws<ArgumentException>(() => Resolve(manager));
     }
 
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void DependencyFirstOrderDoesNotDependOnMetadataOrRootEnumeration(bool reverse) {
+    public void DependencyFirstOrderPreservesExplicitRootPriority(bool reverse) {
         var leaf = Release("leaf");
         var a = Release("a", "v1.0.0", Requires("leaf"));
         var z = Release("z", "v1.0.0", Requires("leaf"));
         var manager = Manager(reverse ? [z, a] : [a, z], reverse ? [z, a, leaf] : [leaf, a, z]);
-        Assert.Equal([leaf, a, z], PakLaunchPlan.Create(manager).Releases);
+        Assert.Equal(reverse ? [leaf, z, a] : [leaf, a, z], Resolve(manager).Paks);
     }
 
     [Fact]
@@ -84,22 +93,22 @@ public sealed class PakLaunchPlanTests : IDisposable {
         var root = Release("root", "v1.0.0", Requires("leaf", "<2.0.0"));
         var leaf = Release("leaf", "v2.0.0");
         var manager = Manager([root], root, leaf);
-        Assert.Equal([root], PakLaunchPlan.Create(manager, false).Releases);
+        Assert.Equal([root], Resolve(manager, false).Paks);
         manager.EnableModRelease(ReleaseCoordinates.FromRelease(leaf));
-        Assert.Throws<InvalidOperationException>(() => PakLaunchPlan.Create(manager, false));
+        Assert.Throws<InvalidOperationException>(() => Resolve(manager, false));
         root.Info.Dependencies!.Clear();
         root.Info.Dependencies.Add(Requires("root"));
-        Assert.Throws<InvalidOperationException>(() => PakLaunchPlan.Create(manager, false));
+        Assert.Throws<InvalidOperationException>(() => Resolve(manager, false));
     }
 
     [Fact]
-    public void CancellationAlsoAppliesToCachedSnapshots() {
+    public void RepeatedResolutionHonorsCancellation() {
         var root = Release("root");
         var manager = Manager([root], root);
-        PakLaunchPlan.Create(manager);
+        Resolve(manager);
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
-        Assert.Throws<OperationCanceledException>(() => PakLaunchPlan.Create(manager, cancellationToken: cancellation.Token));
+        Assert.Throws<OperationCanceledException>(() => Resolve(manager, cancellationToken: cancellation.Token));
     }
 
     [Fact]
@@ -107,31 +116,30 @@ public sealed class PakLaunchPlanTests : IDisposable {
         var leaf = Release("leaf");
         var root = Release("root", "v1.0.0", Requires("leaf"));
         var manager = Manager([root], root, leaf);
-        var first = PakLaunchPlan.Create(manager);
-        Assert.Equal([leaf, root], first.Releases);
+        var first = Resolve(manager);
+        Assert.Equal([leaf, root], first.Paks);
         root.Info.Dependencies!.Clear();
         root.Info.PluginDependencies!.Add(Requires("leaf"));
-        Assert.Throws<InvalidOperationException>(() => PakLaunchPlan.Create(manager));
+        Assert.Throws<InvalidOperationException>(() => Resolve(manager));
         using var http = new HttpClient();
         var plugin = new DllRelease("org", "leaf", "1.0.0", "https://example.test/leaf.dll",
             new string('a', 64), 3, Tag: "v1.0.0");
         var plugins = DllManager.CreateForLaunch(Path.Combine(_paks.FullName, "Plugins"),
             [plugin], [plugin], http, () => []);
-        var second = PakLaunchPlan.Create(manager, plugins: plugins);
-        Assert.NotSame(first, second);
-        Assert.Equal([root], second.Releases);
+        var second = Resolve(manager, plugins: plugins);
+        Assert.Equal([root], second.Paks);
     }
 
     [Fact]
-    public async Task RevokedDllSelectionCannotDisappearFromCachedPlanValidation() {
+    public async Task RevokedDllSelectionCannotDisappearFromResolution() {
         var root = Release("root");
         var manager = Manager([root], root);
         using var http = new HttpClient();
         var plugin = new DllRelease("org", "plugin", "1.0.0", "https://example.test/plugin.dll", new string('a', 64), 3);
         var plugins = DllManager.CreateForLaunch(Path.Combine(_paks.FullName, "Plugins"), [plugin], [plugin], http, () => []);
-        PakLaunchPlan.Create(manager, plugins: plugins);
+        Resolve(manager, plugins: plugins);
         await plugins.RefreshAsync();
-        var error = Assert.Throws<InvalidOperationException>(() => PakLaunchPlan.Create(manager, plugins: plugins));
+        var error = Assert.Throws<InvalidOperationException>(() => Resolve(manager, plugins: plugins));
         Assert.Contains("no longer registered", error.Message);
         Assert.Empty(((PakDir)manager.PakDir).ManagedPaks);
     }
@@ -140,10 +148,10 @@ public sealed class PakLaunchPlanTests : IDisposable {
     public void ReplacementReleaseWithSameCoordinatesCannotReuseOldMetadata() {
         var root = Release("root");
         var manager = Manager([root], root);
-        var first = PakLaunchPlan.Create(manager);
+        var first = Resolve(manager);
         var replacement = root with { ReleaseHash = "new hash" };
-        var second = PakLaunchPlan.Create(manager, roots: [replacement]);
-        Assert.NotSame(first, second);
-        Assert.Same(replacement, Assert.Single(second.Releases));
+        var second = Resolve(manager, roots: [replacement]);
+        Assert.Same(root, Assert.Single(first.Paks));
+        Assert.Same(replacement, Assert.Single(second.Paks));
     }
 }

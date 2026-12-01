@@ -23,6 +23,14 @@ public sealed record ResolvedDependencies(IReadOnlyList<Release> Paks, IReadOnly
 
 /// <summary>Resolves both package kinds together without changing selections or files.</summary>
 public static class DependencyResolver {
+    public static ResolvedDependencies ResolveSelected(IReadOnlyList<Release> paks, IReadOnlyList<DllRelease> dlls,
+        bool server = false, bool allowUnmanagedPakDependencies = false) =>
+        Resolve(paks, dlls, paks.Select(ReleaseCoordinates.FromRelease).ToArray(),
+            dlls.Select(release => new ReleaseCoordinates(release.Organization, release.Name, release.Tag ?? release.Version)).ToArray(),
+            new(AutomaticallyEnablePakDependencies: false, AutomaticallyEnableDllDependencies: false,
+                AutomaticallyDownloadPakDependencies: false, AutomaticallyDownloadDllDependencies: false,
+                AllowUnmanagedPakDependencies: allowUnmanagedPakDependencies), server);
+
     private enum Kind { Pak, Dll }
     private sealed record Candidate(Kind Kind, string Id, string Tag, SemVersion? Version,
         IReadOnlyList<Dependency> Paks, IReadOnlyList<Dependency> Dlls, Release? Pak, DllRelease? Dll) {

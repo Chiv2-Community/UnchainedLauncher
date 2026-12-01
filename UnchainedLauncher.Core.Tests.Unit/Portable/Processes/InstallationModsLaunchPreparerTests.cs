@@ -1,16 +1,18 @@
 using LanguageExt;
 using Moq;
+using System.Net;
+using System.Security.Cryptography;
+using System.Text.Json;
 using UnchainedLauncher.Core.JsonModels.ModMetadata;
 using UnchainedLauncher.Core.Services;
+using UnchainedLauncher.Core.Services.Dlls;
 using UnchainedLauncher.Core.Services.Mods;
 using UnchainedLauncher.Core.Services.Mods.Registry;
 using UnchainedLauncher.Core.Services.Processes.Chivalry;
 using UnchainedLauncher.Core.Services.Processes.Chivalry.LaunchPreparers;
 using UnchainedLauncher.Core.Utilities;
-using UnchainedLauncher.GUI.Services;
-using Xunit;
 
-namespace UnchainedLauncher.GUI.Tests.Unit;
+namespace UnchainedLauncher.Core.Tests.Unit.Portable.Processes;
 
 // GUI paks belong to the installation, not to the launch's Saved profile.
 public sealed class InstallationModsLaunchPreparerTests : IDisposable {
@@ -70,57 +72,41 @@ public sealed class InstallationModsLaunchPreparerTests : IDisposable {
     [InlineData("Other", "error")]
     [InlineData("Other", "throw-cancel")]
     public async Task AsyncDllPreparationKeepsInstallationManagerAndDoesNotUseCliProfiles(string? suffix, string outcome) {
+        var common = _other with {
+            Info = _other.Info with {
+                RepoUrl = "https://github.com/Chiv2-Community/Unchained-Mods",
+                Name = "Unchained-Mods"
+            }
+        };
+        await _registry.AddRelease(common, Path.Combine(_root, "payload.pak"));
         var manager = Startup();
         await manager.UpdateModsList();
-        var initialPlan = PakLaunchPlan.Create(manager);
-        PakLaunchPlan? installedPlan = null;
-        PakLaunchPlan? dllPlan = null;
+        manager.EnableModRelease(ReleaseCoordinates.FromRelease(_other));
         var assets = new ProfileAssetPaths(suffix ?? "unchained", _root);
         using var profileLease = assets.AcquireLease();
         var plugins = Path.GetFullPath(Path.Combine(_root, FilePaths.PluginDir));
-        var release = new UnchainedLauncher.Core.Services.Dlls.DllRelease("org", "plugin", "1.0.0",
-            "https://example.test/plugin.dll", Convert.ToHexString(System.Security.Cryptography.SHA256.HashData([1, 2, 3])).ToLowerInvariant(), 3);
-        var cache = Path.Combine(assets.DllCache, release.Sha256, "plugin.dll");
-        Directory.CreateDirectory(Path.GetDirectoryName(cache)!);
-        File.WriteAllBytes(cache, [1, 2, 3]);
-        using var http = new HttpClient();
-        var dll = UnchainedLauncher.Core.Services.Dlls.DllManager.CreateForLaunch(
-            plugins, [release], [release], http, () => (dllPlan = PakLaunchPlan.Create(manager)).Releases, assets.DllCache);
-        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var finish = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        Exception error = outcome == "throw-cancel" ? new OperationCanceledException("original cancellation")
-            : new InvalidOperationException("original DLL error");
-        IChivalry2LaunchPreparer<LaunchOptions> plugin = new CallbackPreparer(async options => {
-            entered.SetResult();
-            await finish.Task;
-            if (outcome is "error" or "throw-cancel") throw error;
-            if (outcome == "cancel") return Option<LaunchOptions>.None;
-            manager.EnableModRelease(ReleaseCoordinates.FromRelease(_other));
-            return await new DllLaunchPreparer(dll, _dialogue.Object).PrepareLaunch(options);
-        });
+        var release = new DllRelease("Chiv2-Community", "UnchainedPlugin", "1.0.0",
+            "https://example.test/plugin.dll", Convert.ToHexString(SHA256.HashData([1, 2, 3])).ToLowerInvariant(), 3);
+        var handler = new GatedDllHandler(release, outcome);
+        using var http = new HttpClient(handler);
+        DllManager dll = null!;
+        dll = new DllManager(plugins, Path.Combine(_root, "dll-state.json"), http,
+            server => PakLaunchPlan.Create(manager, plugins: dll, server: server).Releases,
+            () => ["https://registry.test/dll_db"], assets.DllCache);
+        await dll.RefreshAsync();
         var settings = Mock.Of<IUnmanagedPakSettings>(s => s.AlwaysKeepUnmanagedPaks && s.AutomaticallyDownloadPakDependencies);
-        IChivalry2LaunchPreparer<LaunchOptions> installer = new Chivalry2ModsInstaller(manager, _dialogue.Object, settings,
-            (roots, options) => {
-                installedPlan = PakLaunchPlan.Create(manager, roots: roots);
-                dll.ValidatePakPlan(installedPlan, options.ServerLaunchOptions.IsSome);
-                return installedPlan;
-            });
-        var pending = plugin.AndThen(installer.Sub(SigPreparer.CreateForProfile(manager.PakDir, _dialogue.Object)))
-            .PrepareLaunch(Options(suffix));
+        var installer = new Chivalry2ModsInstaller(manager, _dialogue.Object, settings, dll);
+        var pending = installer.PrepareLaunch(Options(suffix) with { CheckForDependencyUpdates = true });
         try {
-            await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            await handler.Entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
             Assert.Empty(Owned(manager));
             Assert.Single(Directory.GetFiles(Paks, "*.pak"));
             Assert.False(Directory.Exists(assets.Paks));
-            finish.SetResult();
-            if (outcome is "error" or "throw-cancel")
-                Assert.Same(error, await Assert.ThrowsAnyAsync<Exception>(() => pending));
-            else Assert.Equal(outcome == "success", (await pending).IsSome);
+            handler.Finish.SetResult();
+            Assert.Equal(outcome == "success", (await pending).IsSome);
             if (outcome == "success") {
-                Assert.NotSame(initialPlan, installedPlan);
-                Assert.Same(dllPlan, installedPlan);
-                Assert.Same(installedPlan, PakLaunchPlan.Create(manager));
-                Assert.Equal(ReleaseCoordinates.FromRelease(_other), Assert.Single(Owned(manager)).Coordinates);
+                Assert.Equal(new[] { ReleaseCoordinates.FromRelease(common), ReleaseCoordinates.FromRelease(_other) }.Order(),
+                    Owned(manager).Select(pak => pak.Coordinates).Order());
                 AssertDurable(manager);
                 var injection = dll.OpenForInjection();
                 try {
@@ -131,21 +117,35 @@ public sealed class InstallationModsLaunchPreparerTests : IDisposable {
                 finally { foreach (var file in injection) file.Dispose(); }
             }
             else {
-                Assert.Null(installedPlan);
                 Assert.Empty(Owned(manager));
                 Assert.False(Directory.Exists(plugins));
             }
             AssertUnknown();
         }
         finally {
-            finish.TrySetResult();
+            handler.Finish.TrySetResult();
             try { await pending; } catch { }
         }
     }
 
-    private sealed class CallbackPreparer(Func<LaunchOptions, Task<Option<LaunchOptions>>> prepare)
-        : IChivalry2LaunchPreparer<LaunchOptions> {
-        public Task<Option<LaunchOptions>> PrepareLaunch(LaunchOptions options) => prepare(options);
+    private sealed class GatedDllHandler(DllRelease release, string outcome) : HttpMessageHandler {
+        public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Finish { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) {
+            if (request.RequestUri!.AbsolutePath.EndsWith("/plugin_list_index.txt"))
+                return new HttpResponseMessage(HttpStatusCode.NotFound) { RequestMessage = request };
+            if (request.RequestUri.AbsolutePath.EndsWith("/index.json"))
+                return new HttpResponseMessage(HttpStatusCode.OK) {
+                    RequestMessage = request,
+                    Content = new StringContent(JsonSerializer.Serialize(new[] { release }))
+                };
+            Entered.SetResult();
+            await Finish.Task.WaitAsync(cancellationToken);
+            if (outcome == "error") throw new HttpRequestException("DLL download failed.");
+            if (outcome == "cancel") throw new TaskCanceledException("DLL download cancelled.");
+            if (outcome == "throw-cancel") throw new OperationCanceledException("DLL download cancelled.");
+            return new HttpResponseMessage(HttpStatusCode.OK) { RequestMessage = request, Content = new ByteArrayContent([1, 2, 3]) };
+        }
     }
 
     [Theory]

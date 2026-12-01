@@ -16,7 +16,7 @@ internal static class PakReleaseRecovery {
             using var cache = new PakReadCache(paks.DirPath);
             known = known.ToList();
             void PreparePlan(IReadOnlyList<Release> detected) {
-                // A recovery choice authorizes file ownership, not additional CLI requests.
+                // Recovery authorizes ownership, not changes to an isolated request's roots.
                 if (paks.Isolated) {
                     requested = resolvePlan?.Invoke(requested) ?? requested;
                     return;

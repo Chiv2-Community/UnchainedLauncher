@@ -11,14 +11,13 @@ using UnchainedLauncher.Core.Utilities;
 namespace UnchainedLauncher.Core.Services.Processes.Chivalry.LaunchPreparers {
     using static LanguageExt.Prelude;
 
-    public sealed record PreparedProfile(LaunchOptions Options, DllManager? Dlls);
+    public sealed record PreparedLaunch(LaunchOptions Options, DllManager? Dlls);
 
     public class Chivalry2ModsInstaller : IChivalry2LaunchPreparer<LaunchOptions> {
         private static readonly HttpClient Client = new() { Timeout = TimeSpan.FromMinutes(5) };
         private readonly ILog _logger = LogManager.GetLogger(typeof(Chivalry2ModsInstaller));
         private readonly IUserDialogueSpawner _userDialogueSpawner;
         private readonly IUnmanagedPakSettings? _settings;
-        private readonly Func<IReadOnlyList<Release>, LaunchOptions, PakLaunchPlan>? _preparePlan;
         private IModManager _modManager { get; }
         private readonly string? _pluginDirectory;
         private readonly string? _dllCache;
@@ -26,12 +25,10 @@ namespace UnchainedLauncher.Core.Services.Processes.Chivalry.LaunchPreparers {
         private readonly CancellationToken _token;
         private readonly DllManager? _plugins;
 
-        public Chivalry2ModsInstaller(IModManager modManager, IUserDialogueSpawner dialogueSpawner, IUnmanagedPakSettings? settings = null,
-            Func<IReadOnlyList<Release>, LaunchOptions, PakLaunchPlan>? preparePlan = null) {
+        public Chivalry2ModsInstaller(IModManager modManager, IUserDialogueSpawner dialogueSpawner, IUnmanagedPakSettings? settings = null) {
             _modManager = modManager;
             _userDialogueSpawner = dialogueSpawner;
             _settings = settings;
-            _preparePlan = preparePlan;
         }
 
         public Chivalry2ModsInstaller(IModManager modManager, IUserDialogueSpawner dialogueSpawner,
@@ -60,12 +57,12 @@ namespace UnchainedLauncher.Core.Services.Processes.Chivalry.LaunchPreparers {
             }
         }
 
-        public async Task<PreparedProfile?> PrepareAsync(LaunchOptions options) {
+        public async Task<PreparedLaunch?> PrepareAsync(LaunchOptions options) {
             _token.ThrowIfCancellationRequested();
             DllManager? plugins = _plugins;
             ResolvedDependencies? resolved = null;
             if (plugins != null) {
-                await new DllLaunchPreparer(plugins, _userDialogueSpawner).RefreshSelectionsAsync(options);
+                await RefreshPluginSelectionsAsync(plugins, options);
                 options = options with {
                     EnabledReleases = _modManager.EnabledModReleaseCoordinates.ToArray(),
                     EnabledDlls = plugins.GetEnabledReleases(options.ServerLaunchOptions.IsSome)
@@ -105,7 +102,7 @@ namespace UnchainedLauncher.Core.Services.Processes.Chivalry.LaunchPreparers {
                     _modManager.Mods.SelectMany(mod => mod.Releases), _userDialogueSpawner, adopted, _settings?.AlwaysKeepUnmanagedPaks == true,
                     roots => releasesToInstall = plugins != null
                         ? (resolved = ResolveTargets(options, plugins, roots)).Paks
-                        : (_preparePlan?.Invoke(roots, options) ?? PakLaunchPlan.Create(_modManager, includeDependencies, roots)).Releases)) return null;
+                        : PakLaunchPlan.Create(_modManager, includeDependencies, roots).Releases)) return null;
                 _token.ThrowIfCancellationRequested();
                 foreach (var release in adopted) _modManager.EnableModRelease(ReleaseCoordinates.FromRelease(release));
                 Func<Release, bool>? allowDownload = null;
@@ -134,12 +131,27 @@ namespace UnchainedLauncher.Core.Services.Processes.Chivalry.LaunchPreparers {
                 _token.ThrowIfCancellationRequested();
                 if (plugins != null &&
                     (await SigPreparer.CreateForProfile(_modManager.PakDir, _userDialogueSpawner).PrepareLaunch(Unit.Default)).IsNone) return null;
-                return new PreparedProfile(options, plugins);
+                return new PreparedLaunch(options, plugins);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
                 _logger.Error("Failed to persist mod ownership.", ex);
                 _userDialogueSpawner.DisplayMessage($"Could not save mod ownership. Launch cancelled; retry after resolving file permissions or disk space.\n{ex.Message}");
                 return null;
+            }
+        }
+
+        private async Task RefreshPluginSelectionsAsync(DllManager plugins, LaunchOptions options) {
+            if (!options.CheckForDependencyUpdates) return;
+            try { await plugins.RefreshAsync(); }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException) {
+                _logger.Warn("DLL refresh unavailable; retaining cached approvals.", ex);
+            }
+            foreach (var (current, latest) in plugins.GetUpdateCandidates(options.ServerLaunchOptions.IsSome, options.AllowUnstablePluginReleases)) {
+                var update = new DependencyUpdate(latest.EffectiveFileName, current.Version, latest.Version,
+                    latest.GithubReleaseUrl, latest.Info?.Description ?? "Native plugin");
+                if (_userDialogueSpawner.DisplayUpdateMessage("Update plugin", $"Would you like to update {latest.Info?.Name ?? latest.Id}?",
+                    "yes", "no", null, update) == UserDialogueChoice.Yes)
+                    plugins.SetEnabled(latest, true);
             }
         }
 

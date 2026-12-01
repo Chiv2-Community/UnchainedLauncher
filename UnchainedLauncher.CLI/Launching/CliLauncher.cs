@@ -36,7 +36,9 @@ internal static class CliLauncher {
             var launch = request.ToLaunchOptions();
             var inputs = await LaunchInputs.FromRequestAsync(manager, launch, request.InstancePaths.Plugins,
                 cancellationToken, cacheDirectory: request.InstancePaths.DllCache);
-            var result = await new Chivalry2ModsInstaller(manager, new ConsoleDialogue(), inputs.Dlls)
+            var unmanagedDlls = new UnmanagedDllPreparer(request.InstancePaths.Plugins,
+                options.UnsafeLoadAllDlls, new ConsoleDialogue(), inputs.Dlls);
+            var result = await new Chivalry2ModsInstaller(manager, new ConsoleDialogue(), inputs.Dlls, unmanagedDlls)
                 .PrepareAsync(inputs.Options, cancellationToken)
                 ?? throw new InvalidOperationException("Launch preparation was cancelled.");
             if (options.Platform == InstallationType.Steam) {
@@ -45,7 +47,7 @@ internal static class CliLauncher {
             }
             var prepared = await new Chivalry2IniPreparer(new ConsoleDialogue())
                 .PrepareAsync(result.Options, cancellationToken);
-            var injector = new DllInjector(result.Dlls!, request.InstancePaths.Plugins, options.UnsafeLoadAllDlls);
+            var injector = new DllInjector(result.Dlls!, unmanagedDlls);
             if (options.Proton != null) {
                 return await ProtonGameLauncher.LaunchAsync(request, prepared,
                     injector.GetProtonDlls(prepared.ServerLaunchOptions.IsSome), cancellationToken);

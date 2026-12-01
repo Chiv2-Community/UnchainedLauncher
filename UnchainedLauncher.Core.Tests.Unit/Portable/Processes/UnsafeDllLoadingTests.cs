@@ -1,5 +1,7 @@
 using System.CommandLine;
 using UnchainedLauncher.Core.Services.Processes;
+using UnchainedLauncher.Core.Services.Processes.Chivalry.LaunchPreparers;
+using UnchainedLauncher.Core.Tests.Unit.Portable.Paks;
 
 namespace UnchainedLauncher.Core.Tests.Unit.Portable.Processes;
 
@@ -30,14 +32,17 @@ public sealed class UnsafeDllLoadingTests : IDisposable {
     }
 
     [Fact]
-    public void DefaultInjectionSelectsOnlyRequiredPluginAndUnsafeSelectsAllRecursiveDlls() {
+    public void UnsafeInjectionRequiresSeparateConsent() {
         var nested = Path.Combine(_directory, "nested");
         Directory.CreateDirectory(nested);
         foreach (var file in new[] { "UnchainedPlugin.dll", "Unexpected.dll", "not-a-dll.txt", "nested/Other.DLL" })
             File.WriteAllText(Path.Combine(_directory, file), "not executed");
-        Assert.Empty(new DllInjector(_directory).GetDllPaths());
-        Assert.Equal(3, new DllInjector(_directory, unsafeLoadAllDlls: true).GetDllPaths().Count());
-        Assert.Empty(new DllInjector(Path.Combine(_directory, "missing")).GetDllPaths());
+        Assert.Empty(new DllInjector().GetDllPaths());
+        var unmanaged = new UnmanagedDllPreparer(_directory, true, new InventoryDialogue(allowRecovery: true));
+        var injector = new DllInjector(unmanagedDlls: unmanaged);
+        Assert.Empty(injector.GetDllPaths());
+        Assert.True(unmanaged.Prepare());
+        Assert.Equal(3, injector.GetDllPaths().Count());
     }
 
     [Theory]

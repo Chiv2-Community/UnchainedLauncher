@@ -35,7 +35,7 @@ public sealed class DllSelectionRefreshTests {
             var handler = new Handler { Json = JsonSerializer.Serialize(new[] { release }) };
             using var http = new HttpClient(handler);
             var manager = new DllManager(Path.Combine(directory, "Plugins"), Path.Combine(directory, "state.json"), http);
-            var dialogue = new RecordingDialogue();
+            var dialogue = new RecordingDialogue(allowProgress: true);
             var vm = new DllManagerVM(manager, dialogue: dialogue);
             await vm.Refresh();
             Assert.Single(vm.Plugins).EnableOrDisable(); // Disable the initially enabled core plugin.

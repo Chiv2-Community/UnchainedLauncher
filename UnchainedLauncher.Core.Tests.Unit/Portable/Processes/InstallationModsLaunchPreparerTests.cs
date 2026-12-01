@@ -11,10 +11,9 @@ using UnchainedLauncher.Core.Services.Mods.Registry;
 using UnchainedLauncher.Core.Services.Processes.Chivalry;
 using UnchainedLauncher.Core.Services.Processes.Chivalry.LaunchPreparers;
 using UnchainedLauncher.Core.Utilities;
-using UnchainedLauncher.GUI.Services;
 using Xunit;
 
-namespace UnchainedLauncher.GUI.Tests.Unit;
+namespace UnchainedLauncher.Core.Tests.Unit.Portable.Processes;
 
 // GUI paks belong to the installation, not to the launch's Saved profile.
 public sealed class InstallationModsLaunchPreparerTests : IDisposable {

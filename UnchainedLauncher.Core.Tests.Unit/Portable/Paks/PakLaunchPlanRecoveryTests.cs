@@ -8,7 +8,7 @@ using UnchainedLauncher.Core.Services.Processes.Chivalry;
 using UnchainedLauncher.Core.Services.Processes.Chivalry.LaunchPreparers;
 using UnchainedLauncher.Core.Utilities;
 
-namespace UnchainedLauncher.GUI.Tests.Unit;
+namespace UnchainedLauncher.Core.Tests.Unit.Portable.Paks;
 
 public sealed class PakLaunchPlanRecoveryTests : IDisposable {
     private readonly string _directory = Path.Combine(Path.GetTempPath(), "pak-plan-recovery-" + Guid.NewGuid().ToString("N"));

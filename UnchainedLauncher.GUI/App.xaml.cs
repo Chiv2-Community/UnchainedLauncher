@@ -172,13 +172,12 @@ namespace UnchainedLauncher.GUI {
             var registryWindowViewModel = new RegistryWindowVM(modRegistry, registryWindowService);
             var settingsViewModel = InitializeSettingsViewModel(installationFinder, installer, launcherReleaseLocator, registryWindowViewModel, registryWindowService, modManager, userDialogueSpawner);
             var assets = new ProfileAssetPaths(ProfileAssetPaths.SharedSuffix);
-            DllManager dllManager = null!;
-            dllManager = new DllManager(
+            var dllManager = new DllManager(
                 FilePaths.PluginDir,
-                FilePaths.DllManagerConfigPath, new HttpClient(), server => PakLaunchPlan.Create(modManager,
-                    settingsViewModel.AutomaticallyDownloadPakDependencies, plugins: dllManager, server: server).Releases,
+                FilePaths.DllManagerConfigPath, new HttpClient(), () => LaunchDependencies.SelectedPaks(modManager),
                 () => modRegistry.ModRegistries.OfType<GithubModRegistry>()
-                    .Select(registry => registry.DllDatabaseUrl).ToArray(), assets.DllCache);
+                    .Select(registry => registry.DllDatabaseUrl).ToArray(), assets.DllCache,
+                () => !settingsViewModel.AutomaticallyDownloadPakDependencies);
 
             var dllManagerViewModel = new DllManagerVM(dllManager, settingsViewModel, userDialogueSpawner);
             await dllManagerViewModel.RefreshCommand.ExecuteAsync(null);
@@ -205,7 +204,16 @@ namespace UnchainedLauncher.GUI {
             var prepareSavedPaks = checkpoint.AndThen(new SavedPaksPreparer(modManager.PakDir, userDialogueSpawner));
 
             IChivalry2LaunchPreparer<LaunchOptions> modInstaller =
-                new Chivalry2ModsInstaller(modManager, userDialogueSpawner, settingsViewModel, dllManager);
+                Chivalry2LaunchPreparer.Create<LaunchOptions>(async options => {
+                    try {
+                        return LanguageExt.Prelude.Some(await LaunchInputs.FromSavedAsync(modManager, dllManager,
+                            settingsViewModel, userDialogueSpawner, options));
+                    }
+                    catch (Exception ex) {
+                        userDialogueSpawner.DisplayMessage($"Mod preparation failed: {ex.Message}");
+                        return LanguageExt.Option<LaunchOptions>.None;
+                    }
+                }).AndThen(new Chivalry2ModsInstaller(modManager, userDialogueSpawner, dllManager));
 
             var vanillaLauncher = new Chivalry2Launcher(
                 prepareSavedPaks.AndThen(noSigLaunchPreparer.IgnoreOptions<LaunchOptions>()),

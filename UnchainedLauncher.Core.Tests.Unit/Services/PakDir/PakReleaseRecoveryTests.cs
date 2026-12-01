@@ -372,7 +372,8 @@ public class PakReleaseRecoveryTests : IDisposable {
         Option<LaunchOptions> prepared;
         SynchronizationContext.SetSynchronizationContext(new ImmediateContext());
         try {
-            prepared = await new Chivalry2ModsInstaller(manager, dialogue.Object, settings.Object).PrepareLaunch(options);
+            prepared = await new Chivalry2ModsInstaller(manager, dialogue.Object)
+                .PrepareLaunch(LaunchInputs.WithPakSettings(options, settings.Object));
         }
         finally {
             SynchronizationContext.SetSynchronizationContext(previousContext);

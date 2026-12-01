@@ -48,8 +48,9 @@ public sealed class DllSelectionRefreshTests {
             };
             var paks = Directory.CreateDirectory(Path.Combine(directory, "paks")).FullName;
             var mods = new ModManager(new AggregateModRegistry(), new PakDir(paks, []), []);
-            var preparer = new Chivalry2ModsInstaller(mods, dialogue, new DevelopmentSettings(), manager);
+            var preparer = new Chivalry2ModsInstaller(mods, dialogue, manager);
             var options = new LaunchOptions([], Option<string>.None, "", true, false, Option<string>.None, Option<ServerLaunchOptions>.None);
+            options = await LaunchInputs.FromSavedAsync(mods, manager, new DevelopmentSettings(), dialogue, options);
             Assert.True((await preparer.PrepareLaunch(options)).IsSome);
             if (change != "revoked") Assert.NotSame(oldCard.AvailableVersions[0].Release, Assert.Single(manager.Releases));
             oldCard.EnableOrDisable();

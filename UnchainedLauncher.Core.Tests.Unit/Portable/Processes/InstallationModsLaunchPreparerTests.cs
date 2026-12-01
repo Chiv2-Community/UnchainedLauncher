@@ -52,9 +52,9 @@ public sealed class InstallationModsLaunchPreparerTests : IDisposable {
     private async Task<bool> Prepare(ModManager manager, string? suffix) {
         Assert.False((await manager.UpdateModsList()).HasErrors);
         var settings = Mock.Of<IUnmanagedPakSettings>(s => s.AlwaysKeepUnmanagedPaks && s.AutomaticallyDownloadPakDependencies);
-        IChivalry2LaunchPreparer<LaunchOptions> installer = new Chivalry2ModsInstaller(manager, _dialogue.Object, settings);
+        IChivalry2LaunchPreparer<LaunchOptions> installer = new Chivalry2ModsInstaller(manager, _dialogue.Object);
         return (await installer
-            .Sub(SigPreparer.Create(manager.PakDir, _dialogue.Object)).PrepareLaunch(Options(suffix))).IsSome;
+            .Sub(SigPreparer.Create(manager.PakDir, _dialogue.Object)).PrepareLaunch(LaunchInputs.WithPakSettings(Options(suffix), settings))).IsSome;
     }
     private ManagedPak[] Owned(ModManager manager) => ((PakDir)manager.PakDir).ManagedPaks.ToArray();
     private void AssertUnknown() {
@@ -91,12 +91,17 @@ public sealed class InstallationModsLaunchPreparerTests : IDisposable {
         using var http = new HttpClient(handler);
         DllManager dll = null!;
         dll = new DllManager(plugins, Path.Combine(_root, "dll-state.json"), http,
-            server => PakLaunchPlan.Create(manager, plugins: dll, server: server).Releases,
+            () => LaunchDependencies.SelectedPaks(manager),
             () => ["https://registry.test/dll_db"], assets.DllCache);
         await dll.RefreshAsync();
         var settings = Mock.Of<IUnmanagedPakSettings>(s => s.AlwaysKeepUnmanagedPaks && s.AutomaticallyDownloadPakDependencies);
-        var installer = new Chivalry2ModsInstaller(manager, _dialogue.Object, settings, dll);
-        var pending = installer.PrepareLaunch(Options(suffix) with { CheckForDependencyUpdates = true });
+        var installer = new Chivalry2ModsInstaller(manager, _dialogue.Object, dll);
+        var pending = PrepareSaved();
+        async Task<Option<LaunchOptions>> PrepareSaved() {
+            var inputs = await LaunchInputs.FromSavedAsync(manager, dll, settings, _dialogue.Object,
+                Options(suffix) with { CheckForDependencyUpdates = true });
+            return await installer.PrepareLaunch(inputs);
+        }
         try {
             await handler.Entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
             Assert.Empty(Owned(manager));

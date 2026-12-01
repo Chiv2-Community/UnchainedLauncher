@@ -10,10 +10,10 @@ using UnchainedLauncher.Core.Utilities;
 
 namespace UnchainedLauncher.Core.Tests.Unit.Portable.Paks;
 
-public sealed class PakLaunchPlanRecoveryTests : IDisposable {
+public sealed class LaunchDependenciesRecoveryTests : IDisposable {
     private readonly string _directory = Path.Combine(Path.GetTempPath(), "pak-plan-recovery-" + Guid.NewGuid().ToString("N"));
 
-    public PakLaunchPlanRecoveryTests() => Directory.CreateDirectory(_directory);
+    public LaunchDependenciesRecoveryTests() => Directory.CreateDirectory(_directory);
     public void Dispose() => Directory.Delete(_directory, true);
 
     [Theory]
@@ -34,7 +34,7 @@ public sealed class PakLaunchPlanRecoveryTests : IDisposable {
         var registry = new AggregateModRegistry();
         var paks = new PakDir(_directory, []);
         var manager = new ModManager(registry, paks, [ReleaseCoordinates.FromRelease(latest)], [new Mod(latest.Info, [latest, old])]);
-        var before = PakLaunchPlan.Create(manager);
+        var before = LaunchDependencies.Resolve(manager, TestLaunch.Server);
         var dialogue = new Mock<IUserDialogueSpawner>();
         dialogue.Setup(d => d.DisplayProgress(It.IsAny<MemoryProgress>())).Returns(() => { });
         dialogue.Setup(d => d.DisplayUpdateMessage(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(),
@@ -44,20 +44,19 @@ public sealed class PakLaunchPlanRecoveryTests : IDisposable {
         var options = new LaunchOptions([], "", "", false, false, Prelude.None, Prelude.None);
         Assert.Equal(graph == "valid", (await installer.PrepareLaunch(options)).IsSome);
         if (graph == "valid") {
-            var after = PakLaunchPlan.Create(manager);
-            Assert.NotSame(before, after);
-            Assert.Equal([old], after.Releases);
+            var after = LaunchDependencies.Resolve(manager, TestLaunch.Server);
+            Assert.Equal([old], after.Paks);
             Assert.Equal(ReleaseCoordinates.FromRelease(old), Assert.Single(manager.EnabledModReleaseCoordinates));
             Assert.Single(paks.ManagedPaks);
             Assert.Equal("old approved bytes", File.ReadAllText(Path.Combine(_directory, paks.ManagedPaks.Single().PakFileName)));
-            Assert.Same(after, PakLaunchPlan.Create(manager));
+            Assert.Equal(after.Paks, LaunchDependencies.Resolve(manager, TestLaunch.Server).Paks);
         }
         else {
             Assert.Equal("old approved bytes", File.ReadAllText(source));
             Assert.Empty(paks.ManagedPaks);
             Assert.Equal(ReleaseCoordinates.FromRelease(latest), Assert.Single(manager.EnabledModReleaseCoordinates));
             Assert.Equal([source], Directory.GetFiles(_directory, "*.pak"));
-            if (graph == "cancel") Assert.Same(before, PakLaunchPlan.Create(manager));
+            if (graph == "cancel") Assert.Equal(before.Paks, LaunchDependencies.Resolve(manager, TestLaunch.Server).Paks);
         }
     }
 }

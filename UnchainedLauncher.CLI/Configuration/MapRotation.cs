@@ -2,7 +2,6 @@ using StructuredINI;
 using System.ComponentModel.DataAnnotations;
 using System.Globalization;
 using System.Text.RegularExpressions;
-using UnchainedLauncher.CLI.Launching;
 using YamlDotNet.Core;
 using YamlDotNet.Core.Events;
 using YamlDotNet.Serialization;
@@ -58,14 +57,8 @@ internal sealed record MapRotation(IReadOnlyList<string> Maps, int StartIndex) {
         return new MapRotation(maps.ToArray(), index);
     }
 
-    internal void Apply(string directory) {
-        var writer = new StructuredINIWriter();
-        BufferInto(writer);
-        IniPatches.Write(directory, new(StringComparer.OrdinalIgnoreCase) { ["Game"] = writer });
-    }
-
     internal void BufferInto(StructuredINIWriter writer) {
-        var values = IniPatches.Array("MapList", Maps)
+        var values = IniArrayCommands.Replace("MapList", Maps)
             .Append(KeyValuePair.Create("MapListIndex", StartIndex.ToString(CultureInfo.InvariantCulture)));
         writer.MergeSection("/Script/TBL.TBLGameMode", values);
     }

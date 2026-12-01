@@ -4,7 +4,6 @@ using System.Collections;
 using System.Globalization;
 using System.Reflection;
 using System.Text.RegularExpressions;
-using UnchainedLauncher.CLI.Launching;
 using UnchainedLauncher.Core.INIModels;
 using UnchainedLauncher.Core.Services.Processes.Chivalry;
 
@@ -160,10 +159,6 @@ internal sealed class IniOverrides {
             throw new ArgumentException($"Invalid INI {kind} name.");
     }
 
-    internal void Apply(string directory) {
-        IniPreparation.Apply(ToPreparation(directory));
-    }
-
     internal IniPreparationOptions ToPreparation(string directory) {
         var files = new Dictionary<string, StructuredINIWriter>(StringComparer.OrdinalIgnoreCase);
         BufferInto(files);
@@ -186,7 +181,7 @@ internal sealed class IniOverrides {
             if (!files.TryGetValue(file.Key, out var writer)) files[file.Key] = writer = new StructuredINIWriter();
             foreach (var section in file.GroupBy(entry => entry.Section, StringComparer.OrdinalIgnoreCase)) {
                 var lines = section.SelectMany(entry => entry.Array
-                    ? IniPatches.Array(entry.Key, entry.Values)
+                    ? IniArrayCommands.Replace(entry.Key, entry.Values)
                     : [KeyValuePair.Create(entry.Key, entry.Values[0])]);
                 writer.MergeSection(section.Key, lines);
             }

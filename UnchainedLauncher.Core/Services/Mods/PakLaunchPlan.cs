@@ -47,9 +47,8 @@ public sealed class PakLaunchPlan {
             if (group.Select(release => release.Tag).Distinct().Count() != 1)
                 throw new ArgumentException("Dependency resolution selected conflicting versions of a mod.");
         }
-        IReadOnlyList<Release> resolved;
+        var requested = roots.Select(ReleaseCoordinates.FromRelease).ToList();
         if (includeDependencies) {
-            var requested = roots.Select(ReleaseCoordinates.FromRelease).ToList();
             var common = manager.GetLatestRelease(CommonMods.UnchainedMods);
             if (common.IsSome) {
                 var coordinate = ReleaseCoordinates.FromRelease(common.IfNone(() => throw new InvalidOperationException()));
@@ -57,40 +56,13 @@ public sealed class PakLaunchPlan {
                     throw new ArgumentException("Dependency resolution selected conflicting versions of Unchained-Mods.");
                 if (!requested.Any(root => root.Matches(CommonMods.UnchainedMods))) requested.Add(coordinate);
             }
-            requested = requested.OrderBy(root => root.Matches(CommonMods.UnchainedMods) ? "" : root.ToString(), StringComparer.Ordinal).ToList();
-            var rootCoordinates = roots.Select(ReleaseCoordinates.FromRelease).ToHashSet();
-            var current = metadata.Where(release => !rootCoordinates.Contains(ReleaseCoordinates.FromRelease(release))).Concat(roots).ToArray();
-            resolved = DependencyResolver.Resolve(current, dlls, requested, selectedDlls,
-                new(AutomaticallyEnableDllDependencies: false), server, cancellationToken: cancellationToken).Paks;
         }
-        else {
-            // Legacy GUI development mode deliberately leaves absent pak dependencies
-            // to unmanaged files. It installs only the explicit roots; it is not resolution.
-            var selected = roots.DistinctBy(ModIdentifier.FromRelease).ToDictionary(ModIdentifier.FromRelease);
-            var ordered = new List<Release>();
-            var visited = new HashSet<ModIdentifier>();
-            var visiting = new HashSet<ModIdentifier>();
-            foreach (var id in selected.Keys.OrderBy(id => id.ToString(), StringComparer.Ordinal)) Visit(id);
-            resolved = ordered;
-
-            void Visit(ModIdentifier id) {
-                cancellationToken.ThrowIfCancellationRequested();
-                if (visited.Contains(id)) return;
-                if (!visiting.Add(id)) throw new InvalidOperationException($"Mod dependencies contain a cycle: {id}");
-                var release = selected[id];
-                foreach (var dependency in release.Info.EffectiveModDependencies) {
-                    var dependencyId = ModIdentifier.FromDependency(dependency);
-                    if (!selected.TryGetValue(dependencyId, out var target)) continue;
-                    if (dependency.Version != "*" && (target.Version == null ||
-                        !PluginInfo.MatchesVersion(target.Version.ToString(), dependency.Version)))
-                        throw new InvalidOperationException($"Incompatible pak dependency: {dependencyId}");
-                    Visit(dependencyId);
-                }
-                visiting.Remove(id);
-                visited.Add(id);
-                ordered.Add(release);
-            }
-        }
+        requested = requested.OrderBy(root => root.Matches(CommonMods.UnchainedMods) ? "" : root.ToString(), StringComparer.Ordinal).ToList();
+        var rootCoordinates = roots.Select(ReleaseCoordinates.FromRelease).ToHashSet();
+        var current = metadata.Where(release => !rootCoordinates.Contains(ReleaseCoordinates.FromRelease(release))).Concat(roots).ToArray();
+        var resolved = DependencyResolver.Resolve(current, dlls, requested, selectedDlls,
+            new(AutomaticallyEnablePakDependencies: includeDependencies, AutomaticallyEnableDllDependencies: false,
+                AllowUnmanagedPakDependencies: !includeDependencies), server, cancellationToken: cancellationToken).Paks;
         var plan = new PakLaunchPlan(resolved);
         cached.Value = new CacheEntry(identities, key, plan);
         return plan;

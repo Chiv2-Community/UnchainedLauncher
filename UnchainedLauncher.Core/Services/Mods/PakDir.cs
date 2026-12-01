@@ -15,6 +15,7 @@ namespace UnchainedLauncher.Core.Services.Mods {
         public string DirPath { get; }
         public string? DefaultSigPath { get; }
         public string? CachePath { get; }
+        public bool Isolated { get; }
         private readonly CancellationToken _cancellationToken;
 
         private const string BasePakFileName = "pakchunk0-WindowsNoEditor.pak";
@@ -86,10 +87,11 @@ namespace UnchainedLauncher.Core.Services.Mods {
         }
 
         public PakDir(string dirPath, IEnumerable<ManagedPak> managedPaks, string? defaultSigPath = null, string? cachePath = null,
-            CancellationToken cancellationToken = default) {
+            CancellationToken cancellationToken = default, bool isolated = false) {
             DirPath = dirPath;
             DefaultSigPath = defaultSigPath;
             CachePath = cachePath;
+            Isolated = isolated;
             _cancellationToken = cancellationToken;
             _managedPaks = managedPaks.ToList();
             SynchronizeWithDir();

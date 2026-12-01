@@ -273,6 +273,8 @@ public class AvailableModsAndMapsService : IDisposable {
 
     private Task RequestRefresh() {
         var version = ++_refreshVersion;
+        if (_observedLocalPaks.Count == 0 && !_modManager.Mods.Any())
+            return _pendingRefresh = RefreshRegistryCatalogAsync(version);
         try {
             var directory = _modManager.PakDir.DirPath;
             var options = _modScanTab.LoadedConfig ?? GameScanOptions.Chivalry2;

@@ -47,18 +47,9 @@ public sealed class ModManagerPersistence {
 
     public void Save() {
         lock (_gate) {
-            Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
-            var temporary = _path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-            try {
-                using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None)) {
-                    stream.Write(Encoding.UTF8.GetBytes(Serialize()));
-                    stream.Flush(flushToDisk: true);
-                }
-                File.Move(temporary, _path, overwrite: true);
-                if (_manager.PakDir is PakDir paks)
-                    paks.Inventory.RetireLegacyChoices(LegacyOwnershipMigration.BackupRoot(_path));
-            }
-            finally { File.Delete(temporary); }
+            AtomicFile.WriteAllText(_path, Serialize());
+            if (_manager.PakDir is PakDir paks)
+                paks.Inventory.RetireLegacyChoices(LegacyOwnershipMigration.BackupRoot(_path));
         }
     }
 }

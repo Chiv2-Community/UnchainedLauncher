@@ -26,7 +26,7 @@ public static class Program {
             Console.Error.WriteLine("Tracking: https://github.com/Chiv2-Community/UnchainedLauncher/issues/149");
         }
         if (launch.Shared.UnsafeLoadAllDlls)
-            Console.Error.WriteLine("DANGER: explicitly enabled injection of ALL DLLs recursively in Plugins; arbitrary native code will execute in the game.");
+            Console.Error.WriteLine("DANGER: unsafe DLL loading enabled; separately approved unmanaged DLLs may execute arbitrary native code.");
         return ProtonRuntime.ConfigureAsync(launch, token);
     }
 

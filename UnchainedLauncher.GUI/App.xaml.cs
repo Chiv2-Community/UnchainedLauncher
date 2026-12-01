@@ -205,6 +205,8 @@ namespace UnchainedLauncher.GUI {
             IChivalry2LaunchPreparer<LaunchOptions> checkpoint = new SavePreferencesPreparer(SavePreferences, userDialogueSpawner);
             var prepareSavedPaks = checkpoint.AndThen(new SavedPaksPreparer(modManager.PakDir, userDialogueSpawner));
 
+            var unmanagedDlls = new UnmanagedDllConsent(FilePaths.PluginDir, _unsafeLoadAllDlls,
+                userDialogueSpawner, dllManager);
             IChivalry2LaunchPreparer<LaunchOptions> modInstaller =
                 Chivalry2LaunchPreparer.Create<LaunchOptions>(async options => {
                     try {
@@ -215,7 +217,7 @@ namespace UnchainedLauncher.GUI {
                         userDialogueSpawner.DisplayMessage($"Mod preparation failed: {ex.Message}");
                         return LanguageExt.Option<LaunchOptions>.None;
                     }
-                }).AndThen(new Chivalry2ModsInstaller(modManager, userDialogueSpawner, dllManager));
+                }).AndThen(new Chivalry2ModsInstaller(modManager, userDialogueSpawner, dllManager, unmanagedDlls));
 
             var vanillaLauncher = new Chivalry2Launcher(
                 prepareSavedPaks.AndThen(noSigLaunchPreparer.IgnoreOptions<LaunchOptions>()),
@@ -231,7 +233,7 @@ namespace UnchainedLauncher.GUI {
                 // don't shove dlls into processes that don't need them and cause crashes
                 new NullInjector(true)
 #else
-                new DllInjector(dllManager, FilePaths.PluginDir, _unsafeLoadAllDlls)
+                new DllInjector(dllManager, unmanagedDlls)
 #endif
             );
 

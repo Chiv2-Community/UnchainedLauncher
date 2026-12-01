@@ -84,7 +84,7 @@ public sealed class ProfileDllTests {
             Assert.False((await mods.UpdateModsList()).HasErrors);
             var downloads = new DownloadHandler([1, 2, 3]);
             using var client = new HttpClient(downloads);
-            Task<PreparedProfile?> Prepare(CliLaunchOptions request) =>
+            Task<PreparedLaunch?> Prepare(CliLaunchOptions request) =>
                 new Chivalry2ModsInstaller(request.InstancePaths.Plugins, mods, new ConsoleDialogue(),
                     client: client, cacheDirectory: request.InstancePaths.DllCache).PrepareAsync(request.ToLaunchOptions());
             var prepared = await Prepare(initial);

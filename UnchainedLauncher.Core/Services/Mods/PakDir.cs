@@ -625,12 +625,5 @@ namespace UnchainedLauncher.Core.Services.Mods {
             }, "Failed to reset managed paks");
         }
 
-        public Task<Either<IEnumerable<Error>, Unit>> DeleteOrphanedSigs() {
-            return RunFileOperation(() => GetSigFiles()
-                .Filter(p => !File.Exists(Path.ChangeExtension(p, ".pak")))
-                .Map(_deleteFile)
-                .BindLefts());
-        }
-
     }
 }

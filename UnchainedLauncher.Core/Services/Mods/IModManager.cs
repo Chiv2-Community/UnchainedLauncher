@@ -1,6 +1,5 @@
 using LanguageExt;
 using LanguageExt.Common;
-using log4net;
 using System.Collections.Immutable;
 using UnchainedLauncher.Core.JsonModels.ModMetadata;
 using UnchainedLauncher.Core.Services.Mods.Registry;
@@ -174,37 +173,15 @@ namespace UnchainedLauncher.Core.Services.Mods {
                 .Bind(x => x.Releases)
                 .Find(coordinates.Matches);
 
-        /// <summary>
-        /// Traverses all dependencies of the release associated with the provided coordinates
-        /// Returns a list of the found dependencies.
-        /// Always includes UnchainedMods if not already present in the dependency tree
-        /// (unless the mod itself is UnchainedMods).
-        /// TODO: Return a tree structure so you can tell which dependencies are associated with what. Maybe.
-        /// </summary>
-        /// <param name="modManager"></param>
-        /// <param name="coordinates"></param>
-        /// <returns></returns>
-        public static IEnumerable<Release> GetAllDependenciesForRelease(this IModManager modManager, ReleaseCoordinates coordinates) {
-            var allDependencies = modManager.AggregateUniqueDependencies(coordinates, ImmutableHashSet<Release>.Empty);
+        /// <summary>Best-effort UI preview using latest metadata, not launch dependency resolution.</summary>
+        public static IEnumerable<Release> PreviewPakDependencies(this IModManager modManager, Release release) {
+            var coordinates = ReleaseCoordinates.FromRelease(release);
+            var allDependencies = modManager.AggregatePreviewDependencies(coordinates, ImmutableHashSet<Release>.Empty);
             return modManager.EnsureUnchainedModsIncluded(allDependencies, coordinates);
         }
 
-        public static IEnumerable<Release> GetAllDependenciesForRelease(this IModManager modManager, Release release) =>
-            modManager.GetAllDependenciesForRelease(ReleaseCoordinates.FromRelease(release));
-
-        /// <summary>
-        /// Traverses all dependencies of the release associated with the provided release coordinates.
-        /// Ignores any dependencies contained in the 'existingDependencies' collection as well as their children,
-        /// and does not include them in the result.
-        /// Always includes UnchainedMods if not already present in the dependency tree
-        /// (unless the mod itself is UnchainedMods).
-        /// </summary>
-        /// <param name="modManager"></param>
-        /// <param name="coordinates"></param>
-        /// <param name="existingDependencies"></param>
-        /// <returns></returns>
-        public static IEnumerable<Release> GetNewDependenciesForRelease(this IModManager modManager, ReleaseCoordinates coordinates, IEnumerable<Release> existingDependencies) {
-            var allUnique = modManager.AggregateUniqueDependencies(
+        private static IEnumerable<Release> PreviewNewDependencies(this IModManager modManager, ReleaseCoordinates coordinates, IEnumerable<Release> existingDependencies) {
+            var allUnique = modManager.AggregatePreviewDependencies(
                 coordinates,
                 existingDependencies.ToImmutableHashSet()
             );
@@ -212,32 +189,13 @@ namespace UnchainedLauncher.Core.Services.Mods {
             return modManager.EnsureUnchainedModsIncluded(allUnique, coordinates);
         }
 
-        public static IEnumerable<ReleaseCoordinates> GetEnabledAndDependencies(this IModManager modManager, bool includeDependencies = true) {
-            var enabled =
-                modManager
-                    .GetEnabledAndDependencyReleases(includeDependencies)
-                    .Map(ReleaseCoordinates.FromRelease)
-                    .ToList();
-
-            // make sure unchained-mods always comes first
-            var installedUnchainedMods = enabled
-                .Filter(r => r.Matches(CommonMods.UnchainedMods))
-                .ToOption();
-
-            return installedUnchainedMods.Match(
-                r => enabled.Filter(release => !release.Matches(CommonMods.UnchainedMods)).Append(r),
-                () => enabled
-                );
-        }
-
         /// <summary>
         /// Best-effort UI projection; tolerates incomplete metadata and ignores version constraints.
         /// Launch preparation must use the shared dependency resolver instead.
         /// </summary>
-        public static IEnumerable<Release> GetEnabledAndDependencyReleases(this IModManager modManager, bool includeDependencies = true,
-            IEnumerable<Release>? roots = null) {
+        public static IEnumerable<Release> PreviewEnabledPakReleases(this IModManager modManager, bool includeDependencies = true) {
             var enabledModsWithDependencies =
-                (roots ?? modManager.GetEnabledModReleases())
+                modManager.GetEnabledModReleases()
                     .ToImmutableHashSet();
 
             if (!includeDependencies) return enabledModsWithDependencies;
@@ -245,7 +203,7 @@ namespace UnchainedLauncher.Core.Services.Mods {
             var enabledModsWithAllDependencies = enabledModsWithDependencies.Fold(
                 enabledModsWithDependencies,
                 (s, r) =>
-                    s.Union(modManager.GetNewDependenciesForRelease(r, s))
+                    s.Union(modManager.PreviewNewDependencies(ReleaseCoordinates.FromRelease(r), s))
             );
 
             var unchainedModsRelease =
@@ -257,65 +215,6 @@ namespace UnchainedLauncher.Core.Services.Mods {
                 unchainedMods => enabledModsWithAllDependencies.Add(unchainedMods),
                 () => enabledModsWithAllDependencies
             );
-        }
-
-        public static IEnumerable<Release> GetNewDependenciesForRelease(this IModManager modManager, Release release, IEnumerable<Release> existingDependencies) =>
-            modManager.GetNewDependenciesForRelease(ReleaseCoordinates.FromRelease(release), existingDependencies);
-
-        /// <summary>
-        /// Sorts a collection of releases topologically so that dependencies come before dependents.
-        /// </summary>
-        /// <param name="modManager">The mod manager to use for dependency resolution</param>
-        /// <param name="releases">The releases to sort</param>
-        /// <returns>The releases sorted by dependency order (dependencies first)</returns>
-        public static IEnumerable<Release> SortByDependencies(this IModManager modManager, IEnumerable<Release> releases) {
-            var releasesList = releases.ToList();
-
-            // Build dependency graph: for each release, get all its dependencies
-            var dependencyMap = new Dictionary<ReleaseCoordinates, System.Collections.Generic.HashSet<ReleaseCoordinates>>();
-            foreach (var release in releasesList) {
-                var coords = ReleaseCoordinates.FromRelease(release);
-                var deps = modManager.GetAllDependenciesForRelease(coords)
-                    .Map(ReleaseCoordinates.FromRelease)
-                    .ToHashSet();
-                dependencyMap[coords] = deps;
-            }
-
-            // Topological sort: dependencies must come before dependents
-            var sorted = new List<Release>();
-            var visited = new System.Collections.Generic.HashSet<ReleaseCoordinates>();
-            var visiting = new System.Collections.Generic.HashSet<ReleaseCoordinates>();
-            var logger = LogManager.GetLogger(nameof(ModManagerExtensions));
-
-            bool TopologicalSort(Release release) {
-                var coords = ReleaseCoordinates.FromRelease(release);
-                if (visited.Contains(coords)) return true;
-                if (!visiting.Add(coords)) {
-                    logger.Warn($"Circular dependency detected involving {coords}");
-                    return false;
-                }
-
-                // Visit dependencies first
-                if (dependencyMap.TryGetValue(coords, out var deps)) {
-                    var failedToSort =
-                        deps.Select(dep => releasesList.Find(r => ReleaseCoordinates.FromRelease(r).Matches(dep)))
-                            .OfType<Release>()
-                            .Any(depRelease => !TopologicalSort(depRelease));
-
-                    if (failedToSort) return false;
-                }
-
-                visiting.Remove(coords);
-                visited.Add(coords);
-                sorted.Add(release);
-                return true;
-            }
-
-            foreach (var release in releasesList.Where(release => !visited.Contains(ReleaseCoordinates.FromRelease(release)))) {
-                TopologicalSort(release);
-            }
-
-            return sorted;
         }
 
         /// <summary>
@@ -375,7 +274,7 @@ namespace UnchainedLauncher.Core.Services.Mods {
             );
         }
 
-        private static ImmutableHashSet<Release> AggregateUniqueDependencies(this IModManager modManager, ReleaseCoordinates coordinates, ImmutableHashSet<Release> seenDependencies) {
+        private static ImmutableHashSet<Release> AggregatePreviewDependencies(this IModManager modManager, ReleaseCoordinates coordinates, ImmutableHashSet<Release> seenDependencies) {
             var newDependencies =
                 modManager.GetLatestRelease(coordinates)
                     .ToList()
@@ -391,7 +290,7 @@ namespace UnchainedLauncher.Core.Services.Mods {
                 .Fold(
                     updatedSeenDependencies,
                     (aggregateSeenDependencies, newRelease) =>
-                        modManager.AggregateUniqueDependencies(ReleaseCoordinates.FromRelease(newRelease), aggregateSeenDependencies)
+                        modManager.AggregatePreviewDependencies(ReleaseCoordinates.FromRelease(newRelease), aggregateSeenDependencies)
                 );
         }
     }

@@ -96,9 +96,7 @@ public class ProfileReleaseValidationTests : IDisposable {
         b.Releases.Add(Mod("org", "b", "v2.0.0").Releases.Single());
         ReleaseCoordinates[] requested = [new("org", "a", "v1.0.0"), new("org", "b", "v1.0.0")];
         var manager = Manager(requested, Common(), a, b);
-        var sorted = manager.SortByDependencies(manager.GetEnabledAndDependencyReleases()).ToArray();
-        var pinned = sorted.Where(release => release.Info.Organization == "org").ToArray();
-        // Hash-set iteration is unspecified; construct an edge relative to the actual latest-metadata order.
+        var pinned = requested.Select(coordinate => manager.GetRelease(coordinate).IfNone(() => throw new InvalidOperationException())).ToArray();
         void Depends(Release dependent, Release dependency) => dependent.Info.Dependencies!.Add(new Dependency(dependency.Info.RepoUrl, "*"));
         if (graph == "self") Depends(pinned[0], pinned[0]);
         else if (graph == "valid") Depends(pinned[1], pinned[0]);
@@ -106,7 +104,6 @@ public class ProfileReleaseValidationTests : IDisposable {
             Depends(pinned[0], pinned[1]);
             if (graph == "cycle") Depends(pinned[1], pinned[0]);
         }
-        Assert.Equal(sorted, manager.SortByDependencies(manager.GetEnabledAndDependencyReleases()).ToArray());
         File.WriteAllText(Path.Combine(_directory, "unknown.pak"), "untouched");
         if (graph is "valid" or "out-of-order") {
             Chivalry2ModsInstaller.ValidateReleases(manager, requested);

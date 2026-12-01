@@ -58,7 +58,7 @@ namespace UnchainedLauncher.Core.Tests.Unit.Services.Mods {
             try {
                 await modList.RefreshModList();
                 Assert.False(manager.NeedsMetadataRefresh);
-                Assert.Equal([release], manager.GetEnabledAndDependencyReleases());
+                Assert.Equal([release], manager.PreviewEnabledPakReleases());
                 using var refreshedCatalog = new AvailableModsAndMapsService(manager, new ModScanTabVM());
                 await refreshedCatalog.WaitForCatalogAsync();
                 Assert.Single(modList.DisplayMods);
@@ -105,7 +105,7 @@ namespace UnchainedLauncher.Core.Tests.Unit.Services.Mods {
             var manager = new Mock<IModManager>();
             manager.SetupGet(m => m.Mods).Returns([new Mod(info, [release])]);
             manager.SetupGet(m => m.EnabledModReleaseCoordinates).Returns(enabled ? [ReleaseCoordinates.FromRelease(release)] : []);
-            Assert.Equal([release], manager.Object.GetEnabledAndDependencyReleases());
+            Assert.Equal([release], manager.Object.PreviewEnabledPakReleases());
         }
     }
 }

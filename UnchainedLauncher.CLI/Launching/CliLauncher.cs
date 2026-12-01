@@ -46,7 +46,7 @@ internal static class CliLauncher {
                 var appIdPath = Path.Combine(options.Chivalry2Path, FilePaths.SteamAppIdPath);
                 if (!File.Exists(appIdPath)) File.WriteAllText(appIdPath, "1824220");
             }
-            InitializeServerProfile(request);
+            if (request is ServerOptions server) InitializeServerIni(server);
             var prepared = result.Options;
             var injector = new DllInjector(result.Dlls!, request.InstancePaths.Plugins, options.UnsafeLoadAllDlls);
             if (options.Proton != null) {
@@ -65,11 +65,8 @@ internal static class CliLauncher {
             request.Shared.Core.EnabledReleases).Manager;
     }
 
-    internal static void InitializeServerProfile(CliLaunchOptions request, Func<string, string>? configPath = null) {
-        if (request is not ServerOptions server) return;
-
-        var directory = configPath != null ? configPath(server.InstancePaths.Suffix)
-            : Path.Combine(Path.GetDirectoryName(request.Shared.Assets.Root)!, "Config", "WindowsNoEditor");
+    internal static void InitializeServerIni(ServerOptions server, string? directory = null) {
+        directory ??= Path.Combine(Path.GetDirectoryName(server.Shared.Assets.Root)!, "Config", "WindowsNoEditor");
         // Match the GUI's startup defaults without rewriting unrelated server or player settings.
         var writer = new StructuredINIWriter();
         if (!writer.BufferWrite(new TBLTitleScreen()) || !writer.BufferWrite(new TBLGameInstance()))

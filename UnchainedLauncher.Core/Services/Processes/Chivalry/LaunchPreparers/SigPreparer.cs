@@ -6,10 +6,8 @@ using static LanguageExt.Prelude;
 namespace UnchainedLauncher.Core.Services.Processes.Chivalry.LaunchPreparers {
 
     /// <summary>
-    /// Removes all non-vanilla sig files.
-    /// Ignores the input parameters, returning them unmodified.
+    /// Ensures pak signatures exist, optionally removing orphaned signatures.
     /// </summary>
-    /// <typeparam name="T"></typeparam>
     public class SigPreparer : IChivalry2LaunchPreparer<Unit> {
         public IPakDir PakDir { get; private set; }
         private readonly ILog _logger = LogManager.GetLogger(nameof(SigPreparer));
@@ -20,7 +18,7 @@ namespace UnchainedLauncher.Core.Services.Processes.Chivalry.LaunchPreparers {
         public static IChivalry2LaunchPreparer<Unit> Create(IPakDir pakDir, IUserDialogueSpawner userDialogueSpawner) =>
             new SigPreparer(pakDir, userDialogueSpawner);
 
-        // Profile ownership cleanup removes managed signatures; unknown signatures must survive.
+        // Ownership cleanup removes managed signatures; unknown signatures must survive.
         public static IChivalry2LaunchPreparer<Unit> CreateForProfile(IPakDir pakDir, IUserDialogueSpawner userDialogueSpawner) =>
             new SigPreparer(pakDir, userDialogueSpawner, false);
 

@@ -104,6 +104,7 @@ public static class DependencyResolver {
                          .Where(candidate => pinned || candidate.Version?.IsRelease == true || unstable && candidate.Version != null)
                          .Where(candidate => explicitSelection || autoDownload || local.Contains(LocalKey(candidate.Id, candidate.Tag)))) {
                 chosen.Add(candidate.Key, candidate);
+                // Development files may satisfy unselected pak-to-pak edges, never DLL requirements.
                 var next = candidate.Paks.Select(dependency => Edge(Kind.Pak, dependency))
                     .Where(edge => !settings.AllowUnmanagedPakDependencies || candidate.Kind != Kind.Pak || requested.Contains(edge.Key))
                     .Concat(candidate.Dlls.Select(dependency => Edge(Kind.Dll, dependency)))

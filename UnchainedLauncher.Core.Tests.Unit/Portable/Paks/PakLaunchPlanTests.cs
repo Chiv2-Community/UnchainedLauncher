@@ -123,6 +123,20 @@ public sealed class PakLaunchPlanTests : IDisposable {
     }
 
     [Fact]
+    public async Task RevokedDllSelectionCannotDisappearFromCachedPlanValidation() {
+        var root = Release("root");
+        var manager = Manager([root], root);
+        using var http = new HttpClient();
+        var plugin = new DllRelease("org", "plugin", "1.0.0", "https://example.test/plugin.dll", new string('a', 64), 3);
+        var plugins = DllManager.CreateForLaunch(Path.Combine(_paks.FullName, "Plugins"), [plugin], [plugin], http, () => []);
+        PakLaunchPlan.Create(manager, plugins: plugins);
+        await plugins.RefreshAsync();
+        var error = Assert.Throws<InvalidOperationException>(() => PakLaunchPlan.Create(manager, plugins: plugins));
+        Assert.Contains("no longer registered", error.Message);
+        Assert.Empty(((PakDir)manager.PakDir).ManagedPaks);
+    }
+
+    [Fact]
     public void ReplacementReleaseWithSameCoordinatesCannotReuseOldMetadata() {
         var root = Release("root");
         var manager = Manager([root], root);

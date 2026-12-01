@@ -3,6 +3,7 @@ using UnchainedLauncher.CLI.Launching;
 using UnchainedLauncher.CLI.Launching.Proton;
 using UnchainedLauncher.CLI.Registries;
 using UnchainedLauncher.Core.JsonModels;
+using UnchainedLauncher.Core.INIModels;
 using UnchainedLauncher.Core.Services.Mods;
 using UnchainedLauncher.Core.Services.Processes.Chivalry;
 using UnchainedLauncher.Core.Utilities;
@@ -53,6 +54,10 @@ internal sealed class ServerOptions(SharedLaunchOptions shared, bool noSpawnCons
         if (noSpawnConsole && !GameArguments.Any(arg => arg is "--no-spawn-console" or "-no-spawn-console")) prefix.Add("--no-spawn-console");
         prefix.Add("-ini:Game:[/Script/TBL.TBLTitleScreen]:bSavedHasAgreedToTOS=True");
         prefix.Add("-ini:Game:[/Script/TBL.TBLGameInstance]:FirstLoadCompleted=True");
-        return Shared.Core with { LaunchArgs = string.Join(" ", prefix.Concat(GameArguments.Select(ArgumentEscaper.Escape))) };
+        return Shared.Core with {
+            LaunchArgs = string.Join(" ", prefix.Concat(GameArguments.Select(ArgumentEscaper.Escape))),
+            IniPreparations = [IniPreparation.ServerDefaults(
+                Path.Combine(Path.GetDirectoryName(InstancePaths.Root)!, "Config", "WindowsNoEditor"))]
+        };
     }
 }

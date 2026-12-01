@@ -1,8 +1,6 @@
-using StructuredINI;
 using UnchainedLauncher.CLI.Configuration;
 using UnchainedLauncher.CLI.Launching.Proton;
 using UnchainedLauncher.CLI.Terminal;
-using UnchainedLauncher.Core.INIModels.Game;
 using UnchainedLauncher.Core.JsonModels;
 using UnchainedLauncher.Core.Services.Mods;
 using UnchainedLauncher.Core.Services.Mods.Registry;
@@ -45,8 +43,8 @@ internal static class CliLauncher {
                 var appIdPath = Path.Combine(options.Chivalry2Path, FilePaths.SteamAppIdPath);
                 if (!File.Exists(appIdPath)) File.WriteAllText(appIdPath, "1824220");
             }
-            if (request is ServerOptions server) InitializeServerIni(server);
-            var prepared = result.Options;
+            var prepared = await new Chivalry2IniPreparer(new ConsoleDialogue())
+                .PrepareAsync(result.Options, cancellationToken);
             var injector = new DllInjector(result.Dlls!, request.InstancePaths.Plugins, options.UnsafeLoadAllDlls);
             if (options.Proton != null) {
                 return await ProtonGameLauncher.LaunchAsync(request, prepared,
@@ -62,17 +60,6 @@ internal static class CliLauncher {
         return LegacyOwnershipMigration.LoadProfile(request.InstancePaths.PakInventory, registry,
             request.InstancePaths.CreatePakDir(request.Shared.Chivalry2Path, cancellationToken: cancellationToken),
             request.Shared.Core.EnabledReleases).Manager;
-    }
-
-    internal static void InitializeServerIni(ServerOptions server, string? directory = null) {
-        directory ??= Path.Combine(Path.GetDirectoryName(server.Shared.Assets.Root)!, "Config", "WindowsNoEditor");
-        // Match the GUI's startup defaults without rewriting unrelated server or player settings.
-        var writer = new StructuredINIWriter();
-        if (!writer.BufferWrite(new TBLTitleScreen()) || !writer.BufferWrite(new TBLGameInstance()))
-            throw new IOException("Could not initialize the server INI profile; refusing to launch.");
-        Directory.CreateDirectory(directory);
-        var path = Path.Combine(directory, "Game.ini");
-        if (!writer.WriteOut(path)) throw new IOException($"Could not initialize server settings: {path}");
     }
 
     // Several existing Core preparers use installation-relative paths.

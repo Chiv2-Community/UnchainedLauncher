@@ -76,12 +76,8 @@ public record Chivalry2INI(
 
     public bool SaveINIProfile(string profileName) {
         var iniDir = FilePaths.Chiv2ConfigPath(profileName);
-
-        var enginePath = Path.Combine(iniDir, "Engine.ini");
-        var gamePath = Path.Combine(iniDir, "Game.ini");
-        var gameUserSettingsPath = Path.Combine(iniDir, "GameUserSettings.ini");
-
-        return StructuredINIWriter.Save(enginePath, Engine, isConfigRoot: true) && StructuredINIWriter.Save(gamePath, Game, isConfigRoot: true) && StructuredINIWriter.Save(gameUserSettingsPath, GameUserSettings, isConfigRoot: true);
+        IniPreparation.Apply(IniPreparation.FromModel(iniDir, this));
+        return true;
     }
 
 

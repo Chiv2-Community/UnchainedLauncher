@@ -43,7 +43,7 @@ public sealed class MapProfileIniTests : IDisposable {
         var path = Path.Combine(AppContext.BaseDirectory, "test-resources", "settings-resolution", "legacy-profile-arrays", "server.yaml");
         var server = YamlTestResources.Server(Parsed.Command(["server", "--config-path", path]));
         server.Shared.Assets = new ProfileAssetPaths(server.Shared.SavedDirSuffix, _root);
-        await MapProfileIni.PrepareAsync(server, CancellationToken.None);
+        await IniTestPreparation.PrepareMapsAsync(server, CancellationToken.None);
         var directories = ProfileDirectories(server);
         Assert.Equal(4, directories.Length);
         Assert.NotEqual(directories[0], directories[2]);
@@ -69,7 +69,7 @@ public sealed class MapProfileIniTests : IDisposable {
         Assert.Contains('"' + server.MapProfilePath + '"', server.ToLaunchOptions().LaunchArgs);
 
         var config = Path.Combine(_root, "base");
-        CliLauncher.InitializeServerIni(server, config);
+        IniTestPreparation.PrepareServer(server, config);
         var baseIni = File.ReadAllText(Path.Combine(config, "Engine.ini"));
         Assert.Contains("Value=10", baseIni);
         Assert.DoesNotContain("Value=20", baseIni);
@@ -78,14 +78,14 @@ public sealed class MapProfileIniTests : IDisposable {
     [Fact]
     public async Task ChangedAndRemovedOverridesNeverReuseStaleFilesOrSelectOldGenerations() {
         var first = Server("generation-change", ("OTHER", "2"));
-        await MapProfileIni.PrepareAsync(first, CancellationToken.None);
+        await IniTestPreparation.PrepareMapsAsync(first, CancellationToken.None);
         var old = Path.Combine(first.MapProfilePath!, "ini-overrides", "indices", "0");
         File.WriteAllText(Path.Combine(old, "Unrelated.ini"), "keep");
-        await MapProfileIni.PrepareAsync(first, CancellationToken.None);
+        await IniTestPreparation.PrepareMapsAsync(first, CancellationToken.None);
         Assert.Equal(old, Path.Combine(first.MapProfilePath!, "ini-overrides", "indices", "0"));
 
         var changed = Server("generation-change", ("OTHER", "3"));
-        await MapProfileIni.PrepareAsync(changed, CancellationToken.None);
+        await IniTestPreparation.PrepareMapsAsync(changed, CancellationToken.None);
         var current = Path.Combine(changed.MapProfilePath!, "ini-overrides", "indices", "0");
         Assert.NotEqual(old, current);
         Assert.Contains("Value=9", File.ReadAllText(Path.Combine(current, "Engine.ini")));
@@ -94,7 +94,7 @@ public sealed class MapProfileIniTests : IDisposable {
         Assert.Equal("keep", File.ReadAllText(Path.Combine(old, "Unrelated.ini")));
 
         var removed = Server("removed-overrides");
-        await MapProfileIni.PrepareAsync(removed, CancellationToken.None);
+        await IniTestPreparation.PrepareMapsAsync(removed, CancellationToken.None);
         Assert.Null(removed.MapProfilePath);
         Assert.DoesNotContain("unchained-profile-location", removed.ToLaunchOptions().LaunchArgs);
     }
@@ -105,7 +105,7 @@ public sealed class MapProfileIniTests : IDisposable {
         foreach (var entry in group.Servers) {
             var server = entry.Options;
             server.Shared.Assets = new ProfileAssetPaths(server.Shared.SavedDirSuffix, _root);
-            await MapProfileIni.PrepareAsync(server, CancellationToken.None);
+            await IniTestPreparation.PrepareMapsAsync(server, CancellationToken.None);
             var text = File.ReadAllText(Path.Combine(ProfileDirectories(server)[0], "Engine.ini"));
             Assert.Contains("Value=9", text);
             Assert.DoesNotContain("Default=", text);
@@ -136,12 +136,12 @@ public sealed class MapProfileIniTests : IDisposable {
         var server = Server("per-map");
         using var stop = new CancellationTokenSource();
         stop.Cancel();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => MapProfileIni.PrepareAsync(server, stop.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => IniTestPreparation.PrepareMapsAsync(server, stop.Token));
         Assert.Null(server.MapProfilePath);
         Directory.CreateDirectory(server.InstancePaths.Root);
         File.WriteAllText(Path.Combine(server.InstancePaths.Root, "map-config"), "not a directory");
-        await Assert.ThrowsAnyAsync<IOException>(() => MapProfileIni.PrepareAsync(server, CancellationToken.None));
-        Assert.Null(server.MapProfilePath);
+        await Assert.ThrowsAnyAsync<IOException>(() => IniTestPreparation.PrepareMapsAsync(server, CancellationToken.None));
+        Assert.False(File.Exists(Path.Combine(server.MapProfilePath!, "unchained.yaml")));
     }
 
     [Fact]
@@ -149,10 +149,10 @@ public sealed class MapProfileIniTests : IDisposable {
         if (!OperatingSystem.IsLinux()) return;
         var server = Server("per-map");
         var script = Path.Combine(_root, "proton");
-        await File.WriteAllTextAsync(script, "#!/bin/sh\n[ -f \"$4/unchained.yaml\" ] || exit 2\nprintf '%s\\n' 'Z:\\generated profile'\n");
+        await File.WriteAllTextAsync(script, "#!/bin/sh\n[ ! -f \"$4/unchained.yaml\" ] || exit 2\nprintf '%s\\n' 'Z:\\generated profile'\n");
         File.SetUnixFileMode(script, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         server.Shared.Proton = new ProtonRuntime(script, _root, null, "unused");
-        await MapProfileIni.PrepareAsync(server, CancellationToken.None);
+        await IniTestPreparation.PrepareMapsAsync(server, CancellationToken.None);
         Assert.Equal(@"Z:\generated profile", server.MapProfilePath);
         Assert.Contains("--unchained-profile-location \"Z:\\generated profile\"", server.ToLaunchOptions().LaunchArgs);
     }

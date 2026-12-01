@@ -52,9 +52,10 @@ public sealed class MapRotationTests : IDisposable {
         var options = YamlTestResources.Server(ParseFixture("startup-index", file));
         Assert.Equal("FFA_Courtyard", options.ToLaunchOptions().ServerLaunchOptions.Map(server => server.Map).IfNone(""));
         File.WriteAllText(Path.Combine(_root, "Game.ini"), $"[{Section}]\n" + (savedIndex is null ? "" : $"MapListIndex={savedIndex}\n"));
-        CliLauncher.ReadSavedRotationIndex(options, _root);
-        Assert.Equal(expected, options.Rotation!.StartIndex);
-        Assert.Equal(expected == 0 ? "FFA_Courtyard" : "FFA_Wardenglade", options.ToLaunchOptions().ServerLaunchOptions.Map(server => server.Map).IfNone(""));
+        var prepared = IniTestPreparation.PrepareServer(options, _root);
+        Assert.Equal(expected, prepared.IniPreparations[0].Rotation!.StartIndex);
+        Assert.Equal(expected == 0 ? "FFA_Courtyard" : "FFA_Wardenglade", prepared.ServerLaunchOptions.Map(server => server.Map).IfNone(""));
+        Assert.Equal(0, options.Rotation!.StartIndex);
     }
 
     [Theory]
@@ -66,7 +67,7 @@ public sealed class MapRotationTests : IDisposable {
         var path = Path.Combine(_root, "Game.ini");
         var original = $"[{Section}]\nMapListIndex={index}\n";
         File.WriteAllText(path, original);
-        Assert.Contains("starting-map", Assert.Throws<ArgumentException>(() => CliLauncher.InitializeServerIni(options, _root)).Message);
+        Assert.Contains("starting-map", Assert.Throws<ArgumentException>(() => IniTestPreparation.PrepareServer(options, _root)).Message);
         Assert.Equal(original, File.ReadAllText(path));
     }
 

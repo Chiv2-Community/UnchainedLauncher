@@ -256,22 +256,29 @@ internal sealed class IniOverrides {
             throw new ArgumentException($"Invalid INI {kind} name.");
     }
 
-    internal void Apply(string directory, string? cacheDirectory = null, Func<string, string, bool>? createLink = null) {
+    internal void Apply(string directory, string? cacheDirectory = null) =>
+        IniPreparation.Apply(ToPreparation(directory, cacheDirectory));
+
+    internal IniPreparationOptions ToPreparation(string directory, string? cacheDirectory = null) {
         var files = new Dictionary<string, StructuredINIWriter>(StringComparer.OrdinalIgnoreCase);
         BufferInto(files);
-        Publish(directory, files, cacheDirectory, createLink, isConfigRoot: false);
+        return BuildPreparation(directory, files, cacheDirectory, isConfigRoot: false);
     }
 
-    internal void ApplyProfile(string directory, StructuredINIWriter gameDefaults, MapRotation? rotation, string cacheDirectory) {
-        var files = new Dictionary<string, StructuredINIWriter>(StringComparer.OrdinalIgnoreCase) { ["Game"] = gameDefaults };
+    internal IniPreparationOptions ToServerPreparation(string directory, MapRotation? rotation, string cacheDirectory, bool restoreSavedIndex) {
+        var defaults = IniPreparation.ServerDefaults(directory);
+        var writer = StructuredINIWriter.FromDocument(defaults.Files[0].Patch!);
+        var files = new Dictionary<string, StructuredINIWriter>(StringComparer.OrdinalIgnoreCase) { ["Game"] = writer };
         BufferInto(files);
-        rotation?.BufferInto(gameDefaults);
-        Publish(directory, files, cacheDirectory, null, isConfigRoot: true, gamePatched: true);
+        rotation?.BufferInto(writer);
+        return BuildPreparation(directory, files, cacheDirectory, isConfigRoot: true, gamePatched: true) with {
+            Rotation = rotation == null ? null : new IniRotation(rotation.Maps, rotation.StartIndex, restoreSavedIndex)
+        };
     }
 
-    private void Publish(string directory, Dictionary<string, StructuredINIWriter> files, string? cacheDirectory,
-        Func<string, string, bool>? createLink, bool isConfigRoot, bool gamePatched = false) {
-        Directory.CreateDirectory(directory);
+    private IniPreparationOptions BuildPreparation(string directory, Dictionary<string, StructuredINIWriter> files,
+        string? cacheDirectory, bool isConfigRoot, bool gamePatched = false) {
+        var content = new List<IniFilePreparation>();
         foreach (var (category, snapshots) in _imported) {
             var snapshot = snapshots[^1];
             if (snapshots.Length > 1 || gamePatched && category.Equals("Game", StringComparison.OrdinalIgnoreCase) || EntriesIdentity(category) != snapshot.Entries) {
@@ -282,44 +289,16 @@ internal sealed class IniOverrides {
                 }
                 continue;
             }
-            var imported = snapshot;
+            var bytes = snapshot.Bytes.ToArray();
             if (isConfigRoot) {
                 using var reader = new StreamReader(new MemoryStream(snapshot.Bytes), Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
-                imported = snapshot with { Bytes = Encoding.UTF8.GetBytes(StructuredINIWriter.SerializeDocument(reader.ReadToEnd(), isConfigRoot: true)) };
+                bytes = Encoding.UTF8.GetBytes(StructuredINIWriter.SerializeDocument(reader.ReadToEnd(), isConfigRoot: true));
             }
             files.Remove(category);
-            var destination = Path.Combine(directory, category + ".ini");
-            // Replace even identical roots to detach links created by earlier launcher versions.
-            if (!isConfigRoot && File.Exists(destination)) {
-                if (File.ReadAllBytes(destination).SequenceEqual(imported.Bytes)) continue;
-            }
-            // Cache immutable snapshots, never user-owned files that can change later.
-            cacheDirectory ??= Path.Combine(directory, ".ini-cache");
-            Directory.CreateDirectory(cacheDirectory);
-            var cached = Path.Combine(cacheDirectory, Convert.ToHexStringLower(SHA256.HashData(imported.Bytes)));
-            var staged = Path.Combine(cacheDirectory, "." + Guid.NewGuid().ToString("N") + ".tmp");
-            try {
-                File.WriteAllBytes(staged, imported.Bytes);
-                try { File.Move(staged, cached); }
-                catch (IOException) when (File.Exists(cached)) {
-                    if (!File.ReadAllBytes(cached).SequenceEqual(imported.Bytes)) throw new IOException("INI cache content mismatch.");
-                }
-            }
-            finally {
-                if (File.Exists(staged)) File.Delete(staged);
-            }
-            var temporary = Path.Combine(directory, "." + Guid.NewGuid().ToString("N") + ".tmp");
-            try {
-                // Root configs can be saved in place; only immutable conditional layers may share the snapshot.
-                if (isConfigRoot || !(createLink ?? AssetCacheFiles.TryCreateHardLink)(temporary, cached)) File.WriteAllBytes(temporary, imported.Bytes);
-                File.Move(temporary, destination, overwrite: true);
-            }
-            finally {
-                if (File.Exists(temporary)) File.Delete(temporary);
-            }
+            content.Add(new(category + ".ini", Content: bytes, CacheDirectory: cacheDirectory ?? Path.Combine(directory, ".ini-cache")));
         }
-        // Atomic replacement keeps any existing hard link from being edited in place.
-        IniPatches.Write(directory, files, isConfigRoot);
+        return new(directory, content.Concat(files.Select(file => new IniFilePreparation(
+            file.Key + ".ini", file.Value.ToDocument()))).ToArray(), IsConfigRoot: isConfigRoot);
     }
 
     internal void BufferInto(Dictionary<string, StructuredINIWriter> files) {

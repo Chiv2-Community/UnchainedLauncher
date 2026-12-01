@@ -1,8 +1,6 @@
-using StructuredINI;
 using UnchainedLauncher.CLI.Configuration;
 using UnchainedLauncher.CLI.Launching.Proton;
 using UnchainedLauncher.CLI.Terminal;
-using UnchainedLauncher.Core.INIModels.Game;
 using UnchainedLauncher.Core.JsonModels;
 using UnchainedLauncher.Core.Services.Mods;
 using UnchainedLauncher.Core.Services.Mods.Registry;
@@ -21,10 +19,8 @@ internal static class CliLauncher {
         var basePakPath = Path.Combine(options.Chivalry2Path, FilePaths.PakDir);
         if (!File.Exists(executable)) throw new FileNotFoundException("Chivalry 2 shipping executable was not found. Check --chivalry2-path.", executable);
         if (!Directory.Exists(basePakPath)) throw new DirectoryNotFoundException($"Chivalry 2 Paks directory was not found: {basePakPath}");
-        var server = request as ServerOptions;
-        if (server != null) ReadSavedRotationIndex(server, ProfileConfigDirectory(server));
         await PluginLogging.PrepareAsync(request, cancellationToken);
-        await MapProfileIni.PrepareAsync(request, cancellationToken);
+        if (request is ServerOptions server) await MapProfileIni.ConfigureAsync(server, cancellationToken);
 
         var registry = options.RegistryOptions.CreateRegistry();
 
@@ -49,8 +45,8 @@ internal static class CliLauncher {
                 var appIdPath = Path.Combine(options.Chivalry2Path, FilePaths.SteamAppIdPath);
                 if (!File.Exists(appIdPath)) File.WriteAllText(appIdPath, "1824220");
             }
-            if (server != null) InitializeServerIni(server);
-            var prepared = result.Options;
+            var prepared = await new Chivalry2IniPreparer(new ConsoleDialogue())
+                .PrepareAsync(result.Options, cancellationToken);
             var injector = new DllInjector(result.Dlls!, request.InstancePaths.Plugins, options.UnsafeLoadAllDlls);
             if (options.Proton != null) {
                 return await ProtonGameLauncher.LaunchAsync(request, prepared,
@@ -66,25 +62,6 @@ internal static class CliLauncher {
         return LegacyOwnershipMigration.LoadProfile(request.InstancePaths.PakInventory, registry,
             request.InstancePaths.CreatePakDir(request.Shared.Chivalry2Path, cancellationToken: cancellationToken),
             request.Shared.Core.EnabledReleases).Manager;
-    }
-
-    internal static void InitializeServerIni(ServerOptions server, string? directory = null) {
-        directory ??= ProfileConfigDirectory(server);
-        ReadSavedRotationIndex(server, directory);
-        // Match the GUI's startup defaults without rewriting unrelated server or player settings.
-        var writer = new StructuredINIWriter();
-        if (!writer.BufferWrite(new TBLTitleScreen()) || !writer.BufferWrite(new TBLGameInstance()))
-            throw new IOException("Could not initialize the server INI profile; refusing to launch.");
-        server.Ini.ApplyProfile(directory, writer, server.Rotation, Path.Combine(server.InstancePaths.Root, "ini-cache"));
-    }
-
-    private static string ProfileConfigDirectory(ServerOptions server) =>
-        Path.Combine(Path.GetDirectoryName(server.Shared.Assets.Root)!, "Config", "WindowsNoEditor");
-
-    internal static void ReadSavedRotationIndex(ServerOptions server, string directory) {
-        if (!server.RestoreSavedIndex || server.Rotation is not { } rotation) return;
-        var restored = rotation.ReadSavedIndex(Path.Combine(directory, "Game.ini"));
-        server.Rotation = restored;
     }
 
     // Several existing Core preparers use installation-relative paths.

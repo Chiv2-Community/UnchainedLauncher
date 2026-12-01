@@ -77,7 +77,8 @@ namespace UnchainedLauncher.GUI.ViewModels.ServersTab {
                         conf.DiscordMentionAdmins,
                         conf.DesyncPatch,
                         conf.UseBackendBanlist,
-                        conf.CensorMode
+                        conf.CensorMode,
+                        conf.IniSettings
                     )
             ));
 
@@ -122,6 +123,7 @@ namespace UnchainedLauncher.GUI.ViewModels.ServersTab {
         CensorArg CensorMode = CensorArg.Standard) {
 
         public string SavedDirSuffix => ServerConfigurationVM.SavedDirSuffix(Name);
+        public Chivalry2INI? IniSettings { get; init; }
 
         public override string ToString() {
             var modListStr = EnabledServerModList == null
@@ -196,7 +198,10 @@ namespace UnchainedLauncher.GUI.ViewModels.ServersTab {
 
         public void LoadINI(string? name, bool desyncPatch) {
             var ini = Chivalry2INI.LoadINIProfile(SavedDirSuffix(name ?? Name));
+            LoadINI(ini, desyncPatch);
+        }
 
+        private void LoadINI(Chivalry2INI ini, bool desyncPatch) {
             IpNetDriver.LoadFrom(ini.Engine.IpNetDriver);
 
             // This method is called during initialization, before the base configuration section is initialized.
@@ -225,8 +230,8 @@ namespace UnchainedLauncher.GUI.ViewModels.ServersTab {
                 GameMode.ToModel(),
                 LTS.ToModel(),
                 Arena.ToModel(),
-                null,
-                null
+                GameINI.Default.TBLTitleScreen,
+                GameINI.Default.TBLGameInstance
             );
 
             var userSettingsIni = new GameUserSettingsINI(UserSettings.ToModel());
@@ -288,7 +293,8 @@ namespace UnchainedLauncher.GUI.ViewModels.ServersTab {
             bool discordMentionAdmins = true,
             bool desyncPatch = false,
             bool useBackendBanlist = true,
-            CensorArg censorMode = CensorArg.Standard
+            CensorArg censorMode = CensorArg.Standard,
+            Chivalry2INI? iniSettings = null
         ) {
             _modScanTab = modScanTab;
             _availableModsAndMaps = availableModsAndMaps;
@@ -309,7 +315,8 @@ namespace UnchainedLauncher.GUI.ViewModels.ServersTab {
 
             // We set the Name after loading INI, because there may be some existing config that we want to load first
             // And setting the name overwrites it.
-            LoadINI(name, desyncPatch);
+            if (iniSettings == null) LoadINI(name, desyncPatch);
+            else LoadINI(iniSettings, desyncPatch);
             Name = name;
 
 
@@ -427,7 +434,7 @@ namespace UnchainedLauncher.GUI.ViewModels.ServersTab {
             BaseConfigurationSection.DesyncPatch,
             AdvancedConfigurationSection.UseBackendBanlist,
             BaseConfigurationSection.CensorMode
-        );
+        ) { IniSettings = ToChivalry2INI() };
 
         private string DetermineNextMap() {
             // Prefer the selected rotation entry. If rotation is empty, fall back to a safe default.
@@ -454,7 +461,7 @@ namespace UnchainedLauncher.GUI.ViewModels.ServersTab {
         private void OpenIniFolder() {
             try {
                 var iniDir = FilePaths.Chiv2ConfigPath(SavedDirSuffix(Name));
-                SaveINI();
+                if (!SaveINI()) throw new IOException("Could not prepare the INI directory.");
 
                 Process.Start(new ProcessStartInfo {
                     FileName = iniDir,

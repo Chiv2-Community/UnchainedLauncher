@@ -6,6 +6,7 @@ using UnchainedLauncher.CLI.Launching;
 using UnchainedLauncher.CLI.Launching.Proton;
 using UnchainedLauncher.CLI.Registries;
 using UnchainedLauncher.Core.JsonModels;
+using UnchainedLauncher.Core.INIModels;
 using UnchainedLauncher.Core.Services.Mods;
 using UnchainedLauncher.Core.Services.Processes.Chivalry;
 using UnchainedLauncher.Core.Utilities;
@@ -80,6 +81,7 @@ internal sealed class ServerOptions(SharedLaunchOptions shared, bool noSpawnCons
     internal bool RestoreSavedIndex { get; set; }
     internal string? MapProfilePath { get; set; }
     internal string? PluginLoggingPath { get; set; }
+    internal IReadOnlyList<IniPreparationOptions> MapIniPreparations { get; set; } = [];
 
     public override LaunchOptions ToLaunchOptions() {
         var prefix = new List<string> { "TBL", "-server" };
@@ -102,6 +104,12 @@ internal sealed class ServerOptions(SharedLaunchOptions shared, bool noSpawnCons
         var server = core.ServerLaunchOptions.Single();
         if (Rotation is { } rotation && rotation.Maps[rotation.StartIndex] != server.Map)
             server = server with { Map = rotation.Maps[rotation.StartIndex] };
-        return core with { LaunchArgs = string.Join(" ", prefix.Concat(GameArguments.Select(ArgumentEscaper.Escape))), ServerLaunchOptions = server };
+        return core with {
+            LaunchArgs = string.Join(" ", prefix.Concat(GameArguments.Select(ArgumentEscaper.Escape))),
+            ServerLaunchOptions = server,
+            IniPreparations = [Ini.ToServerPreparation(
+                Path.Combine(Path.GetDirectoryName(InstancePaths.Root)!, "Config", "WindowsNoEditor"), Rotation,
+                Path.Combine(InstancePaths.Root, "ini-cache"), RestoreSavedIndex), .. MapIniPreparations]
+        };
     }
 }

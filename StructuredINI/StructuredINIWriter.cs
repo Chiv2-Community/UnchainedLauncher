@@ -35,6 +35,24 @@ namespace StructuredINI {
             _bufferedSections[sectionName] = buffered.SelectMany(SplitLines).ToList();
         }
 
+        public IniDocument ToDocument() => new(_sectionOrder.Select(name =>
+            new global::StructuredINI.IniSection(name, _bufferedSections[name].ToArray())).ToArray(),
+            _documentTrivia.Select(document => {
+                var text = new StringBuilder();
+                WriteIni(text, document, isConfigRoot: false);
+                return text.ToString();
+            }).ToArray());
+
+        public static StructuredINIWriter FromDocument(IniDocument document) {
+            var writer = new StructuredINIWriter();
+            foreach (var section in document.Sections) {
+                writer._sectionOrder.Add(section.Name);
+                writer._bufferedSections.Add(section.Name, section.Lines.ToList());
+            }
+            foreach (var trivia in document.Trivia ?? []) writer.BufferDocumentTrivia(trivia);
+            return writer;
+        }
+
         public static bool Save<T>(string path, T t, bool isConfigRoot) {
             var writer = new StructuredINIWriter();
             return writer.BufferWrite(t) && writer.WriteOut(path, isConfigRoot);

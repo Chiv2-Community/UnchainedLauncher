@@ -42,8 +42,6 @@ internal sealed record MapRotation(IReadOnlyList<string> Maps, int StartIndex, I
     private const string Section = "/Script/TBL.TBLGameMode";
     [INISection(Section)]
     private sealed record RotationIni(string[] MapList, int MapListIndex);
-    [INISection(Section)]
-    private sealed record SavedRotationIni(int MapListIndex = -1);
     internal IReadOnlyList<IReadOnlyList<string>>? Actors { get; init; }
     internal IReadOnlyList<NativeIniLayer> Layers { get; init; } = [];
     internal bool HasOverrides => Layers.Any(layer => !layer.Ini.IsEmpty);
@@ -133,16 +131,4 @@ internal sealed record MapRotation(IReadOnlyList<string> Maps, int StartIndex, I
             throw new IOException("Could not serialize the map rotation.");
     }
 
-    internal MapRotation ReadSavedIndex(string gameIni) {
-        if (!File.Exists(gameIni)) return this;
-        int index;
-        try { index = new StructuredINIParser().Deserialize<SavedRotationIni>(File.ReadAllText(gameIni)).MapListIndex; }
-        catch (Exception ex) when (ex is FormatException or OverflowException) {
-            throw new ArgumentException("Saved Game.ini MapListIndex must be an integer; set starting-map to override it.");
-        }
-        if (index == -1) return this; // Core's default means no saved selection.
-        if (index < 0 || index >= Maps.Count)
-            throw new ArgumentException("Saved Game.ini MapListIndex is outside map-rotation; set starting-map to select a valid slot.");
-        return this with { StartIndex = index };
-    }
 }

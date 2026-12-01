@@ -46,7 +46,7 @@ public sealed class SettingsResolutionTests : IDisposable {
     [Fact]
     public async Task MoreSpecificRulesWinRegardlessOfDeclarationOrderAgainstTheFinalMapLeaf() {
         var server = Server("overlapping-rules");
-        await MapProfileIni.PrepareAsync(server, CancellationToken.None);
+        await IniTestPreparation.PrepareMapsAsync(server, CancellationToken.None);
         NativeIniTestLayers.Compose(server, 0).Apply(Path.Combine(_root, "resolved"));
         Assert.Contains("Value=2", File.ReadAllText(Path.Combine(_root, "resolved", "Engine.ini")));
     }
@@ -55,7 +55,7 @@ public sealed class SettingsResolutionTests : IDisposable {
     public async Task RuleSpecificityPrecedesScopeAndEqualSpecificityRetainsScopeAndDeclarationOrder() {
         var server = Server("specificity-rules");
         var rotation = server.Rotation!;
-        await MapProfileIni.PrepareAsync(server, CancellationToken.None);
+        await IniTestPreparation.PrepareMapsAsync(server, CancellationToken.None);
         var slots = new (string Map, string MapValue, string PresetValue)[] {
             ("FFA_Courtyard", "MapValue=30", "PresetValue=40"),
             ("FFA_Bazaar", "MapValue=20", "PresetValue=20"),
@@ -89,7 +89,7 @@ public sealed class SettingsResolutionTests : IDisposable {
     [Fact]
     public async Task NativeHierarchyPreservesLayerBoundariesAndResolvesAllSixRotationSlots() {
         var server = Server("inline-map-preset");
-        await MapProfileIni.PrepareAsync(server, CancellationToken.None);
+        await IniTestPreparation.PrepareMapsAsync(server, CancellationToken.None);
         var root = Path.Combine(server.MapProfilePath!, "ini-overrides");
         Assert.Equal(new[] {
             "indices/0/Game.ini", "maps/FFA_Courtyard/Game.ini", "maps/FFA_Wardenglade/Game.ini", "maps/FFA_~/Game.ini",
@@ -135,13 +135,13 @@ public sealed class SettingsResolutionTests : IDisposable {
         }
 
         var profile = Path.Combine(_root, "profile");
-        CliLauncher.InitializeServerIni(server, profile);
+        IniTestPreparation.PrepareServer(server, profile);
         var file = Path.Combine(profile, "Game.ini");
         var text = File.ReadAllText(file);
         var entries = new StructuredINI.StructuredINIParser().ReadEntries(text);
         Assert.Equal(slots.Select(slot => slot.Map), entries.Where(entry => entry.Name == "MapList").Select(entry => entry.Value));
         Assert.All(entries, entry => Assert.DoesNotContain(entry.Key[0], "!+.-"));
-        CliLauncher.InitializeServerIni(server, profile);
+        IniTestPreparation.PrepareServer(server, profile);
         Assert.Equal(text, File.ReadAllText(file));
     }
 
@@ -155,7 +155,7 @@ public sealed class SettingsResolutionTests : IDisposable {
     public async Task RepeatedPresetAliasesCannotAddWildcardOrExactRuleMatches() {
         var server = Server("native-profile-aliases");
         Assert.Equal(new[] { "foo", "foo_slot-1" }, server.Rotation!.Profiles);
-        await MapProfileIni.PrepareAsync(server, CancellationToken.None);
+        await IniTestPreparation.PrepareMapsAsync(server, CancellationToken.None);
         var directory = Path.Combine(_root, "composed");
         NativeIniTestLayers.Compose(server, 1).Apply(directory);
         Assert.Contains("Value=1", File.ReadAllLines(Path.Combine(directory, "Engine.ini")));
@@ -229,14 +229,14 @@ public sealed class SettingsResolutionTests : IDisposable {
     public async Task IniReferencesResolveAgainstIncludedFilesAndUseImmutableSnapshots() {
         var input = Fixture("immutable-snapshot");
         var server = LoadServer(input);
-        await MapProfileIni.PrepareAsync(server, CancellationToken.None);
+        await IniTestPreparation.PrepareMapsAsync(server, CancellationToken.None);
         var output = Path.Combine(server.MapProfilePath!, "ini-overrides", "maps", "~", "Engine.ini");
         var original = File.ReadAllText(output);
         Assert.Contains("; retained comment", original);
         Write("parts/ini/Engine.ini", "[Mod]\nValue=99\n");
         Assert.Equal(original, File.ReadAllText(output));
         var changed = LoadServer(input);
-        await MapProfileIni.PrepareAsync(changed, CancellationToken.None);
+        await IniTestPreparation.PrepareMapsAsync(changed, CancellationToken.None);
         Assert.NotEqual(server.MapProfilePath, changed.MapProfilePath);
         Assert.Contains("Value=99", File.ReadAllText(Path.Combine(changed.MapProfilePath!, "ini-overrides", "maps", "~", "Engine.ini")));
     }
@@ -260,25 +260,23 @@ public sealed class SettingsResolutionTests : IDisposable {
         server.Ini.Apply(output);
         Assert.Equal(text, File.ReadAllText(Path.Combine(output, category + ".ini")));
 
-        await MapProfileIni.PrepareAsync(server, CancellationToken.None);
+        await IniTestPreparation.PrepareMapsAsync(server, CancellationToken.None);
         var old = server.MapProfilePath!;
         var snapshots = Directory.GetFiles(old, "*", SearchOption.AllDirectories).ToDictionary(path => path, File.ReadAllBytes);
         Write("global.ini", lower.Replace("lower comment", "changed lower comment"));
         var changed = LoadServer(input);
-        await MapProfileIni.PrepareAsync(changed, CancellationToken.None);
+        await IniTestPreparation.PrepareMapsAsync(changed, CancellationToken.None);
         Assert.NotEqual(old, changed.MapProfilePath);
         Assert.All(snapshots, snapshot => Assert.Equal(snapshot.Value, File.ReadAllBytes(snapshot.Key)));
     }
 
     [Fact]
-    public void FilePublicationFallsBackToCopiesAndNeverMutatesItsSource() {
+    public void WritableRootsUseCopiesAndNeverMutateSourceOrCache() {
         var source = Fixture("copy-fallback", "Engine.ini");
         var ini = IniOverrides.Parse(new IniSource { Files = { ["Engine"] = source } });
         var destination = Path.Combine(_root, "output");
         var cache = Path.Combine(_root, "cache");
-        var attempted = false;
-        ini.Apply(destination, cache, (_, _) => { attempted = true; return false; });
-        Assert.True(attempted);
+        UnchainedLauncher.Core.INIModels.IniPreparation.Apply(ini.ToPreparation(destination, cache) with { IsConfigRoot = true });
         Assert.Equal(File.ReadAllBytes(source), File.ReadAllBytes(Path.Combine(destination, "Engine.ini")));
         File.WriteAllText(Path.Combine(destination, "Engine.ini"), "changed copy");
         Assert.Contains("Value=1", File.ReadAllText(source));
@@ -337,7 +335,7 @@ public sealed class SettingsResolutionTests : IDisposable {
         var source = Path.Combine(_root, "Engine.ini");
         var sourceBytes = File.ReadAllBytes(source);
         var destination = Path.Combine(_root, "profile");
-        CliLauncher.InitializeServerIni(server, destination);
+        IniTestPreparation.PrepareServer(server, destination);
         Assert.Equal("; source bytes\n[Mod]\nValue=1\n\n".Replace("\n", Environment.NewLine),
             File.ReadAllText(Path.Combine(destination, "Engine.ini")));
         Assert.Equal(sourceBytes, File.ReadAllBytes(source));
@@ -366,8 +364,8 @@ public sealed class SettingsResolutionTests : IDisposable {
         var second = Path.Combine(_root, "second-profile");
         // Simulate a root file linked by an earlier launcher version.
         if (existingLinkedRoot) imported.Apply(first, cache);
-        CliLauncher.InitializeServerIni(server, first);
-        CliLauncher.InitializeServerIni(server, second);
+        IniTestPreparation.PrepareServer(server, first);
+        IniTestPreparation.PrepareServer(server, second);
         var rootFile = Path.Combine(first, category + ".ini");
         var rootBytes = File.ReadAllBytes(rootFile);
         var snapshots = Directory.GetFiles(cache).ToDictionary(path => path, File.ReadAllBytes);
@@ -376,7 +374,7 @@ public sealed class SettingsResolutionTests : IDisposable {
         writer.MergeSection("Mod", new[] { KeyValuePair.Create("Value", "99") });
         Assert.True(writer.WriteOut(rootFile, isConfigRoot: true));
         Assert.Contains("Value=99", File.ReadAllText(rootFile));
-        var error = Record.Exception(() => CliLauncher.InitializeServerIni(server, first));
+        var error = Record.Exception(() => IniTestPreparation.PrepareServer(server, first));
 
         Assert.Null(error);
         Assert.Equal(rootBytes, File.ReadAllBytes(rootFile));

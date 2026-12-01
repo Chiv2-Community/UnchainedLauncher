@@ -86,6 +86,22 @@ namespace UnchainedLauncher.Core.Tests.Unit.Services.Server {
         }
 
         [Fact]
+        public void IniEditsRoundTripWithoutPublishingGameFiles() {
+            RunSta(() => {
+                var name = "IniOptions" + Guid.NewGuid().ToString("N");
+                var manager = new ModManager(Mock.Of<IModRegistry>(), Mock.Of<IPakDir>(), []);
+                var codec = Codec(manager);
+                var configurations = Decode(codec, $"[{{\"Name\":\"{name}\"}}]");
+                configurations[0].GameSession.MaxPlayers = 37;
+                var saved = codec.Serialize(configurations);
+                var restored = Decode(codec, saved);
+                Assert.Equal(37, restored[0].GameSession.MaxPlayers);
+                Assert.NotNull(restored[0].ToServerConfiguration().IniSettings);
+                Assert.False(Directory.Exists(UnchainedLauncher.Core.Utilities.FilePaths.Chiv2ConfigPath(name)));
+            });
+        }
+
+        [Fact]
         public Task OfflineV3UpgradeRefreshRestoresCatalogsAndSelectionsInPlace() {
             return ui.RunAsync(async () => {
                 var pakDir = Path.Combine(Path.GetTempPath(), "offline-upgrade-" + Guid.NewGuid());

@@ -45,11 +45,11 @@ public sealed class ServerConfigurationFixtureTests {
             Assert.NotEmpty(expected);
             for (var pass = 0; pass < 2; pass++) {
                 foreach (var (id, server) in servers) {
-                    CliLauncher.InitializeServerIni(server, Path.Combine(output, id, "Config", "WindowsNoEditor"));
+                    IniTestPreparation.PrepareServer(server, Path.Combine(output, id, "Config", "WindowsNoEditor"));
                     foreach (var ini in Directory.GetFiles(Path.Combine(output, id, "Config", "WindowsNoEditor"), "*.ini"))
                         Assert.All(new StructuredINI.StructuredINIParser().ReadEntries(File.ReadAllText(ini)),
                             entry => Assert.DoesNotContain(entry.Key[0], "!+.-"));
-                    await MapProfileIni.PrepareAsync(server, CancellationToken.None);
+                    await IniTestPreparation.PrepareMapsAsync(server, CancellationToken.None);
                     if (server.MapProfilePath is not null) CopyRuntimeProfile(server.MapProfilePath, Path.Combine(output, id, "unchained"));
                 }
                 AssertTree($"{testCase} pass {pass + 1}", expected, ReadTree(output));

@@ -99,7 +99,11 @@ namespace UnchainedLauncher.Core.Tests.Unit.Services.Server {
                     var actor = Blueprint("UpgradeActor");
                     var map = new MapDto("TBL/Content/Maps/Upgrade.umap", "hash", null, null, null, "Upgrade", null, null, null, "FFA", null);
                     var mod = Mod("ExampleMod", actor);
-                    var release = mod.Releases.First() with { Tag = "v0.0.2", Manifest = new([], [actor], [map], [], []) };
+                    var release = mod.Releases.First() with {
+                        Tag = "v0.0.2",
+                        ReleaseHash = Convert.ToHexString(System.Security.Cryptography.SHA512.HashData([])),
+                        Manifest = new([], [actor], [map], [], [])
+                    };
                     mod = mod with { Releases = [release] };
                     var coordinates = ReleaseCoordinates.FromRelease(release);
                     var registry = new Mock<IModRegistry>();

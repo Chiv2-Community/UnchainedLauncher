@@ -272,7 +272,7 @@ namespace UnchainedLauncher.Core.Tests.Unit.Services.Mods {
         }
 
         [Fact]
-        public async Task CatalogWithoutScanDoesNotReadPakInventory() {
+        public async Task EmptyRegistryWithoutScanDoesNotReadPakInventory() {
             var manager = new Mock<IModManager>();
             manager.SetupGet(m => m.PakDir).Throws(new InvalidOperationException("No scan needs a pak inventory"));
             var catalog = new AvailableModsAndMapsService(manager.Object, new ModScanTabVM());

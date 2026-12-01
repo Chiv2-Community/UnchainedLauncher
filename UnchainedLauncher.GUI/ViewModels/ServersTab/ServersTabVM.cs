@@ -213,9 +213,6 @@ namespace UnchainedLauncher.GUI.ViewModels.ServersTab {
             var requestedServerBlueprintDtos = configuration.EnabledServerModList.ToArray();
             var formData = configuration.ToServerConfiguration();
 
-            configuration.SaveINI();
-
-
             var maybeProcess = await LaunchServerWithOptions(formData, headless, enabledServerBlueprintDtos);
             maybeProcess.IfSome(process => {
                 var server = CreateServer(process, formData, headless, enabledServerBlueprintDtos);
@@ -355,7 +352,12 @@ namespace UnchainedLauncher.GUI.ViewModels.ServersTab {
                 Settings.AllowUnstablePluginReleases,
                 Some(formData.SavedDirSuffix),
                 Some(serverLaunchOptions)
-            );
+            ) {
+                IniPreparations = formData.IniSettings == null ? [] : [
+                    UnchainedLauncher.Core.INIModels.IniPreparation.FromModel(
+                        FilePaths.Chiv2ConfigPath(formData.SavedDirSuffix), formData.IniSettings)
+                ]
+            };
         }
 
         private Chivalry2Server CreateServer(Process process,

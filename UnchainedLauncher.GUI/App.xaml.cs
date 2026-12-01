@@ -222,7 +222,7 @@ namespace UnchainedLauncher.GUI {
             );
 
             var unchainedLauncher = new UnchainedChivalry2Launcher(
-                prepareSavedPaks.AndThen(modInstaller),
+                prepareSavedPaks.AndThen(modInstaller).AndThen(new Chivalry2IniPreparer(userDialogueSpawner)),
                 unchainedProcessLauncher,
                 Directory.GetCurrentDirectory(),
 #if DEBUG_FAKECHIVALRYLAUNCH
@@ -363,7 +363,6 @@ namespace UnchainedLauncher.GUI {
             var serverConfigurations = InitializeFromFileWithCodec(codec, jsonPath, initializeDefault);
 
             RegisterSaveToFileOnExit(serverConfigurations, codec, jsonPath);
-            RegisterPreferenceSave(() => serverConfigurations.ForEach(x => x.SaveINI()));
 
             return serverConfigurations;
         }

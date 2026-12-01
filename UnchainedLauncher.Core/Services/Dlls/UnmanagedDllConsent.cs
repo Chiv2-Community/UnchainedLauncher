@@ -35,7 +35,7 @@ public sealed class UnmanagedDllConsent(
         cancellationToken.ThrowIfCancellationRequested();
         if (choice == UserDialogueChoice.Yes) _approved = files;
         else foreach (var file in files)
-                DllManager.DeleteValidated(file.Path, stream => Validate(file, stream));
+            DllManager.DeleteValidated(file.Path, stream => Validate(file, stream));
         return true;
     }
 

@@ -42,8 +42,9 @@ public sealed class ProfileDllTests {
                 var mods = ServerLauncher.CreateModManager(options, registry);
                 Assert.False((await mods.UpdateModsList()).HasErrors);
                 var launch = options.ToLaunchOptions();
-                var prepared = await new Chivalry2ModsInstaller(options.InstancePaths.Plugins, mods, new ConsoleDialogue(),
-                    client: http, cacheDirectory: options.InstancePaths.DllCache).PrepareAsync(launch);
+                var inputs = await LaunchInputs.FromRequestAsync(mods, launch, options.InstancePaths.Plugins,
+                    client: http, cacheDirectory: options.InstancePaths.DllCache);
+                var prepared = await new Chivalry2ModsInstaller(mods, new ConsoleDialogue(), inputs.Dlls).PrepareAsync(inputs.Options);
                 Assert.NotNull(prepared);
                 var installed = Assert.Single(new DllInjector(prepared!.Dlls!).GetProtonDlls(command == "server")).Path;
                 Assert.True(MatchesFile(installed, release));
@@ -84,9 +85,11 @@ public sealed class ProfileDllTests {
             Assert.False((await mods.UpdateModsList()).HasErrors);
             var downloads = new DownloadHandler([1, 2, 3]);
             using var client = new HttpClient(downloads);
-            Task<PreparedLaunch?> Prepare(CliLaunchOptions request) =>
-                new Chivalry2ModsInstaller(request.InstancePaths.Plugins, mods, new ConsoleDialogue(),
-                    client: client, cacheDirectory: request.InstancePaths.DllCache).PrepareAsync(request.ToLaunchOptions());
+            async Task<PreparedLaunch?> Prepare(CliLaunchOptions request) {
+                var inputs = await LaunchInputs.FromRequestAsync(mods, request.ToLaunchOptions(), request.InstancePaths.Plugins,
+                    client: client, cacheDirectory: request.InstancePaths.DllCache);
+                return await new Chivalry2ModsInstaller(mods, new ConsoleDialogue(), inputs.Dlls).PrepareAsync(inputs.Options);
+            }
             var prepared = await Prepare(initial);
             Assert.NotNull(prepared);
             var installed = Assert.Single(new DllInjector(prepared!.Dlls!).GetProtonDlls(command == "server")).Path;

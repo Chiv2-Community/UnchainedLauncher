@@ -84,7 +84,9 @@ public sealed class ProfileDependencyPreparationTests {
             Directory.CreateDirectory(Path.GetDirectoryName(guiSelection)!);
             const string savedSelection = "{\"org/spare\":\"9.0.0\"}";
             await File.WriteAllTextAsync(guiSelection, savedSelection);
-            var installer = new Chivalry2ModsInstaller(Path.Combine(root, "plugins"), mods, dialogue, client: http, cacheDirectory: dllCache);
+            var inputs = await LaunchInputs.FromRequestAsync(mods, options, Path.Combine(root, "plugins"), client: http, cacheDirectory: dllCache);
+            options = inputs.Options;
+            var installer = new Chivalry2ModsInstaller(mods, dialogue, inputs.Dlls);
             if (removeCacheAfterResolution) {
                 var failure = await Assert.ThrowsAsync<InvalidOperationException>(() =>
                     installer.PrepareAsync(options));
@@ -105,11 +107,13 @@ public sealed class ProfileDependencyPreparationTests {
                 Assert.All(paks.ManagedPaks, pak => Assert.True(File.Exists(
                     Path.ChangeExtension(Path.Combine(paks.DirPath, pak.PakFileName), ".sig"))));
                 var changed = options with { EnabledDlls = [new("org", "spare", spare.Tag!)] };
-                var next = await installer.PrepareAsync(changed);
+                var nextInputs = await LaunchInputs.FromRequestAsync(mods, changed, Path.Combine(root, "plugins"), client: http, cacheDirectory: dllCache);
+                var next = await new Chivalry2ModsInstaller(mods, dialogue, nextInputs.Dlls).PrepareAsync(nextInputs.Options);
                 Assert.NotNull(next);
-                Assert.Same(changed, next!.Options);
+                Assert.Equal(nextInputs.Options, next!.Options);
                 Assert.Contains(spare.Id, next.Dlls!.EnabledSelections.Keys);
-                var restored = await installer.PrepareAsync(options);
+                var restoredInputs = await LaunchInputs.FromRequestAsync(mods, options, Path.Combine(root, "plugins"), client: http, cacheDirectory: dllCache);
+                var restored = await new Chivalry2ModsInstaller(mods, dialogue, restoredInputs.Dlls).PrepareAsync(restoredInputs.Options);
                 Assert.NotNull(restored);
                 Assert.DoesNotContain(spare.Id, restored!.Dlls!.EnabledSelections.Keys);
                 Assert.DoesNotContain(spare.Id, result.Dlls.EnabledSelections.Keys);

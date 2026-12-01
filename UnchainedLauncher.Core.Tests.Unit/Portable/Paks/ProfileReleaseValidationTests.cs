@@ -79,9 +79,9 @@ public class ProfileReleaseValidationTests : IDisposable {
         var coordinate = new ReleaseCoordinates("org", "mod", "v1.0.0");
         var manager = Manager([coordinate], Common(), older, Mod("org", "old-dependency", "v1.0.0"));
         Chivalry2ModsInstaller.ValidateReleases(manager, [coordinate]);
-        var plan = PakLaunchPlan.Create(manager);
-        Assert.Equal(["Unchained-Mods", "old-dependency", "mod"], plan.Releases.Select(release => release.Info.RepoName));
-        Assert.Equal("v1.0.0", plan.Releases.Last().Tag);
+        var plan = LaunchDependencies.Resolve(manager, TestLaunch.Server);
+        Assert.Equal(["Unchained-Mods", "old-dependency", "mod"], plan.Paks.Select(release => release.Info.RepoName));
+        Assert.Equal("v1.0.0", plan.Paks.Last().Tag);
     }
 
     [Theory]
@@ -107,13 +107,13 @@ public class ProfileReleaseValidationTests : IDisposable {
         File.WriteAllText(Path.Combine(_directory, "unknown.pak"), "untouched");
         if (graph is "valid" or "out-of-order") {
             Chivalry2ModsInstaller.ValidateReleases(manager, requested);
-            var plan = PakLaunchPlan.Create(manager);
+            var plan = LaunchDependencies.Resolve(manager, TestLaunch.Server);
             var preceding = new System.Collections.Generic.HashSet<ModIdentifier>();
-            foreach (var release in plan.Releases) {
+            foreach (var release in plan.Paks) {
                 Assert.All(release.Info.EffectiveModDependencies, dependency => Assert.Contains(ModIdentifier.FromDependency(dependency), preceding));
                 preceding.Add(ModIdentifier.FromRelease(release));
             }
-            Assert.Equal(3, plan.Releases.Count);
+            Assert.Equal(3, plan.Paks.Count);
         }
         else Assert.Throws<InvalidOperationException>(() => Resolve(manager, requested));
         Assert.Equal("untouched", File.ReadAllText(Path.Combine(_directory, "unknown.pak")));

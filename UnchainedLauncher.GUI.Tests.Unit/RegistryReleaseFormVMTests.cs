@@ -13,7 +13,7 @@ namespace UnchainedLauncher.GUI.Tests.Unit {
         [InlineData(true, false)]
         [InlineData(true, true)]
         public void EditAndNewReleasePreservePluginAndPakRequirements(bool newRelease, bool modernPakDependencies) {
-            var path = Path.Combine(Environment.GetEnvironmentVariable("TMPDIR") ?? (OperatingSystem.IsLinux() ? "/tmp/opencode" : Path.GetTempPath()), "form-test-" + Guid.NewGuid().ToString("N") + ".pak");
+            var path = Path.Combine(OperatingSystem.IsLinux() ? "/tmp/opencode" : Path.GetTempPath(), "form-test-" + Guid.NewGuid().ToString("N") + ".pak");
             File.WriteAllText(path, "pak fixture");
             try {
                 var pak = new Dependency("https://github.com/Org/Pak", ">=1.0.0");
@@ -36,7 +36,8 @@ namespace UnchainedLauncher.GUI.Tests.Unit {
                 var persisted = JsonSerializer.Deserialize<Release>(JsonSerializer.Serialize(edited))!;
                 Assert.Equal(new[] { pak }, persisted.Info.EffectiveModDependencies);
                 Assert.Equal(new[] { plugin }, persisted.Info.EffectivePluginDependencies);
-                Assert.Throws<InvalidOperationException>(() => DependencyValidator.Validate([persisted], []));
+                Assert.Throws<InvalidOperationException>(() =>
+                    UnchainedLauncher.Core.Services.Dependencies.DependencyResolver.ResolveSelected([persisted], []));
                 Assert.Equal("Original", original.Info.Description);
             }
             finally { File.Delete(path); }

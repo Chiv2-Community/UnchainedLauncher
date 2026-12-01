@@ -32,7 +32,8 @@ public sealed class PreferenceCheckpointTests {
         Assert.Contains("prepareSavedPaks.AndThen(modInstaller", source);
         Assert.DoesNotContain("pluginInstaller.AndThen(", source);
         Assert.Contains("new Chivalry2ModsInstaller(modManager", source);
-        Assert.Contains("settingsViewModel, dllManager)", source);
+        Assert.Contains("LaunchInputs.FromSavedAsync(modManager, dllManager,", source);
+        Assert.Contains("() => LaunchDependencies.SelectedPaks(modManager)", source);
         Assert.Contains("new DllInjector(dllManager, FilePaths.PluginDir", source);
         var initialize = source[source.IndexOf("private ModManager InitializeModManager", StringComparison.Ordinal)..];
         Assert.Contains("var (manager, persistence) = LegacyOwnershipMigration.Load", initialize);

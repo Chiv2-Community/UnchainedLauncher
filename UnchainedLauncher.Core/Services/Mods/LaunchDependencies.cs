@@ -28,7 +28,7 @@ public static class LaunchDependencies {
                 paks.Where(manager.PakDir.IsAvailableLocally).Select(ReleaseCoordinates.FromRelease).ToArray(),
             !options.Dependencies.AutomaticallyEnableDllDependencies || options.Dependencies.AutomaticallyDownloadDllDependencies ? [] :
                 dlls.Where(release => plugins!.IsAvailableLocally(release))
-                    .Select(release => new ReleaseCoordinates(release.Organization, release.Name, release.Tag ?? release.Version)).ToArray());
+                    .Select(ReleaseCoordinates.FromRelease).ToArray());
         return DependencyResolver.Resolve(paks, dlls, requested, options.EnabledDlls,
             options.Dependencies with { AllowUnstableDlls = options.AllowUnstablePluginReleases || options.Dependencies.AllowUnstableDlls },
             options.ServerLaunchOptions.IsSome, available, cancellationToken);

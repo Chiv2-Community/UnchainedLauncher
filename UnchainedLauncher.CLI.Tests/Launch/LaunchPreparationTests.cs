@@ -108,7 +108,6 @@ public sealed class LaunchPreparationTests : IDisposable {
         var registry = new AggregateModRegistry(local);
         var manager = ServerLauncher.CreateModManager(request, registry);
         Assert.False((await manager.UpdateModsList()).HasErrors);
-        Chivalry2ModsInstaller.ValidateReleases(manager, request.Shared.Core.EnabledReleases);
         Assert.Empty(manager.EnabledModReleaseCoordinates);
 
         using var client = new HttpClient(new DownloadHandler());
@@ -184,13 +183,12 @@ public sealed class LaunchPreparationTests : IDisposable {
         var selected = new ReleaseCoordinates("org", "a", "v1.0.0");
         if (validateDirectly) {
             manager.EnableModRelease(selected);
-            if (graph == "acyclic") Chivalry2ModsInstaller.ValidateReleases(manager, [selected]);
+            if (graph == "acyclic") Assert.NotEmpty(LaunchDependencies.Resolve(manager, request.ToLaunchOptions()).Paks);
             else Assert.Contains("cycle", Assert.Throws<InvalidOperationException>(() =>
                 LaunchDependencies.Resolve(manager, request.ToLaunchOptions())).Message);
             Assert.Empty(Directory.GetFiles(request.InstancePaths.Paks, "*.pak"));
             return;
         }
-        Chivalry2ModsInstaller.ValidateReleases(manager, []);
 
         var unknown = Path.Combine(request.InstancePaths.Paks, "unknown.pak");
         File.WriteAllText(unknown, "preserve unknown bytes");
@@ -258,7 +256,6 @@ public sealed class LaunchPreparationTests : IDisposable {
         var registry = new AggregateModRegistry(local);
         var manager = ServerLauncher.CreateModManager(request, registry);
         Assert.False((await manager.UpdateModsList()).HasErrors);
-        Chivalry2ModsInstaller.ValidateReleases(manager, request.Shared.Core.EnabledReleases);
         var original = manager.EnabledModReleaseCoordinates.ToArray();
         Assert.Equal(2, request.Shared.Core.EnabledDlls.Count);
         using var client = new HttpClient(new DownloadHandler());

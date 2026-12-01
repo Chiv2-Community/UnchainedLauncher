@@ -26,7 +26,7 @@ public static class DependencyResolver {
     public static ResolvedDependencies ResolveSelected(IReadOnlyList<Release> paks, IReadOnlyList<DllRelease> dlls,
         bool server = false, bool allowUnmanagedPakDependencies = false) =>
         Resolve(paks, dlls, paks.Select(ReleaseCoordinates.FromRelease).ToArray(),
-            dlls.Select(release => new ReleaseCoordinates(release.Organization, release.Name, release.Tag ?? release.Version)).ToArray(),
+            dlls.Select(ReleaseCoordinates.FromRelease).ToArray(),
             new(AutomaticallyEnablePakDependencies: false, AutomaticallyEnableDllDependencies: false,
                 AutomaticallyDownloadPakDependencies: false, AutomaticallyDownloadDllDependencies: false,
                 AllowUnmanagedPakDependencies: allowUnmanagedPakDependencies), server);
@@ -48,7 +48,7 @@ public static class DependencyResolver {
         cancellationToken.ThrowIfCancellationRequested();
         var catalog = paks.Select(pak => new Candidate(Kind.Pak, Id(ReleaseCoordinates.FromRelease(pak)),
                 pak.Tag, pak.Version, pak.Info.EffectiveModDependencies, pak.Info.EffectivePluginDependencies, pak, null))
-            .Concat(dlls.Where(dll => dll.Info?.Target is null or "shared" || dll.Info.Target == (server ? "server" : "client"))
+            .Concat(dlls.Where(dll => dll.AppliesToTarget(server))
                 .Select(dll => new Candidate(Kind.Dll, dll.Id, dll.Tag ?? dll.Version,
                     SemVersion.Parse(dll.Version, SemVersionStyles.Strict), dll.Info?.RequiredMods ?? [],
                     dll.Info?.RequiredPlugins ?? [], null, dll)))

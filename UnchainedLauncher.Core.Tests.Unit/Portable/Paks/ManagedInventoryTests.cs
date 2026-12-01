@@ -97,7 +97,7 @@ public class ManagedInventoryTests : IDisposable {
         LegacyOwnershipMigration.LoadProfile(OwnerConfig, registry,
             new PakDir(Paks, [],
                 Path.Combine(Paks, "pakchunk0-WindowsNoEditor.sig"),
-                Path.Combine(_root, "cache")), selected).Manager;
+                Path.Combine(_root, "cache"), isolated: true), selected).Manager;
 
     [Theory]
     [InlineData(false)]

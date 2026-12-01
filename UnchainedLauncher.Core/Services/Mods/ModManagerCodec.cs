@@ -65,13 +65,14 @@ namespace UnchainedLauncher.Core.Services.Mods {
 
         private static PakDir CreatePakDir(PakDirMetadata? metadata, string? installationDirectory) {
             if (installationDirectory == null)
-                return RestorePending(new PakDir(metadata?.DirPath ?? FilePaths.PakDir, metadata?.ManagedPaks ?? [], metadata?.DefaultSigPath, metadata?.CachePath), metadata);
+                return RestorePending(new PakDir(metadata?.DirPath ?? FilePaths.PakDir, metadata?.ManagedPaks ?? [], metadata?.DefaultSigPath, metadata?.CachePath, isolated: metadata?.Isolated ?? false), metadata);
+            var cachePath = metadata?.CachePath ?? new ProfileAssetPaths(ProfileAssetPaths.SharedSuffix).PakCache;
             var legacySaved = metadata != null && SavedPakMigration.SourceDirectories(installationDirectory, cached: metadata)
                 .Any(source => SavedPakMigration.SameDirectory(source, metadata.DirPath));
             // Explicit custom directories remain custom. Never import another installation's snapshot.
             if (metadata != null && !legacySaved && !SavedPakMigration.SameDirectory(metadata.DirPath, installationDirectory))
-                return RestorePending(new PakDir(metadata.DirPath, metadata.ManagedPaks, metadata.DefaultSigPath, metadata.CachePath), metadata);
-            return RestorePending(new PakDir(installationDirectory, legacySaved ? [] : metadata?.ManagedPaks ?? [], metadata?.DefaultSigPath, metadata?.CachePath) {
+                return RestorePending(new PakDir(metadata.DirPath, metadata.ManagedPaks, metadata.DefaultSigPath, cachePath), metadata);
+            return RestorePending(new PakDir(installationDirectory, legacySaved ? [] : metadata?.ManagedPaks ?? [], metadata?.DefaultSigPath, cachePath) {
                 LegacySavedMetadata = legacySaved ? metadata : null,
                 MigrateInstallationSavedPaks = true
             }, legacySaved ? null : metadata);
@@ -91,7 +92,7 @@ namespace UnchainedLauncher.Core.Services.Mods {
                     m.Mods,
                     m.PakDir switch {
                         PakDir pd => pd.LegacySavedMetadata ?? new PakDirMetadata(pd.DirPath, pd.ManagedPaks, pd.DefaultSigPath, pd.CachePath,
-                            pd.PendingPublications.Count == 0 ? null : pd.PendingPublications),
+                            pd.PendingPublications.Count == 0 ? null : pd.PendingPublications, pd.Isolated),
                         _ => null
                     }
                 ),
@@ -117,7 +118,9 @@ namespace UnchainedLauncher.Core.Services.Mods {
         [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
         string? CachePath = null,
         [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-        IEnumerable<ManagedPak>? PendingPublications = null);
+        IEnumerable<ManagedPak>? PendingPublications = null,
+        [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+        bool Isolated = false);
 
     internal static class ModManagerMetadataKind {
         public const string StandardModManager = "StandardModManager";

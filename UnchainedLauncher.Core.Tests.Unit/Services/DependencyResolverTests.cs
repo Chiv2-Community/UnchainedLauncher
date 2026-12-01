@@ -8,6 +8,26 @@ namespace UnchainedLauncher.Core.Tests.Unit.Services;
 
 public class DependencyResolverTests {
     [Fact]
+    public void UnmanagedDevelopmentModeSkipsOnlyAbsentPakToPakEdges() {
+        var root = Pak("root", paks: [Dep("unmanaged", "^1.0.0")], dlls: [Dep("plugin", "^1.0.0")]);
+        var plugin = Dll("plugin");
+        var result = DependencyResolver.Resolve([root], [plugin], [Pin("root")], [],
+            new(AutomaticallyEnablePakDependencies: false, AllowUnmanagedPakDependencies: true));
+        Assert.Same(root, Assert.Single(result.Paks));
+        Assert.Same(plugin, Assert.Single(result.Dlls));
+        var requiredPak = plugin with { Info = plugin.Info! with { ModDependencies = [Dep("unmanaged", "^1.0.0")] } };
+        Assert.Throws<InvalidOperationException>(() => DependencyResolver.Resolve([root], [requiredPak], [Pin("root")], [],
+            new(AutomaticallyEnablePakDependencies: false, AllowUnmanagedPakDependencies: true)));
+    }
+
+    [Fact]
+    public void UnmanagedDevelopmentModeStillRejectsConflictingManagedPakPins() {
+        var root = Pak("root", paks: [Dep("dependency", "^2.0.0")]);
+        Assert.Throws<InvalidOperationException>(() => DependencyResolver.Resolve([root, Pak("dependency")], [],
+            [Pin("root"), Pin("dependency")], [], new(AllowUnmanagedPakDependencies: true)));
+    }
+
+    [Fact]
     public void EmptySelectionsDoNotImplicitlyEnableDefaults() {
         var result = DependencyResolver.Resolve([Pak("pak")], [Dll("dll")], [], [], new());
         Assert.Empty(result.Paks);

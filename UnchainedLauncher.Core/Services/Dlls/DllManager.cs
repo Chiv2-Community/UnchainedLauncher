@@ -223,6 +223,10 @@ namespace UnchainedLauncher.Core.Services.Dlls {
             get { lock (_gate) return new Dictionary<string, string>(_enabled, StringComparer.OrdinalIgnoreCase); }
         }
 
+        public IReadOnlyList<DllRelease> GetEnabledReleases(bool server = false) {
+            lock (_gate) return EnabledForTarget(server);
+        }
+
         // Revoking a selection never requires registry approval and never touches DLL files.
         public void Disable(string id) {
             lock (_gate) {

@@ -102,6 +102,29 @@ namespace UnchainedLauncher.Core.Tests.Unit.Services.Server {
         }
 
         [Fact]
+        public void ExternalIniEditsOverridePersistedGuiSnapshotsOnRestart() {
+            RunSta(() => {
+                var name = "IniExternal" + Guid.NewGuid().ToString("N");
+                var directory = UnchainedLauncher.Core.Utilities.FilePaths.Chiv2ConfigPath(name);
+                var manager = new ModManager(Mock.Of<IModRegistry>(), Mock.Of<IPakDir>(), []);
+                var codec = Codec(manager);
+                var configurations = Decode(codec, $"[{{\"Name\":\"{name}\"}}]");
+                configurations[0].GameSession.MaxPlayers = 37;
+                var saved = codec.Serialize(configurations);
+                try {
+                    Directory.CreateDirectory(directory);
+                    File.WriteAllText(Path.Combine(directory, "Game.ini"), "[/Script/Engine.GameSession]\nMaxPlayers=42\n");
+                    var restored = Decode(codec, saved);
+                    Assert.Equal(42, restored[0].GameSession.MaxPlayers);
+                    Assert.Contains("MaxPlayers=42", File.ReadAllText(Path.Combine(directory, "Game.ini")));
+                }
+                finally {
+                    if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
+                }
+            });
+        }
+
+        [Fact]
         public Task OfflineV3UpgradeRefreshRestoresCatalogsAndSelectionsInPlace() {
             return ui.RunAsync(async () => {
                 var pakDir = Path.Combine(Path.GetTempPath(), "offline-upgrade-" + Guid.NewGuid());

@@ -23,7 +23,7 @@ public sealed class ServerProfileTests : IDisposable {
         var server = ServerRequest();
         Assert.Equal("ServerProfileTest", server.InstancePaths.Suffix);
         server.Shared.Assets = new ProfileAssetPaths(server.InstancePaths.Suffix, _directory);
-        CliLauncher.InitializeServerIni(server);
+        IniTestPreparation.PrepareServer(server);
 
         var directory = Path.Combine(_directory, "Chivalry 2", "Saved_ServerProfileTest", "Config", "WindowsNoEditor");
         var ini = File.ReadAllText(Path.Combine(directory, "Game.ini"));
@@ -38,7 +38,7 @@ public sealed class ServerProfileTests : IDisposable {
     public void ServerInitializesTheGameObservedHyphenStrippedProfile() {
         var server = ServerRequest("Host-court-yard");
         Assert.Equal("Hostcourtyard", server.InstancePaths.Suffix);
-        CliLauncher.InitializeServerIni(server, _directory);
+        IniTestPreparation.PrepareServer(server, _directory);
         var ini = File.ReadAllText(Path.Combine(_directory, "Game.ini"));
         Assert.Contains("bSavedHasAgreedToTOS=True", ini);
         Assert.Contains("FirstLoadCompleted=True", ini);
@@ -69,7 +69,7 @@ public sealed class ServerProfileTests : IDisposable {
         File.WriteAllText(Path.Combine(_directory, "Engine.ini"), "engine untouched");
         File.WriteAllText(Path.Combine(_directory, "GameUserSettings.ini"), "player untouched");
 
-        CliLauncher.InitializeServerIni(ServerRequest(), _directory);
+        IniTestPreparation.PrepareServer(ServerRequest(), _directory);
         var ini = File.ReadAllText(path);
         Assert.Contains("bSavedHasAgreedToTOS=True", ini);
         Assert.Contains("FirstLoadCompleted=True", ini);
@@ -80,7 +80,7 @@ public sealed class ServerProfileTests : IDisposable {
         Assert.Equal("engine untouched", File.ReadAllText(Path.Combine(_directory, "Engine.ini")));
         Assert.Equal("player untouched", File.ReadAllText(Path.Combine(_directory, "GameUserSettings.ini")));
 
-        CliLauncher.InitializeServerIni(ServerRequest(), _directory);
+        IniTestPreparation.PrepareServer(ServerRequest(), _directory);
         Assert.Equal(ini, File.ReadAllText(path));
     }
 
@@ -89,7 +89,7 @@ public sealed class ServerProfileTests : IDisposable {
         Directory.CreateDirectory(_directory);
         var blocked = Path.Combine(_directory, "blocked");
         File.WriteAllText(blocked, "not a directory");
-        Assert.ThrowsAny<IOException>(() => CliLauncher.InitializeServerIni(ServerRequest(), blocked));
+        Assert.ThrowsAny<IOException>(() => IniTestPreparation.PrepareServer(ServerRequest(), blocked));
     }
 
     [Theory]
@@ -134,7 +134,7 @@ public sealed class ServerProfileTests : IDisposable {
         File.WriteAllText(Path.Combine(_directory, "GameUserSettings.ini"), "untouched");
         var request = Assert.IsType<ServerOptions>(Parsed.Launch(["server", "--config-path", config]));
 
-        CliLauncher.InitializeServerIni(request, _directory);
+        IniTestPreparation.PrepareServer(request, _directory);
 
         var game = File.ReadAllText(Path.Combine(_directory, "Game.ini"));
         Assert.Contains("bSavedHasAgreedToTOS=False", game);
@@ -164,7 +164,7 @@ public sealed class ServerProfileTests : IDisposable {
         Assert.Contains("Neighbor=engine", engine);
         Assert.Contains("Selected=7", engine);
         Assert.Equal("untouched", File.ReadAllText(Path.Combine(_directory, "GameUserSettings.ini")));
-        CliLauncher.InitializeServerIni(request, _directory);
+        IniTestPreparation.PrepareServer(request, _directory);
         Assert.Equal(game, File.ReadAllText(Path.Combine(_directory, "Game.ini")));
     }
 }

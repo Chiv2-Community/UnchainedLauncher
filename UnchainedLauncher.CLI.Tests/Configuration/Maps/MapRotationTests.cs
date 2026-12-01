@@ -59,7 +59,7 @@ public sealed class MapRotationTests : IDisposable {
         Assert.Equal("FFA_Courtyard", second.ToLaunchOptions().ServerLaunchOptions.Single().Map);
         foreach (var server in group.Servers) {
             var directory = Path.Combine(_root, server.Id);
-            CliLauncher.InitializeServerIni(server.Options, directory);
+            IniTestPreparation.PrepareServer(server.Options, directory);
         }
         var firstIni = File.ReadAllText(Path.Combine(_root, "first", "Game.ini"));
         var secondIni = File.ReadAllText(Path.Combine(_root, "second", "Game.ini"));
@@ -106,7 +106,7 @@ public sealed class MapRotationTests : IDisposable {
         Assert.Equal("FFA_Courtyard", options.ToLaunchOptions().ServerLaunchOptions.Single().Map);
         var path = Path.Combine(_root, "Game.ini");
         File.WriteAllText(path, $"[{Section}]\nMapList=KeepMap\nMapListIndex=7\n");
-        CliLauncher.InitializeServerIni(options, _root);
+        IniTestPreparation.PrepareServer(options, _root);
         var text = File.ReadAllText(path);
         Assert.Contains("MapList=KeepMap", text);
         Assert.Contains("MapListIndex=7", text);

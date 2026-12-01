@@ -6,6 +6,7 @@ using UnchainedLauncher.CLI.Launching;
 using UnchainedLauncher.CLI.Launching.Proton;
 using UnchainedLauncher.CLI.Registries;
 using UnchainedLauncher.Core.JsonModels;
+using UnchainedLauncher.Core.INIModels;
 using UnchainedLauncher.Core.Services.Mods;
 using UnchainedLauncher.Core.Services.Processes.Chivalry;
 using UnchainedLauncher.Core.Utilities;
@@ -93,6 +94,10 @@ internal sealed class ServerOptions(SharedLaunchOptions shared, bool noSpawnCons
             prefix.Add("-ini:Game:[/Script/TBL.TBLGameInstance]:FirstLoadCompleted=True");
         prefix.AddRange(Ini.RawArguments);
         var core = Shared.Core;
-        return core with { LaunchArgs = string.Join(" ", prefix.Concat(GameArguments.Select(ArgumentEscaper.Escape))) };
+        return core with {
+            LaunchArgs = string.Join(" ", prefix.Concat(GameArguments.Select(ArgumentEscaper.Escape))),
+            IniPreparations = [Ini.ToServerPreparation(
+                Path.Combine(Path.GetDirectoryName(InstancePaths.Root)!, "Config", "WindowsNoEditor"), Rotation)]
+        };
     }
 }

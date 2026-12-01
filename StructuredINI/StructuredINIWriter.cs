@@ -28,6 +28,18 @@ namespace StructuredINI {
             _bufferedSections[sectionName] = $"[{sectionName}]\n" + string.Join("\n", section.BodyLines);
         }
 
+        public IniDocument ToDocument() => new(_sectionOrder.Select(name =>
+            new global::StructuredINI.IniSection(name, SplitLines(_bufferedSections[name]).Skip(1).ToArray())).ToArray());
+
+        public static StructuredINIWriter FromDocument(IniDocument document) {
+            var writer = new StructuredINIWriter();
+            foreach (var section in document.Sections) {
+                writer._sectionOrder.Add(section.Name);
+                writer._bufferedSections.Add(section.Name, $"[{section.Name}]\n" + string.Join("\n", section.Lines));
+            }
+            return writer;
+        }
+
         public static bool Save<T>(string path, T t) {
             var writer = new StructuredINIWriter();
             return writer.BufferWrite(t) && writer.WriteOut(path);

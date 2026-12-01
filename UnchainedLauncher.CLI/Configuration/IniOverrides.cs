@@ -161,9 +161,24 @@ internal sealed class IniOverrides {
     }
 
     internal void Apply(string directory) {
+        UnchainedLauncher.Core.INIModels.IniPreparation.Apply(ToPreparation(directory));
+    }
+
+    internal UnchainedLauncher.Core.INIModels.IniPreparationOptions ToPreparation(string directory) {
         var files = new Dictionary<string, StructuredINIWriter>(StringComparer.OrdinalIgnoreCase);
         BufferInto(files);
-        IniPatches.Write(directory, files);
+        return new(directory, files.Select(file => new UnchainedLauncher.Core.INIModels.IniFilePreparation(
+            file.Key + ".ini", file.Value.ToDocument())).ToArray());
+    }
+
+    internal UnchainedLauncher.Core.INIModels.IniPreparationOptions ToServerPreparation(string directory, MapRotation? rotation) {
+        var defaults = UnchainedLauncher.Core.INIModels.IniPreparation.ServerDefaults(directory);
+        var writer = StructuredINIWriter.FromDocument(defaults.Files[0].Patch);
+        var files = new Dictionary<string, StructuredINIWriter>(StringComparer.OrdinalIgnoreCase) { ["Game"] = writer };
+        BufferInto(files);
+        rotation?.BufferInto(writer);
+        return new(directory, files.Select(file => new UnchainedLauncher.Core.INIModels.IniFilePreparation(
+            file.Key + ".ini", file.Value.ToDocument())).ToArray());
     }
 
     internal void BufferInto(Dictionary<string, StructuredINIWriter> files) {

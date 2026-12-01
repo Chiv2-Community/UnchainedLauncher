@@ -8,9 +8,7 @@ internal static class IniPatches {
             .Concat(values.Select(value => KeyValuePair.Create("." + key, value)));
 
     internal static void Write(string directory, Dictionary<string, StructuredINIWriter> files) {
-        foreach (var (file, writer) in files) {
-            if (!writer.WriteOut(Path.Combine(directory, file + ".ini")))
-                throw new IOException("Could not apply server INI profile; refusing to launch.");
-        }
+        UnchainedLauncher.Core.INIModels.IniPreparation.Apply(new(directory,
+            files.Select(file => new UnchainedLauncher.Core.INIModels.IniFilePreparation(file.Key + ".ini", file.Value.ToDocument())).ToArray()));
     }
 }

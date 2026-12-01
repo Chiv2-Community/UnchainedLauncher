@@ -26,22 +26,25 @@ namespace UnchainedLauncher.Core.Tests.Unit.Services.Mods {
                     File.WriteAllText(path, "approved bytes, not a parseable pak");
                     var hash = Convert.ToHexString(System.Security.Cryptography.SHA512.HashData(File.ReadAllBytes(path)));
                     var release = Release("Registry", Assets("Registry")) with { ReleaseHash = hash };
+                    var other = Release("Other", Assets("Other")) with { ReleaseHash = hash, Tag = "v2.0.0" };
                     var coordinates = ReleaseCoordinates.FromRelease(release);
                     var paks = new Core.Services.Mods.PakDir(directory.FullName,
                         managed ? [new ManagedPak(coordinates, Path.GetFileName(path), 0)] : []);
                     var manager = new ModManager(new AggregateModRegistry(), paks, managed ? [coordinates] : [],
-                        [new Mod(release.Info, [release])]);
+                        [new Mod(release.Info, [release]), new Mod(other.Info, [other])]);
+                    var expected = managed ? release : other;
                     var scanner = new ModScanTabVM { DefaultPakDirectory = directory.FullName };
                     using var catalog = new AvailableModsAndMapsService(manager, scanner);
                     await catalog.RefreshCatalogAsync();
-                    AssertAssets(catalog, release.Manifest, true);
+                    AssertAssets(catalog, expected.Manifest, true);
+                    AssertAssets(catalog, managed ? other.Manifest : release.Manifest, false);
                     await catalog.LocalModScan.RefreshAsync();
                     Assert.False(catalog.LocalModScan.CanScan);
                     Assert.Equal(!managed, catalog.LocalModScan.HasUnmanagedPaks);
                     await scanner.ScanAsync(directory.FullName); // Parsing these bytes would fail.
                     Assert.Empty(scanner.LastScanResult!.Paks);
                     await catalog.RefreshCatalogAsync();
-                    AssertAssets(catalog, release.Manifest, true);
+                    AssertAssets(catalog, expected.Manifest, true);
                     Assert.Equal(managed ? 1 : 0, manager.EnabledModReleaseCoordinates.Count());
                     Assert.Equal(managed ? 1 : 0, paks.ManagedPaks.Count());
                 }

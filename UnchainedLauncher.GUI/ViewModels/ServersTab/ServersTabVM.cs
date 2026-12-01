@@ -404,7 +404,7 @@ namespace UnchainedLauncher.GUI.ViewModels.ServersTab {
 
 
                 var restartActors = await (await UiDispatcher.InvokeAsync(async () => {
-                    await _availableModsAndMaps.RefreshCatalog();
+                    await _availableModsAndMaps.RefreshCatalogAsync();
                     return _availableModsAndMaps.AvailableServerModBlueprints
                         .Where(actor => enabledServerBlueprintDtos.Any(selected => ServerBlueprintIdentity.Same(selected, actor)))
                         .Where(actor => !string.IsNullOrWhiteSpace(actor.ClassPath))

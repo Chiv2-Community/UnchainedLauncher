@@ -130,7 +130,7 @@ namespace UnchainedLauncher.Core.Services.Processes.Chivalry.LaunchPreparers {
                 if (!await InstallResolvedAsync(releasesToInstall, allowDownload)) return null;
                 _token.ThrowIfCancellationRequested();
                 if (plugins != null &&
-                    (await SigPreparer.CreateForProfile(_modManager.PakDir, _userDialogueSpawner).PrepareLaunch(Unit.Default)).IsNone) return null;
+                    (await SigPreparer.Create(_modManager.PakDir, _userDialogueSpawner).PrepareLaunch(Unit.Default)).IsNone) return null;
                 return new PreparedLaunch(options, plugins);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {

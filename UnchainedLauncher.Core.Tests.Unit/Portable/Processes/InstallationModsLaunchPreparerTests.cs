@@ -54,7 +54,7 @@ public sealed class InstallationModsLaunchPreparerTests : IDisposable {
         var settings = Mock.Of<IUnmanagedPakSettings>(s => s.AlwaysKeepUnmanagedPaks && s.AutomaticallyDownloadPakDependencies);
         IChivalry2LaunchPreparer<LaunchOptions> installer = new Chivalry2ModsInstaller(manager, _dialogue.Object, settings);
         return (await installer
-            .Sub(SigPreparer.CreateForProfile(manager.PakDir, _dialogue.Object)).PrepareLaunch(Options(suffix))).IsSome;
+            .Sub(SigPreparer.Create(manager.PakDir, _dialogue.Object)).PrepareLaunch(Options(suffix))).IsSome;
     }
     private ManagedPak[] Owned(ModManager manager) => ((PakDir)manager.PakDir).ManagedPaks.ToArray();
     private void AssertUnknown() {
@@ -148,20 +148,20 @@ public sealed class InstallationModsLaunchPreparerTests : IDisposable {
         }
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task SigningPreservesLegacySweepContractAndFailsClosed(bool managedOnly) {
+    [Fact]
+    public async Task SigningPreservesUnknownSignaturesAndFailsClosed() {
         var directory = Path.Combine(_root, "signing");
         Directory.CreateDirectory(directory);
         var orphan = Path.Combine(directory, "UserBackup.sig");
         File.WriteAllText(orphan, "unknown signature");
         var paks = new PakDir(directory, []);
-        var preparer = managedOnly ? SigPreparer.CreateForProfile(paks, _dialogue.Object) : SigPreparer.Create(paks, _dialogue.Object);
+        var preparer = SigPreparer.Create(paks, _dialogue.Object);
         Assert.True((await preparer.PrepareLaunch(LanguageExt.Unit.Default)).IsSome);
-        Assert.Equal(managedOnly, File.Exists(orphan));
+        Assert.Equal("unknown signature", File.ReadAllText(orphan));
         File.WriteAllText(Path.Combine(directory, "unknown.pak"), "payload");
         Assert.True((await preparer.PrepareLaunch(LanguageExt.Unit.Default)).IsNone);
+        Assert.Equal("unknown signature", File.ReadAllText(orphan));
+        Assert.False(File.Exists(Path.Combine(directory, "unknown.sig")));
     }
 
     [Theory]

@@ -91,20 +91,6 @@ namespace UnchainedLauncher.Core.Tests.Unit.Services.PakDir {
             Assert.Equal("test sig file", File.ReadAllText(Path.Join(FilePaths.PakDir, "pakchunk0-WindowsNoEditor.sig")));
         }
 
-        [Fact]
-        public async Task DeleteOrphanedSigs() {
-            var thisTestPath = Path.Join(BaseTestDir, System.Reflection.MethodBase.GetCurrentMethod()?.Name);
-            PrepareTestDirWithSig(thisTestPath);
-
-            var orphanedSigName = Path.Join(thisTestPath, "orphaned.sig");
-            File.WriteAllText(orphanedSigName, "orphaned sig file");
-
-            var pd = new Core.Services.Mods.PakDir(thisTestPath, Enumerable.Empty<ManagedPak>());
-            Assert.True(File.Exists(orphanedSigName));
-            await pd.DeleteOrphanedSigs();
-            Assert.False(File.Exists(orphanedSigName));
-        }
-
         private void throwErrors(IEnumerable<Error> errors) {
             throw Error.Many(errors.ToSeq());
         }
@@ -433,54 +419,6 @@ namespace UnchainedLauncher.Core.Tests.Unit.Services.PakDir {
             // Verify both pak names contain the org prefix
             Assert.Contains(pakNames, n => n.Contains("Unchained-Mods_SharedName"));
             Assert.Contains(pakNames, n => n.Contains("Chained-Mods_SharedName"));
-        }
-
-        [Fact]
-        public async Task DeleteOrphanedSigs_PreservesManagedSigs() {
-            var thisTestPath = Path.Join(BaseTestDir, nameof(DeleteOrphanedSigs_PreservesManagedSigs));
-            PrepareTestDirWithSig(thisTestPath);
-
-            var pakName = "qa__-__TestMod.pak";
-            var sigName = "qa__-__TestMod.sig";
-
-            // Create pak and its sig file
-            File.WriteAllText(Path.Join(thisTestPath, pakName), "mod contents");
-            File.WriteAllText(Path.Join(thisTestPath, sigName), "sig contents");
-
-            // Also create an orphaned sig
-            var orphanedSigName = "orphaned.sig";
-            File.WriteAllText(Path.Join(thisTestPath, orphanedSigName), "orphaned sig");
-
-            var managedPaks = new List<ManagedPak> {
-                new ManagedPak(new ReleaseCoordinates("Org", "TestMod", "1.0.0"), pakName, 0)
-            };
-
-            var pd = new Core.Services.Mods.PakDir(thisTestPath, managedPaks);
-            await pd.DeleteOrphanedSigs();
-
-            // Managed sig should be preserved, orphaned sig should be deleted
-            Assert.True(File.Exists(Path.Join(thisTestPath, sigName)));
-            Assert.False(File.Exists(Path.Join(thisTestPath, orphanedSigName)));
-        }
-
-        [Fact]
-        public async Task DeleteOrphanedSigs_PreservesBaseSig() {
-            var thisTestPath = Path.Join(BaseTestDir, nameof(DeleteOrphanedSigs_PreservesBaseSig));
-            PrepareTestDirWithSig(thisTestPath);
-
-            // Create base pak file (sig is only preserved if corresponding pak exists)
-            File.WriteAllText(Path.Join(thisTestPath, "pakchunk0-WindowsNoEditor.pak"), "base pak");
-
-            // Create an orphaned sig
-            var orphanedSigName = "orphaned.sig";
-            File.WriteAllText(Path.Join(thisTestPath, orphanedSigName), "orphaned sig");
-
-            var pd = new Core.Services.Mods.PakDir(thisTestPath, Enumerable.Empty<ManagedPak>());
-            await pd.DeleteOrphanedSigs();
-
-            // Base sig should be preserved (because base pak exists)
-            Assert.True(File.Exists(Path.Join(thisTestPath, "pakchunk0-WindowsNoEditor.sig")));
-            Assert.False(File.Exists(Path.Join(thisTestPath, orphanedSigName)));
         }
 
         [Fact]

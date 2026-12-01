@@ -562,7 +562,7 @@ namespace UnchainedLauncher.Core.Tests.Unit.Services.Mods {
             var manager = dependencyAvailable ? Manager(owner, parent, latestParent, middle) : Manager(owner, parent, latestParent);
             manager.EnableModRelease(ReleaseCoordinates.FromRelease(parent));
             var catalog = new AvailableModsAndMapsService(manager, new ModScanTabVM());
-            Assert.Equal(dependencyAvailable, manager.GetEnabledAndDependencyReleases().Contains(middle));
+            Assert.Equal(dependencyAvailable, manager.PreviewEnabledPakReleases().Contains(middle));
             Assert.Equal(dependencyAvailable, catalog.GetConfirmedInactiveSelections(owner.Manifest.Blueprints).Length == 1);
         }
 

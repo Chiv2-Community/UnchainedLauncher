@@ -154,7 +154,7 @@ public class PakDependencyPreferenceTests(HomeLaunchUi ui) {
         Assert.False(leafCard.IsEnabled);
         Assert.True(parentCard.IsEnabled);
         Assert.DoesNotContain(leaf.Manifest.Maps.Single(), catalog.AvailableMaps);
-        Assert.Equal([ReleaseCoordinates.FromRelease(parent)], manager.GetEnabledAndDependencies(false));
+        Assert.Equal([parent], manager.PreviewEnabledPakReleases(false));
 
         libraryCard.EnableOrDisableCommand.Execute(null);
         Assert.Equal("Disable", libraryCard.ButtonText);

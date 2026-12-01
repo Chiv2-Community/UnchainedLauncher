@@ -33,7 +33,7 @@ namespace UnchainedLauncher.Core.Services.Mods {
                         return manager;
                     });
             }
-            catch (JsonException ex) {
+            catch (Exception ex) when (ex is JsonException or InvalidDataException or ArgumentException) {
                 return new DeserializationResult<ModManager>(null, ex);
             }
         }
@@ -62,15 +62,19 @@ namespace UnchainedLauncher.Core.Services.Mods {
                 && r.Manifest is { Maps: not null, Blueprints: not null, Markers: not null, Replacements: not null, Arbitrary: not null });
 
         private static PakDir CreatePakDir(PakDirMetadata? metadata, string? installationDirectory) {
+            if (metadata?.KeptFiles != null) PakInventory.ValidateChoices(metadata.KeptFiles);
             if (installationDirectory == null)
-                return RestorePending(new PakDir(metadata?.DirPath ?? FilePaths.PakDir, metadata?.ManagedPaks ?? [], metadata?.DefaultSigPath, metadata?.CachePath, isolated: metadata?.Isolated ?? false), metadata);
+                return RestorePending(new PakDir(metadata?.DirPath ?? FilePaths.PakDir, metadata?.ManagedPaks ?? [], metadata?.DefaultSigPath,
+                    metadata?.CachePath, isolated: metadata?.Isolated ?? false, keptFiles: metadata?.KeptFiles), metadata);
             var cachePath = metadata?.CachePath ?? new ProfileAssetPaths(ProfileAssetPaths.SharedSuffix).PakCache;
             var legacySaved = metadata != null && SavedPakMigration.SourceDirectories(installationDirectory, cached: metadata)
                 .Any(source => SavedPakMigration.SameDirectory(source, metadata.DirPath));
             // Explicit custom directories remain custom. Never import another installation's snapshot.
             if (metadata != null && !legacySaved && !SavedPakMigration.SameDirectory(metadata.DirPath, installationDirectory))
-                return RestorePending(new PakDir(metadata.DirPath, metadata.ManagedPaks, metadata.DefaultSigPath, cachePath), metadata);
-            return RestorePending(new PakDir(installationDirectory, legacySaved ? [] : metadata?.ManagedPaks ?? [], metadata?.DefaultSigPath, cachePath) {
+                return RestorePending(new PakDir(metadata.DirPath, metadata.ManagedPaks, metadata.DefaultSigPath, cachePath,
+                    keptFiles: metadata.KeptFiles), metadata);
+            return RestorePending(new PakDir(installationDirectory, legacySaved ? [] : metadata?.ManagedPaks ?? [], metadata?.DefaultSigPath,
+                cachePath, keptFiles: legacySaved ? null : metadata?.KeptFiles) {
                 LegacySavedMetadata = legacySaved ? metadata : null,
                 MigrateInstallationSavedPaks = true
             }, legacySaved ? null : metadata);
@@ -88,7 +92,7 @@ namespace UnchainedLauncher.Core.Services.Mods {
                     m.Mods,
                     m.PakDir switch {
                         PakDir pd => pd.LegacySavedMetadata ?? new PakDirMetadata(pd.DirPath, pd.ManagedPaks, pd.DefaultSigPath, pd.CachePath,
-                            pd.PendingPublications.Count == 0 ? null : pd.PendingPublications, pd.Isolated),
+                            pd.PendingPublications.Count == 0 ? null : pd.PendingPublications, pd.Isolated, pd.Inventory.KeptFiles),
                         _ => null
                     }
                 ),
@@ -116,7 +120,9 @@ namespace UnchainedLauncher.Core.Services.Mods {
         [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
         IEnumerable<ManagedPak>? PendingPublications = null,
         [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
-        bool Isolated = false);
+        bool Isolated = false,
+        [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        IReadOnlyDictionary<string, string>? KeptFiles = null);
 
     internal static class ModManagerMetadataKind {
         public const string StandardModManager = "StandardModManager";

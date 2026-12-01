@@ -46,17 +46,15 @@ internal static class PakReleaseRecovery {
                 var coordinates = ReleaseCoordinates.FromRelease(release);
                 var pak = tracked.FirstOrDefault(pak => pak.Coordinates == coordinates)
                     ?? tracked.FirstOrDefault(pak => pak.Coordinates.Matches(coordinates));
-                return pak == null ? "" : Path.Join(paks.DirPath, pak.PakFileName);
+                return pak == null ? "" : Path.GetFullPath(Path.Join(paks.DirPath, pak.PakFileName));
             }
             var trackedPaths = requested.Select(TrackedPath).ToList();
             var trackedPathSet = trackedPaths.ToHashSet(StringComparer.OrdinalIgnoreCase);
-            var managedNames = tracked.Select(pak => pak.PakFileName).ToHashSet(StringComparer.OrdinalIgnoreCase);
             var local = new List<LocalPak>();
-            foreach (var path in Directory.EnumerateFiles(paks.DirPath, "*.pak")) {
-                if (!managedNames.Contains(Path.GetFileName(path))) continue;
+            foreach (var file in await paks.Inventory.ReadForRecoveryAsync(available, cache, tracked)) {
+                var path = file.Path;
                 if (!trackedPathSet.Contains(path) && !names.Any(name => MatchesDestination(path, name))) continue;
-                var hash = await cache.Hash(path);
-                local.Add(new LocalPak(path, hash, available.FirstOrDefault(release => HashMatches(release.ReleaseHash, hash))));
+                local.Add(new LocalPak(path, file.Hash!, file.Release));
             }
 
             var replacements = new List<LocalPak>();
@@ -93,7 +91,7 @@ internal static class PakReleaseRecovery {
 
             // Validate destinations, duplicate signatures, and freshness before any mutation.
             for (var i = 0; i < recovered.Count; i++) {
-                var destination = Path.Join(paks.DirPath, names[i]);
+                var destination = Path.GetFullPath(Path.Join(paks.DirPath, names[i]));
                 // Profile installs reserve unknown signatures and select a collision-safe name.
                 if (paks.Isolated && File.Exists(Path.ChangeExtension(destination, ".sig"))
                     && !tracked.Any(pak => pak.PakFileName.Equals(names[i], StringComparison.OrdinalIgnoreCase)))

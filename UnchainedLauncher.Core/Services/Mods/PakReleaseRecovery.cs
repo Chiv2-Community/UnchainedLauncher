@@ -15,24 +15,23 @@ internal static class PakReleaseRecovery {
         try {
             using var cache = new PakReadCache(paks.DirPath);
             known = known.ToList();
-            void PreparePlan(IReadOnlyList<Release> detected) {
+            IReadOnlyList<Release> PreparePlan(IReadOnlyList<Release> detected) {
                 // Recovery authorizes ownership, not changes to an isolated request's roots.
                 if (paks.Isolated) {
                     requested = resolvePlan?.Invoke(requested) ?? requested;
-                    return;
+                    return requested;
                 }
                 var roots = requested.Select(release => detected.FirstOrDefault(found => ModIdentifier.FromRelease(found) == ModIdentifier.FromRelease(release)) ?? release)
                     .Concat(detected.Where(found => !requested.Any(release => ModIdentifier.FromRelease(found) == ModIdentifier.FromRelease(release)))).ToList();
                 requested = resolvePlan?.Invoke(roots) ?? roots;
+                return requested;
             }
             // Stage ownership and deletions until the complete plan has passed validation and confirmation.
             Action applyUnmanaged = () => { };
             IReadOnlyList<ManagedPak> adoptedPaks = [];
-            // Profile configs own their files; unowned files remain user assets.
-            if (paks.Isolated && paks.PendingPublications.Count == 0) PreparePlan([]);
-            else if (!await UnmanagedPakRecovery.Recover(paks, known.Concat(requested), dialogue, paks.Isolated ? new List<Release>() : adopted,
-                alwaysKeepUnmanagedPaks, cache, PreparePlan, (apply, proposed) => { applyUnmanaged = apply; adoptedPaks = proposed; },
-                pendingOnly: paks.Isolated)) return false;
+            if (!await UnmanagedPakRecovery.Recover(paks, known.Concat(requested), dialogue, paks.Isolated ? new List<Release>() : adopted,
+                alwaysKeepUnmanagedPaks, cache, PreparePlan, (apply, proposed) => { applyUnmanaged = apply; adoptedPaks = proposed; }))
+                return false;
             if (requested.Count == 0) {
                 applyUnmanaged();
                 return true;

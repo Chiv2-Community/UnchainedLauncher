@@ -22,7 +22,7 @@ internal static class ServerGroupRunner {
                 LaunchedGame process;
                 try {
                     process = launch != null ? await launch(entry.Options, stop.Token)
-                        : await ServerLauncher.LaunchAsync(entry.Options, stop.Token, output, error);
+                        : await CliLauncher.LaunchAsync(entry.Options, stop.Token, output, error);
                 }
                 catch { output.Dispose(); error.Dispose(); throw; }
                 processes.Add(process);

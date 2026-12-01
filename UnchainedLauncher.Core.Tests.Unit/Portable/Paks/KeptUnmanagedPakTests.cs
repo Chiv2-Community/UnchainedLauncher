@@ -42,7 +42,7 @@ public class KeptUnmanagedPakTests : IDisposable {
             : new ModManager(registry, new Core.Services.Mods.PakDir(_dir, []), []);
         new ModManagerPersistence(manager, ChoicesPath);
         using var cache = new PakReadCache(_dir);
-        return await UnmanagedPakRecovery.Recover((Core.Services.Mods.PakDir)manager.PakDir, known, dialogue.Object, [], alwaysKeep, cache, _ => { });
+        return await UnmanagedPakRecovery.Recover((Core.Services.Mods.PakDir)manager.PakDir, known, dialogue.Object, [], alwaysKeep, cache, releases => releases);
     }
 
     private Dictionary<string, string> Choices() {
@@ -74,7 +74,7 @@ public class KeptUnmanagedPakTests : IDisposable {
                 return await SHA512.HashDataAsync(stream);
             });
             Assert.False(await UnmanagedPakRecovery.Recover(new Core.Services.Mods.PakDir(_dir, []),
-                run < 2 ? [] : [release], dialogue.Object, [], false, cache, _ => { }));
+                run < 2 ? [] : [release], dialogue.Object, [], false, cache, releases => releases));
         }
         Assert.Equal(1, scans);
         Assert.Equal(2, hashes);

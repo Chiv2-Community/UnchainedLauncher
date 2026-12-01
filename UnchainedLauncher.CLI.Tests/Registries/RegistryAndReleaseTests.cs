@@ -128,7 +128,7 @@ public class RegistryAndReleaseTests : IDisposable {
         var manager = new ModManager(offline, new PakDir(paks, []), options.Shared.Core.EnabledReleases);
         Assert.False((await manager.UpdateModsList()).HasErrors);
         var process = new CapturingProcessLauncher();
-        await ServerLauncher.InInstallationDirectoryAsync(options, async () => {
+        await CliLauncher.InInstallationDirectoryAsync(options, async () => {
             Assert.Equal(install, Directory.GetCurrentDirectory());
             var dialogue = new ConsoleDialogue();
             var installer = new Chivalry2ModsInstaller(manager, dialogue);
@@ -168,7 +168,7 @@ public class RegistryAndReleaseTests : IDisposable {
     public async Task ProductionDirectoryScopeRestoresCallerAfterFailureOrCancellation(bool cancel) {
         var callerDirectory = Directory.GetCurrentDirectory();
         var options = Parsed.Launch(["server", "--chivalry2-path", _directory, "--platform", "Steam"]);
-        await Assert.ThrowsAnyAsync<Exception>(() => ServerLauncher.InInstallationDirectoryAsync<int>(options, () => {
+        await Assert.ThrowsAnyAsync<Exception>(() => CliLauncher.InInstallationDirectoryAsync<int>(options, () => {
             Assert.Equal(_directory, Directory.GetCurrentDirectory());
             if (cancel) throw new OperationCanceledException();
             throw new IOException("Preparation failed.");

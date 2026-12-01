@@ -10,7 +10,7 @@ using UnrealModScanner.Models;
 
 namespace UnchainedLauncher.Core.Services.Mods;
 
-// One filename inventory owns hashes, Blueprint versions and full scanner output.
+// Disposable read results; PakInventory owns file classification and durable decisions.
 public static class PakScanCache {
     // Refresh scans that could have included another pak's assets or vanilla metadata/hashes.
     internal const int ScannerRevision = 7;

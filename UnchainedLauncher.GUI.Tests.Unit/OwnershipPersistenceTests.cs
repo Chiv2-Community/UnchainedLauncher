@@ -350,7 +350,9 @@ public sealed class OwnershipPersistenceTests : IDisposable {
         File.WriteAllText(Path.Combine(Paks, ".unchained", "inventory.tmp"), "stale-temporary");
         Assert.Single(((PakDir)Startup().PakDir).ManagedPaks);
         Assert.Equal(cacheBytes, File.ReadAllBytes(cache));
-        Assert.Equal("consent-evidence", File.ReadAllText(consent));
+        Assert.False(File.Exists(consent));
+        Assert.Contains(Directory.GetFiles(LegacyOwnershipMigration.BackupRoot(Config), "kept-unmanaged-paks.json", SearchOption.AllDirectories),
+            path => File.ReadAllText(path) == "consent-evidence");
         Assert.False(File.Exists(Path.Combine(Paks, ".unchained", "inventory.tmp")));
     }
 

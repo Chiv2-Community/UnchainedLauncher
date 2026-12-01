@@ -205,6 +205,7 @@ public static class LegacyOwnershipMigration {
         }
         SavedPakMigration.CompleteCleanup(BackupRoot(configPath));
         paksDirectory.LegacySourceOwnership.Clear();
+        if (paksDirectory.Inventory.HasLegacyChoices) persistence.Save();
         return (manager, persistence);
     }
 

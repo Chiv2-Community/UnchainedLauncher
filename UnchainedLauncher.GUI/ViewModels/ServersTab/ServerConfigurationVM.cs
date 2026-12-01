@@ -10,6 +10,7 @@ using System.IO;
 using System.Linq;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Serialization;
 using System.Threading.Tasks;
@@ -78,7 +79,8 @@ namespace UnchainedLauncher.GUI.ViewModels.ServersTab {
                         conf.DesyncPatch,
                         conf.UseBackendBanlist,
                         conf.CensorMode,
-                        conf.IniSettings
+                        conf.IniSettings,
+                        conf.IniFingerprint
                     )
             ));
 
@@ -124,6 +126,7 @@ namespace UnchainedLauncher.GUI.ViewModels.ServersTab {
 
         public string SavedDirSuffix => ServerConfigurationVM.SavedDirSuffix(Name);
         public Chivalry2INI? IniSettings { get; init; }
+        public string? IniFingerprint { get; init; }
 
         public override string ToString() {
             var modListStr = EnabledServerModList == null
@@ -199,6 +202,24 @@ namespace UnchainedLauncher.GUI.ViewModels.ServersTab {
         public void LoadINI(string? name, bool desyncPatch) {
             var ini = Chivalry2INI.LoadINIProfile(SavedDirSuffix(name ?? Name));
             LoadINI(ini, desyncPatch);
+            _iniFingerprint = ReadIniFingerprint(name ?? Name);
+        }
+
+        private string? _iniFingerprint;
+
+        private static string ReadIniFingerprint(string name) {
+            var directory = FilePaths.Chiv2ConfigPath(SavedDirSuffix(name));
+            using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            foreach (var file in new[] { "Engine.ini", "Game.ini", "GameUserSettings.ini" }) {
+                var path = Path.Combine(directory, file);
+                hash.AppendData(new byte[] { File.Exists(path) ? (byte)1 : (byte)0 });
+                if (File.Exists(path)) {
+                    var bytes = File.ReadAllBytes(path);
+                    hash.AppendData(BitConverter.GetBytes(bytes.LongLength));
+                    hash.AppendData(bytes);
+                }
+            }
+            return Convert.ToHexString(hash.GetHashAndReset());
         }
 
         private void LoadINI(Chivalry2INI ini, bool desyncPatch) {
@@ -294,7 +315,8 @@ namespace UnchainedLauncher.GUI.ViewModels.ServersTab {
             bool desyncPatch = false,
             bool useBackendBanlist = true,
             CensorArg censorMode = CensorArg.Standard,
-            Chivalry2INI? iniSettings = null
+            Chivalry2INI? iniSettings = null,
+            string? iniFingerprint = null
         ) {
             _modScanTab = modScanTab;
             _availableModsAndMaps = availableModsAndMaps;
@@ -315,7 +337,9 @@ namespace UnchainedLauncher.GUI.ViewModels.ServersTab {
 
             // We set the Name after loading INI, because there may be some existing config that we want to load first
             // And setting the name overwrites it.
-            if (iniSettings == null) LoadINI(name, desyncPatch);
+            _iniFingerprint = ReadIniFingerprint(name);
+            if (iniSettings == null || iniFingerprint != null && iniFingerprint != _iniFingerprint)
+                LoadINI(name, desyncPatch);
             else LoadINI(iniSettings, desyncPatch);
             Name = name;
 
@@ -434,7 +458,7 @@ namespace UnchainedLauncher.GUI.ViewModels.ServersTab {
             BaseConfigurationSection.DesyncPatch,
             AdvancedConfigurationSection.UseBackendBanlist,
             BaseConfigurationSection.CensorMode
-        ) { IniSettings = ToChivalry2INI() };
+        ) { IniSettings = ToChivalry2INI(), IniFingerprint = _iniFingerprint };
 
         private string DetermineNextMap() {
             // Prefer the selected rotation entry. If rotation is empty, fall back to a safe default.

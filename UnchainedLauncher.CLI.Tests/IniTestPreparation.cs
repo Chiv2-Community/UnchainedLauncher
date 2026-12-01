@@ -1,7 +1,7 @@
 using UnchainedLauncher.CLI.Configuration;
-using UnchainedLauncher.Core.INIModels;
-using UnchainedLauncher.CLI.Terminal;
 using UnchainedLauncher.CLI.Launching;
+using UnchainedLauncher.CLI.Terminal;
+using UnchainedLauncher.Core.INIModels;
 using UnchainedLauncher.Core.Services.Processes.Chivalry;
 using UnchainedLauncher.Core.Services.Processes.Chivalry.LaunchPreparers;
 
@@ -14,8 +14,10 @@ internal static class IniTestPreparation {
     internal static LaunchOptions PrepareServer(ServerOptions server, string? directory = null) {
         var options = server.ToLaunchOptions();
         if (directory != null)
-            options = options with { IniPreparations = options.IniPreparations.Select((plan, index) =>
-                index == 0 ? plan with { Directory = directory } : plan).ToArray() };
+            options = options with {
+                IniPreparations = options.IniPreparations.Select((plan, index) =>
+                index == 0 ? plan with { Directory = directory } : plan).ToArray()
+            };
         return new Chivalry2IniPreparer(new ConsoleDialogue()).PrepareAsync(options).GetAwaiter().GetResult();
     }
 

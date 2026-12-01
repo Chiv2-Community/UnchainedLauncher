@@ -40,11 +40,13 @@ public class ProfileReleaseValidationTests : IDisposable {
         Chivalry2ModsInstaller.ValidateReleases(manager, [coordinate]);
     }
 
-    [Fact]
-    public void MissingRequestedReleaseFailsInsteadOfSilentlyIgnoringIt() {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void MissingRequestedReleaseFailsInsteadOfSilentlyIgnoringIt(bool requireCommon) {
         var coordinate = new ReleaseCoordinates("org", "mod", "v1.2.3");
         var manager = Manager([coordinate], Common(), Mod("org", "mod", "v2.0.0"));
-        Assert.Throws<ArgumentException>(() => Chivalry2ModsInstaller.ValidateReleases(manager, [coordinate]));
+        Assert.Throws<ArgumentException>(() => Chivalry2ModsInstaller.ValidateReleases(manager, [coordinate], requireCommon));
     }
 
     [Fact]

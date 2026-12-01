@@ -93,8 +93,8 @@ namespace UnchainedLauncher.Core.Services.Processes.Chivalry.LaunchPreparers {
                             AutomaticallyEnableDllDependencies = false
                         }, options.ServerLaunchOptions.IsSome, cancellationToken: _token).Paks, _dllCache);
             }
-            if (plugins != null && !options.Dependencies.AllowUnmanagedPakDependencies)
-                ValidateReleases(_modManager, options.EnabledReleases);
+            if (plugins != null)
+                ValidateReleases(_modManager, options.EnabledReleases, requireCommon: !options.Dependencies.AllowUnmanagedPakDependencies);
             try {
                 // Retry a failed checkpoint before making further filesystem changes.
                 if (_modManager.PakDir is PakDir paks) paks.Persistence?.Save();
@@ -163,12 +163,13 @@ namespace UnchainedLauncher.Core.Services.Processes.Chivalry.LaunchPreparers {
                 options.ServerLaunchOptions.IsSome, available, _token);
         }
 
-        public static void ValidateReleases(IModManager manager, IEnumerable<ReleaseCoordinates> requested) {
+        public static void ValidateReleases(IModManager manager, IEnumerable<ReleaseCoordinates> requested, bool requireCommon = true) {
             var selections = requested.ToArray();
             foreach (var coordinate in selections) {
                 if (manager.GetRelease(coordinate).IsNone)
                     throw new ArgumentException($"Requested mod release was not found: {coordinate.Org}/{coordinate.ModuleName}:{coordinate.Version}");
             }
+            if (!requireCommon) return;
             var common = manager.GetLatestRelease(CommonMods.UnchainedMods);
             if (common.IsNone)
                 throw new InvalidOperationException("The registry must provide a stable Chiv2-Community/Unchained-Mods release.");

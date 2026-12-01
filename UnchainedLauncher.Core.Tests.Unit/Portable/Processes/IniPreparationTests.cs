@@ -1,0 +1,113 @@
+using Moq;
+using StructuredINI;
+using UnchainedLauncher.Core.INIModels;
+using UnchainedLauncher.Core.INIModels.Game;
+using UnchainedLauncher.Core.Services;
+using UnchainedLauncher.Core.Services.Processes.Chivalry.LaunchPreparers;
+using UnchainedLauncher.Core.Utilities;
+
+namespace UnchainedLauncher.Core.Tests.Unit.Portable.Processes;
+
+public sealed class IniPreparationTests : IDisposable {
+    private readonly DirectoryInfo root = Directory.CreateTempSubdirectory("launch-ini-");
+    public void Dispose() => root.Delete(true);
+    private string DirectoryPath => Path.Combine(root.FullName, "Config");
+
+    [Fact]
+    public async Task DataOnlyOptionsDoNotWriteUntilThePreparerRunsAndPreserveUnrelatedValues() {
+        var plan = IniPreparation.ServerDefaults(DirectoryPath);
+        Assert.False(Directory.Exists(DirectoryPath));
+        // The launch contract is serializable data, not a writer or callback.
+        plan = JsonHelpers.Deserialize<IniPreparationOptions>(JsonHelpers.Serialize(plan)).Result!;
+        Directory.CreateDirectory(DirectoryPath);
+        var path = Path.Combine(DirectoryPath, "Game.ini");
+        File.WriteAllText(path, "; user comment\n[/Script/TBL.TBLTitleScreen]\nbSavedHasAgreedToTOS=False\nNeighbor=keep\n[Other]\nUntouched=yes\n");
+        var options = TestLaunch.Server with { IniPreparations = [plan] };
+        var preparer = new Chivalry2IniPreparer(Mock.Of<IUserDialogueSpawner>());
+        Assert.True((await preparer.PrepareLaunch(options)).IsSome);
+        var first = File.ReadAllBytes(path);
+        var text = File.ReadAllText(path);
+        Assert.Contains("Neighbor=keep", text);
+        Assert.Contains("Untouched=yes", text);
+        Assert.Contains("; user comment", text);
+        Assert.Contains("bSavedHasAgreedToTOS=True", text);
+        Assert.Contains("FirstLoadCompleted=True", text);
+        Assert.True((await preparer.PrepareLaunch(options)).IsSome);
+        Assert.Equal(first, File.ReadAllBytes(path));
+        Assert.Empty(Directory.GetFiles(DirectoryPath, "*.tmp"));
+    }
+
+    [Fact]
+    public async Task WriteFailureStopsTheChainAndDoesNotPublishEarlierStagedFiles() {
+        Directory.CreateDirectory(DirectoryPath);
+        var path = Path.Combine(DirectoryPath, "Game.ini");
+        File.WriteAllText(path, "original");
+        var plan = IniPreparation.ServerDefaults(DirectoryPath);
+        plan = plan with { Files = [.. plan.Files, new("Blocked.ini", plan.Files[0].Patch)] };
+        Directory.CreateDirectory(Path.Combine(DirectoryPath, "Blocked.ini"));
+        var dialogue = new Mock<IUserDialogueSpawner>();
+        var started = false;
+        IChivalry2LaunchPreparer<UnchainedLauncher.Core.Services.Processes.Chivalry.LaunchOptions> first = new Chivalry2IniPreparer(dialogue.Object);
+        var chain = first.AndThen(Chivalry2LaunchPreparer.Create<UnchainedLauncher.Core.Services.Processes.Chivalry.LaunchOptions>(options => {
+            started = true;
+            return LanguageExt.Option<UnchainedLauncher.Core.Services.Processes.Chivalry.LaunchOptions>.Some(options);
+        }));
+        Assert.True((await chain.PrepareLaunch(TestLaunch.Server with { IniPreparations = [plan] })).IsNone);
+        Assert.False(started);
+        Assert.Equal("original", File.ReadAllText(path));
+        Assert.Empty(Directory.GetFiles(DirectoryPath, "*.tmp"));
+        dialogue.Verify(d => d.DisplayMessage(It.Is<string>(message => message.Contains("Launch cancelled"))), Times.Once);
+    }
+
+    [Fact]
+    public void CancellationAndNoIniOptionsDoNotCreateDirectories() {
+        IniPreparation.Prepare(TestLaunch.Server);
+        using var stop = new CancellationTokenSource();
+        stop.Cancel();
+        Assert.ThrowsAny<OperationCanceledException>(() => IniPreparation.Prepare(
+            TestLaunch.Server with { IniPreparations = [IniPreparation.ServerDefaults(DirectoryPath)] }, stop.Token));
+        Assert.False(Directory.Exists(DirectoryPath));
+    }
+
+    [Theory]
+    [InlineData("../escape.ini")]
+    [InlineData("Game.ini/other.ini")]
+    public void InvalidDestinationsAreRejectedBeforeWrites(string name) {
+        var plan = IniPreparation.ServerDefaults(DirectoryPath);
+        Assert.Throws<InvalidDataException>(() => IniPreparation.Apply(plan with {
+            Files = [plan.Files[0] with { Name = name }]
+        }));
+        Assert.False(Directory.Exists(DirectoryPath));
+    }
+
+    [Theory]
+    [InlineData("1", "Second")]
+    [InlineData("-1", "First")]
+    public void SavedRotationIsResolvedBeforeFinalArgumentsAndPublication(string saved, string expected) {
+        Directory.CreateDirectory(DirectoryPath);
+        File.WriteAllText(Path.Combine(DirectoryPath, "Game.ini"), "[/Script/TBL.TBLGameMode]\nMapListIndex=" + saved);
+        var writer = new StructuredINIWriter();
+        Assert.True(writer.BufferWrite(new TBLGameMode()));
+        var plan = new IniPreparationOptions(DirectoryPath, [new("Game.ini", writer.ToDocument())],
+            new(["First", "Second"], 0, true));
+        var prepared = IniPreparation.Prepare(TestLaunch.Server with { IniPreparations = [plan] });
+        Assert.Equal(expected, prepared.ServerLaunchOptions.Single().Map);
+        Assert.Contains("MapListIndex=" + (expected == "First" ? "0" : "1"), File.ReadAllText(Path.Combine(DirectoryPath, "Game.ini")));
+    }
+
+    [Theory]
+    [InlineData("invalid")]
+    [InlineData("-2")]
+    [InlineData("9")]
+    public void InvalidSavedRotationDoesNotWriteAnyProfile(string index) {
+        Directory.CreateDirectory(DirectoryPath);
+        var path = Path.Combine(DirectoryPath, "Game.ini");
+        var original = "[/Script/TBL.TBLGameMode]\nMapListIndex=" + index;
+        File.WriteAllText(path, original);
+        var plan = IniPreparation.ServerDefaults(DirectoryPath) with { Rotation = new(["First"], 0, true) };
+        var other = IniPreparation.ServerDefaults(Path.Combine(root.FullName, "Other"));
+        Assert.Throws<ArgumentException>(() => IniPreparation.Prepare(TestLaunch.Server with { IniPreparations = [other, plan] }));
+        Assert.Equal(original, File.ReadAllText(path));
+        Assert.False(Directory.Exists(other.Directory));
+    }
+}

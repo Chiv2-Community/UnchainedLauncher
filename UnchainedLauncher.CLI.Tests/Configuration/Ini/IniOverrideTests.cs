@@ -170,10 +170,8 @@ public sealed class IniOverrideTests : IDisposable {
             """);
         var options = Assert.IsType<ServerOptions>(Parsed.Command(["server", "--config-path", path]));
         File.WriteAllText(Path.Combine(_directory, "Engine.ini"), "[/Script/OnlineSubsystemUtils.IpNetDriver]\nMaxClientRate=12345\n");
-        CliLauncher.InitializeServerProfile(options, suffix => {
-            Assert.Equal("MyServer", suffix);
-            return _directory;
-        });
+        Assert.Equal("MyServer", options.InstancePaths.Suffix);
+        CliLauncher.InitializeServerIni(options, _directory);
         var engine = File.ReadAllText(Path.Combine(_directory, "Engine.ini"));
         Assert.Contains("MaxClientRate=12345", engine);
         Assert.Contains("NetServerMaxTickRate=30", engine);

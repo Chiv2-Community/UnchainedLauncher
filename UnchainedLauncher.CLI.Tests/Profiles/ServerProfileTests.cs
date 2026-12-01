@@ -132,9 +132,9 @@ public sealed class ServerProfileTests : IDisposable {
             """);
         File.WriteAllText(Path.Combine(_directory, "Engine.ini"), "[Custom]\nNeighbor=engine\nSelected=1\n");
         File.WriteAllText(Path.Combine(_directory, "GameUserSettings.ini"), "untouched");
-        var request = Parsed.Launch(["server", "--config-path", config]);
+        var request = Assert.IsType<ServerOptions>(Parsed.Launch(["server", "--config-path", config]));
 
-        CliLauncher.InitializeServerProfile(request, _ => _directory);
+        CliLauncher.InitializeServerIni(request, _directory);
 
         var game = File.ReadAllText(Path.Combine(_directory, "Game.ini"));
         Assert.Contains("bSavedHasAgreedToTOS=False", game);
@@ -164,7 +164,7 @@ public sealed class ServerProfileTests : IDisposable {
         Assert.Contains("Neighbor=engine", engine);
         Assert.Contains("Selected=7", engine);
         Assert.Equal("untouched", File.ReadAllText(Path.Combine(_directory, "GameUserSettings.ini")));
-        CliLauncher.InitializeServerProfile(request, _ => _directory);
+        CliLauncher.InitializeServerIni(request, _directory);
         Assert.Equal(game, File.ReadAllText(Path.Combine(_directory, "Game.ini")));
     }
 }

@@ -1,6 +1,5 @@
 using LanguageExt;
 using UnchainedLauncher.Core.JsonModels.ModMetadata;
-using UnchainedLauncher.Core.Services.Dependencies;
 using UnchainedLauncher.Core.Services.Mods;
 using UnchainedLauncher.Core.Services.Mods.Registry;
 using UnchainedLauncher.Core.Services.Processes.Chivalry.LaunchPreparers;
@@ -28,30 +27,34 @@ public class ProfileReleaseValidationTests : IDisposable {
     private ModManager Manager(ReleaseCoordinates[] requested, params Mod[] mods) =>
         new(new AggregateModRegistry(), new PakDir(_directory, []), requested, mods);
 
-    private static IReadOnlyList<Release> Resolve(IModManager manager, IReadOnlyList<ReleaseCoordinates> requested) =>
-        DependencyResolver.Resolve(manager.Mods.SelectMany(mod => mod.Releases).ToArray(), [],
-            [ReleaseCoordinates.FromRelease(manager.GetLatestRelease(CommonMods.UnchainedMods).IfNone(() => throw new InvalidOperationException())), .. requested],
-            [], new()).Paks;
+    private static Task<PreparedLaunch?> Prepare(IModManager manager, bool requireCommon = true) =>
+        new Chivalry2ModsInstaller(manager, new InventoryDialogue()).PrepareAsync(TestLaunch.Server with {
+            EnabledReleases = manager.EnabledModReleaseCoordinates.ToArray(),
+            RequireCommonMods = requireCommon
+        });
 
     [Fact]
     public void ValidRequestedReleaseAndCommonDependencyPass() {
         var coordinate = new ReleaseCoordinates("org", "mod", "v1.2.3");
         var manager = Manager([coordinate], Common(), Mod("org", "mod", "v1.2.3"));
-        Chivalry2ModsInstaller.ValidateReleases(manager, [coordinate]);
+        Assert.Equal(["Unchained-Mods", "mod"],
+            LaunchDependencies.Resolve(manager, TestLaunch.Server).Paks.Select(release => release.Info.RepoName));
     }
 
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void MissingRequestedReleaseFailsInsteadOfSilentlyIgnoringIt(bool requireCommon) {
+    public async Task MissingRequestedReleaseFailsInsteadOfSilentlyIgnoringIt(bool requireCommon) {
         var coordinate = new ReleaseCoordinates("org", "mod", "v1.2.3");
         var manager = Manager([coordinate], Common(), Mod("org", "mod", "v2.0.0"));
-        Assert.Throws<ArgumentException>(() => Chivalry2ModsInstaller.ValidateReleases(manager, [coordinate], requireCommon));
+        await Assert.ThrowsAsync<ArgumentException>(() => Prepare(manager, requireCommon));
+        Assert.Empty(Directory.GetFiles(_directory));
     }
 
     [Fact]
-    public void MissingCommonReleaseFails() {
-        Assert.Throws<InvalidOperationException>(() => Chivalry2ModsInstaller.ValidateReleases(Manager([]), []));
+    public async Task MissingCommonReleaseFails() {
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Prepare(Manager([])));
+        Assert.Empty(Directory.GetFiles(_directory));
     }
 
     [Fact]
@@ -59,17 +62,18 @@ public class ProfileReleaseValidationTests : IDisposable {
         var coordinate = new ReleaseCoordinates("org", "mod", "v1.0.0");
         var manager = Manager([coordinate], Common(), Mod("org", "mod", "v1.0.0",
             new Dependency("https://github.com/org/missing", "*")));
-        Assert.Throws<InvalidOperationException>(() => Resolve(manager, [coordinate]));
+        Assert.Throws<InvalidOperationException>(() => LaunchDependencies.Resolve(manager, TestLaunch.Server));
     }
 
     [Fact]
-    public void ConflictBetweenPinnedCommonAndLatestAutomaticCommonFails() {
+    public async Task ConflictBetweenPinnedCommonAndLatestAutomaticCommonFails() {
         var common = Common();
         var older = Mod("Chiv2-Community", "Unchained-Mods", "v0.9.0").Releases.Single();
         common.Releases.Add(older);
         var coordinate = ReleaseCoordinates.FromRelease(older);
         var manager = Manager([coordinate], common);
-        Assert.Throws<ArgumentException>(() => Chivalry2ModsInstaller.ValidateReleases(manager, [coordinate]));
+        await Assert.ThrowsAsync<ArgumentException>(() => Prepare(manager));
+        Assert.Empty(Directory.GetFiles(_directory));
     }
 
     [Fact]
@@ -78,7 +82,6 @@ public class ProfileReleaseValidationTests : IDisposable {
         older.Releases.Add(Mod("org", "mod", "v2.0.0").Releases.Single());
         var coordinate = new ReleaseCoordinates("org", "mod", "v1.0.0");
         var manager = Manager([coordinate], Common(), older, Mod("org", "old-dependency", "v1.0.0"));
-        Chivalry2ModsInstaller.ValidateReleases(manager, [coordinate]);
         var plan = LaunchDependencies.Resolve(manager, TestLaunch.Server);
         Assert.Equal(["Unchained-Mods", "old-dependency", "mod"], plan.Paks.Select(release => release.Info.RepoName));
         Assert.Equal("v1.0.0", plan.Paks.Last().Tag);
@@ -106,7 +109,6 @@ public class ProfileReleaseValidationTests : IDisposable {
         }
         File.WriteAllText(Path.Combine(_directory, "unknown.pak"), "untouched");
         if (graph is "valid" or "out-of-order") {
-            Chivalry2ModsInstaller.ValidateReleases(manager, requested);
             var plan = LaunchDependencies.Resolve(manager, TestLaunch.Server);
             var preceding = new System.Collections.Generic.HashSet<ModIdentifier>();
             foreach (var release in plan.Paks) {
@@ -115,7 +117,7 @@ public class ProfileReleaseValidationTests : IDisposable {
             }
             Assert.Equal(3, plan.Paks.Count);
         }
-        else Assert.Throws<InvalidOperationException>(() => Resolve(manager, requested));
+        else Assert.Throws<InvalidOperationException>(() => LaunchDependencies.Resolve(manager, TestLaunch.Server));
         Assert.Equal("untouched", File.ReadAllText(Path.Combine(_directory, "unknown.pak")));
         Assert.Single(Directory.GetFiles(_directory));
         Assert.Empty(Assert.IsType<PakDir>(manager.PakDir).ManagedPaks);

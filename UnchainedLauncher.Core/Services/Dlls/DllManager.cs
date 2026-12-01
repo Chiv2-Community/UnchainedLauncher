@@ -99,7 +99,7 @@ namespace UnchainedLauncher.Core.Services.Dlls {
             var signature = JsonSerializer.Serialize(sources);
             var merged = new Dictionary<string, DllRelease>(StringComparer.OrdinalIgnoreCase);
             foreach (var source in sources) {
-                foreach (var release in await ReadRegistryAsync(source)) {
+                foreach (var release in await ReadRegistryAsync(_http, source)) {
                     if (merged.TryGetValue(release.Key, out var old) && Canonical(old) != Canonical(release))
                         throw new InvalidDataException($"Conflicting DLL registry records: {release.Key}");
                     merged[release.Key] = release;
@@ -129,8 +129,6 @@ namespace UnchainedLauncher.Core.Services.Dlls {
         }).Distinct(StringComparer.Ordinal).OrderBy(url => url, StringComparer.Ordinal).ToArray();
 
         private string SourceSignature() => JsonSerializer.Serialize(RegistryUrls());
-
-        private Task<IReadOnlyList<DllRelease>> ReadRegistryAsync(string databaseUrl) => ReadRegistryAsync(_http, databaseUrl);
 
         public static async Task<IReadOnlyList<DllRelease>> ReadRegistryAsync(HttpClient http, string databaseUrl,
             CancellationToken cancellationToken = default) {
@@ -274,22 +272,19 @@ namespace UnchainedLauncher.Core.Services.Dlls {
             finally { if (File.Exists(temp)) File.Delete(temp); }
         }
 
-        private DllRelease[] SelectedReleases(bool server = false) {
+        private IReadOnlyList<DllRelease> SelectedReleases(bool server) {
             lock (_gate) {
                 return DependencyResolver.ResolveSelected(_modReleases(), EnabledForTarget(server), server,
-                    _allowUnmanagedPakDependencies()).Dlls.ToArray();
+                    _allowUnmanagedPakDependencies()).Dlls;
             }
         }
-
-        private static bool AppliesToTarget(DllRelease release, bool server) =>
-            release.Info?.Target is null or "shared" || release.Info.Target == (server ? "server" : "client");
 
         private DllRelease[] EnabledForTarget(bool? server) {
             EnsureCurrentSources();
             if (_defaultPending) throw new InvalidOperationException("The default plugin is not registered. Refresh the DLL index before launching.");
             return _enabled.Select(pair => Releases.SingleOrDefault(r => r.Id.Equals(pair.Key, StringComparison.OrdinalIgnoreCase) && r.Version == pair.Value)
                 ?? throw new InvalidOperationException($"Enabled DLL is no longer registered: {pair.Key}:{pair.Value}"))
-                .Where(release => server == null || AppliesToTarget(release, server.Value)).ToArray();
+                .Where(release => server == null || release.AppliesToTarget(server.Value)).ToArray();
         }
 
         public IReadOnlyList<(DllRelease Current, DllRelease Latest)> GetUpdateCandidates(bool? server, bool allowUnstable) {
@@ -297,7 +292,7 @@ namespace UnchainedLauncher.Core.Services.Dlls {
                 var updates = new List<(DllRelease, DllRelease)>();
                 foreach (var current in EnabledForTarget(server)) {
                     var latest = Releases.Where(release => release.Id.Equals(current.Id, StringComparison.OrdinalIgnoreCase)
-                            && (server == null || AppliesToTarget(release, server.Value))
+                            && (server == null || release.AppliesToTarget(server.Value))
                             && (allowUnstable || !SemVersion.Parse(release.Version, SemVersionStyles.Strict).IsPrerelease))
                         .OrderByDescending(release => SemVersion.Parse(release.Version, SemVersionStyles.Strict),
                             SemVersion.PrecedenceComparer).FirstOrDefault();

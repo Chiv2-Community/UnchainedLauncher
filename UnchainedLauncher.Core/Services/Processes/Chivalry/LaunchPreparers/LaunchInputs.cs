@@ -53,7 +53,7 @@ public sealed record LaunchInputs(LaunchOptions Options, DllManager Dlls) {
         return WithPakSettings(options, settings) with {
             EnabledReleases = mods.EnabledModReleaseCoordinates.ToArray(),
             EnabledDlls = plugins.GetEnabledReleases(options.ServerLaunchOptions.IsSome)
-                .Select(release => new ReleaseCoordinates(release.Organization, release.Name, release.Tag ?? release.Version)).ToArray(),
+                .Select(ReleaseCoordinates.FromRelease).ToArray(),
             RequireCommonMods = settings.AutomaticallyDownloadPakDependencies
         };
     }

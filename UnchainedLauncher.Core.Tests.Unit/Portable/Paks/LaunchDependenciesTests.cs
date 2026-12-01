@@ -24,7 +24,7 @@ public sealed class LaunchDependenciesTests : IDisposable {
         IReadOnlyList<Release>? roots = null, CancellationToken cancellationToken = default, DllManager? plugins = null) =>
         LaunchDependencies.Resolve(manager, TestLaunch.Server with {
             EnabledDlls = plugins?.GetEnabledReleases(true)
-                .Select(release => new ReleaseCoordinates(release.Organization, release.Name, release.Tag ?? release.Version)).ToArray() ?? [],
+                .Select(ReleaseCoordinates.FromRelease).ToArray() ?? [],
             Dependencies = new(AutomaticallyEnablePakDependencies: includeDependencies,
                 AllowUnmanagedPakDependencies: !includeDependencies)
         }, plugins, roots, cancellationToken);

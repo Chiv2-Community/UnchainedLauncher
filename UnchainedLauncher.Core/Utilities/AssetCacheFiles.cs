@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 
 namespace UnchainedLauncher.Core.Utilities;
 
-public static class AssetCacheFiles {
+internal static class AssetCacheFiles {
     internal static async Task<FileStream> LockAsync(string path, CancellationToken cancellationToken) {
         var deadline = DateTime.UtcNow.AddMinutes(30);
         while (true) {
@@ -14,7 +14,7 @@ public static class AssetCacheFiles {
     }
 
     // Direct publication is atomic and never replaces an occupied destination.
-    public static bool TryCreateHardLink(string destination, string source) => OperatingSystem.IsWindows()
+    internal static bool TryCreateHardLink(string destination, string source) => OperatingSystem.IsWindows()
         ? CreateHardLinkW(destination, source, IntPtr.Zero)
         : OperatingSystem.IsLinux() && Link(source, destination) == 0;
 

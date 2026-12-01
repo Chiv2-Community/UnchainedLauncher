@@ -15,6 +15,40 @@ using UnrealModScanner.Models;
 
 namespace UnchainedLauncher.Core.Tests.Unit.Services.Mods {
     public class AvailableCatalogRegressionTests {
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void HashMatchedLocalPaksUseRegistryAssetsWithoutScanningOrImplicitAdoption(bool managed) {
+            RunOnUiContext(async () => {
+                var directory = Directory.CreateTempSubdirectory("registry-catalog-");
+                try {
+                    var path = Path.Combine(directory.FullName, "dropped.pak");
+                    File.WriteAllText(path, "approved bytes, not a parseable pak");
+                    var hash = Convert.ToHexString(System.Security.Cryptography.SHA512.HashData(File.ReadAllBytes(path)));
+                    var release = Release("Registry", Assets("Registry")) with { ReleaseHash = hash };
+                    var coordinates = ReleaseCoordinates.FromRelease(release);
+                    var paks = new Core.Services.Mods.PakDir(directory.FullName,
+                        managed ? [new ManagedPak(coordinates, Path.GetFileName(path), 0)] : []);
+                    var manager = new ModManager(new AggregateModRegistry(), paks, managed ? [coordinates] : [],
+                        [new Mod(release.Info, [release])]);
+                    var scanner = new ModScanTabVM { DefaultPakDirectory = directory.FullName };
+                    using var catalog = new AvailableModsAndMapsService(manager, scanner);
+                    await catalog.RefreshCatalogAsync();
+                    AssertAssets(catalog, release.Manifest, true);
+                    await catalog.LocalModScan.RefreshAsync();
+                    Assert.False(catalog.LocalModScan.CanScan);
+                    Assert.Equal(!managed, catalog.LocalModScan.HasUnmanagedPaks);
+                    await scanner.ScanAsync(directory.FullName); // Parsing these bytes would fail.
+                    Assert.Empty(scanner.LastScanResult!.Paks);
+                    await catalog.RefreshCatalogAsync();
+                    AssertAssets(catalog, release.Manifest, true);
+                    Assert.Equal(managed ? 1 : 0, manager.EnabledModReleaseCoordinates.Count());
+                    Assert.Equal(managed ? 1 : 0, paks.ManagedPaks.Count());
+                }
+                finally { directory.Delete(recursive: true); }
+            });
+        }
+
         [Fact]
         public void LaunchWaitsForLocalWorkStartedDuringCatalogValidation() {
             RunOnUiContext(async () => {

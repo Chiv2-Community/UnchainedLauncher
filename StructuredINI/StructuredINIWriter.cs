@@ -53,7 +53,7 @@ namespace StructuredINI {
             return writer;
         }
 
-        public static bool Save<T>(string path, T t, bool isConfigRoot) {
+        public static bool Save<T>(string path, T t, bool isConfigRoot = false) {
             var writer = new StructuredINIWriter();
             return writer.BufferWrite(t) && writer.WriteOut(path, isConfigRoot);
         }
@@ -79,7 +79,6 @@ namespace StructuredINI {
 
             var sectionName = ini.Substring(1, headerEnd - 1);
             var lines = SplitLines(ini).Skip(1).ToList();
-
             if (merge) {
                 while (lines.Count > 0 && lines[^1].Length == 0) lines.RemoveAt(lines.Count - 1);
                 MergeSectionLines(sectionName, lines);
@@ -115,10 +114,9 @@ namespace StructuredINI {
             return any;
         }
 
-        public bool WriteOut(string path, bool isConfigRoot) {
+        public bool WriteOut(string path, bool isConfigRoot = false) {
             if (string.IsNullOrWhiteSpace(path)) return false;
             if (_sectionOrder.Count == 0 && _documentTrivia.Count == 0) return false;
-
             var parsed = File.Exists(path) ? ParseIni(File.ReadAllLines(path)) : new ParsedIni();
             foreach (var trivia in _documentTrivia) {
                 MergeTrivia(parsed.PreambleLines, trivia.PreambleLines);
@@ -152,15 +150,13 @@ namespace StructuredINI {
             return true;
         }
 
-        public static string SerializeDocument(string content, bool isConfigRoot) {
+        public static string SerializeDocument(string content, bool isConfigRoot = false) {
             if (!isConfigRoot) return content;
-            var resolved = ParseIni(SplitLines(content).ToArray());
             var root = new StringBuilder();
-            WriteIni(root, resolved, isConfigRoot: true);
+            WriteIni(root, ParseIni(SplitLines(content).ToArray()), isConfigRoot: true);
             return root.ToString();
         }
 
-        // Resolve commands before writing standalone configs; never just strip prefixes.
         private static List<string> ResolveRootArrays(List<string> lines) {
             var operated = lines.Where(line => {
                 var trimmed = line.Trim();
@@ -183,16 +179,13 @@ namespace StructuredINI {
             foreach (var line in lines) {
                 var key = TryExtractKey(line);
                 if (key == null || !operated.Contains(key)) { result.Add(line); continue; }
-                if (values.Remove(key, out var items))
-                    result.AddRange(items.Select(value => $"{key}={value}"));
+                if (values.Remove(key, out var items)) result.AddRange(items.Select(value => $"{key}={value}"));
             }
             return result;
         }
 
-        private static List<string> SplitLines(string text) {
-            if (text is null) return new List<string>();
-            return text.Split(new[] { "\r\n", "\r", "\n" }, StringSplitOptions.None).ToList();
-        }
+        private static List<string> SplitLines(string text) =>
+            text.Split(new[] { "\r\n", "\r", "\n" }, StringSplitOptions.None).ToList();
 
         private static string? TryExtractKey(string line) {
             if (line == null) return null;
@@ -230,19 +223,14 @@ namespace StructuredINI {
             existing.InsertRange(insertAt, newBodyLines);
         }
 
-        private static void MergeTrivia(List<string> existing, List<string> imported) {
-            var missing = imported.Where(line => TryExtractKey(line) == null && !existing.Contains(line, StringComparer.Ordinal)).ToArray();
-            existing.AddRange(missing);
-        }
+        private static void MergeTrivia(List<string> existing, List<string> imported) =>
+            existing.AddRange(imported.Where(line => TryExtractKey(line) == null && !existing.Contains(line, StringComparer.Ordinal)).ToArray());
 
         private static IEnumerable<string> NormalizeBlankLines(List<string> lines) {
             var written = false;
             var pendingBlank = false;
             foreach (var line in lines) {
-                if (string.IsNullOrWhiteSpace(line)) {
-                    pendingBlank = written;
-                    continue;
-                }
+                if (string.IsNullOrWhiteSpace(line)) { pendingBlank = written; continue; }
                 if (pendingBlank) yield return "";
                 yield return line;
                 written = true;
@@ -250,7 +238,7 @@ namespace StructuredINI {
             }
         }
 
-        private static void WriteIni(StringBuilder sb, ParsedIni ini, bool isConfigRoot) {
+        private static void WriteIni(StringBuilder sb, ParsedIni ini, bool isConfigRoot = false) {
             // Preserve leading (non-section) lines.
             foreach (var line in NormalizeBlankLines(ini.PreambleLines)) {
                 sb.AppendLine(line);
@@ -258,7 +246,6 @@ namespace StructuredINI {
 
             foreach (var sectionName in ini.Order) {
                 var section = ini.Sections[sectionName];
-
                 sb.AppendLine($"[{section.Name}]");
                 var bodyLines = isConfigRoot ? ResolveRootArrays(section.BodyLines) : section.BodyLines;
                 foreach (var line in NormalizeBlankLines(bodyLines)) {

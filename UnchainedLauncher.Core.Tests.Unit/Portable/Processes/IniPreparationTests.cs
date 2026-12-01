@@ -110,4 +110,42 @@ public sealed class IniPreparationTests : IDisposable {
         Assert.Equal(original, File.ReadAllText(path));
         Assert.False(Directory.Exists(other.Directory));
     }
+
+    [Fact]
+    public void WritableRootsDetachFromImmutableSnapshotsAndOtherProfiles() {
+        var cache = Path.Combine(root.FullName, "cache");
+        byte[] content = System.Text.Encoding.UTF8.GetBytes("[Custom]\nValue=1\n");
+        var file = new IniFilePreparation("Engine.ini", Content: content, CacheDirectory: cache);
+        var layer = new IniPreparationOptions(DirectoryPath, [file], IsConfigRoot: false);
+        IniPreparation.Apply(layer);
+        var peer = layer with { Directory = Path.Combine(root.FullName, "Peer") };
+        IniPreparation.Apply(peer);
+        IniPreparation.Apply(layer with { IsConfigRoot = true });
+        File.WriteAllText(Path.Combine(DirectoryPath, file.Name), "edited root");
+        Assert.Equal(content, File.ReadAllBytes(Path.Combine(peer.Directory, file.Name)));
+        Assert.Equal(content, File.ReadAllBytes(Assert.Single(Directory.GetFiles(cache))));
+    }
+
+    [Fact]
+    public void RootArrayCommandsAndImportedTriviaSurviveDataRoundTripsWithoutDuplicatingComments() {
+        var writer = new StructuredINIWriter();
+        writer.BufferDocumentTrivia("; imported\n[Custom]\n; keep comment\nOld=not-imported\n");
+        writer.BufferSection("Custom", [
+            new("!Names", "ClearArray"), new("+Names", "A"), new(".Names", "A"),
+            new("+Names", "B"), new("-Names", "B")
+        ]);
+        var plan = new IniPreparationOptions(DirectoryPath, [new("Engine.ini", writer.ToDocument())]);
+        plan = JsonHelpers.Deserialize<IniPreparationOptions>(JsonHelpers.Serialize(plan)).Result!;
+        IniPreparation.Apply(plan);
+        var path = Path.Combine(DirectoryPath, "Engine.ini");
+        var first = File.ReadAllBytes(path);
+        var text = File.ReadAllText(path);
+        Assert.Equal(2, text.Split('\n').Count(line => line.TrimEnd('\r') == "Names=A"));
+        Assert.DoesNotContain("Names=B", text);
+        Assert.DoesNotContain("Old=", text);
+        Assert.Contains("; imported", text);
+        Assert.Contains("; keep comment", text);
+        IniPreparation.Apply(plan);
+        Assert.Equal(first, File.ReadAllBytes(path));
+    }
 }

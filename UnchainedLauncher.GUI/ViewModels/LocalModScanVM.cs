@@ -35,6 +35,8 @@ public partial class LocalModScanVM : ObservableObject {
     public LocalModScanVM(IModManager manager, ModScanTabVM scanner) {
         this.manager = manager;
         Scanner = scanner;
+        scanner.RegisteredPakHashes = () => manager.Mods.SelectMany(mod => mod.Releases)
+            .Select(release => release.ReleaseHash).ToArray();
         scanner.PropertyChanged += (_, args) => {
             if (args.PropertyName != nameof(scanner.IsScanning)) return;
             OnPropertyChanged(nameof(CanScan));
@@ -65,16 +67,15 @@ public partial class LocalModScanVM : ObservableObject {
                     continue;
                 }
                 var options = Scanner.LoadedConfig ?? GameScanOptions.Chivalry2;
-                var paths = Directory.GetFiles(PakDirectory, "*.pak")
-                    .Where(path => !options.VanillaPakNames.Contains(Path.GetFileName(path), StringComparer.OrdinalIgnoreCase))
-                    .Select(Path.GetFullPath).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                var paths = PakScanCache.GetPakPaths(PakDirectory, options).ToHashSet(StringComparer.OrdinalIgnoreCase);
                 var inventory = await manager.PakDir.GetManagedPaks();
                 var ownership = inventory.Select(pak => (
                     Path: Path.GetFullPath(Path.Combine(PakDirectory, pak.PakFileName)),
                     Release: manager.GetRelease(pak.Coordinates).FirstOrDefault())).ToArray();
-                var hashes = await PakScanCache.GetHashesAsync(ownership
-                    .Where(pak => paths.Contains(pak.Path)
-                        && !string.IsNullOrWhiteSpace(pak.Release?.ReleaseHash)).Select(pak => pak.Path));
+                var registered = manager.Mods.SelectMany(mod => mod.Releases)
+                    .OrderByDescending(release => release.Version).ThenByDescending(release => release.ReleaseDate)
+                    .ToLookup(release => release.ReleaseHash, StringComparer.OrdinalIgnoreCase);
+                var hashes = await PakScanCache.GetHashesAsync(registered.Count == 0 ? [] : paths);
                 var managed = ownership.Where(pak => {
                     var (path, release) = pak;
                     // Unknown ownership stays conservative; stale known ownership does not hide replacements.
@@ -91,11 +92,16 @@ public partial class LocalModScanVM : ObservableObject {
                     LocalModActorCount = 0;
                     continue;
                 }
-                var cached = await PakScanCache.ScanAsync(PakDirectory, options, cachedOnly: true);
-                HasUnscannedPaks = unmanaged.Any(path => !cached.Paks.ContainsKey(Path.GetFileName(path)));
+                var cached = await PakScanCache.ScanAsync(PakDirectory, options, cachedOnly: true,
+                    registeredHashes: registered.Select(group => group.Key).ToArray());
+                var recognized = unmanaged.Where(path => hashes.TryGetValue(path, out var hash) && hash != null && registered.Contains(hash))
+                    .ToDictionary(path => path, path => registered[hashes[path]!].First(), StringComparer.OrdinalIgnoreCase);
+                HasUnscannedPaks = unmanaged.Any(path => !recognized.ContainsKey(path) && !cached.Paks.ContainsKey(Path.GetFileName(path)));
                 LocalModActorCount = ModManifestConverter.ProcessModScan(cached).Paks
                     .Where(pak => unmanaged.Contains(Path.GetFullPath(pak.PakPath)))
                     .Sum(pak => pak.Inventory.RelevantBlueprints()
+                        .DistinctBy(actor => actor.Path.Replace('\\', '/'), StringComparer.OrdinalIgnoreCase).Count())
+                    + recognized.Values.Sum(release => release.Manifest.RelevantBlueprints()
                         .DistinctBy(actor => actor.Path.Replace('\\', '/'), StringComparer.OrdinalIgnoreCase).Count());
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException) {

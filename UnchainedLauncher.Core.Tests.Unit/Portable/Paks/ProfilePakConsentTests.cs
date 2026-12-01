@@ -83,8 +83,31 @@ public sealed class ProfilePakConsentTests : IDisposable {
         Assert.Empty(paks.ManagedPaks);
         Assert.Empty(paks.Inventory.KeptFiles);
         if (choice == UserDialogueChoice.Cancel) Assert.Equal(before, File.ReadAllBytes(Config));
-        Assert.True(await Load().RecoverReleases([], [], Dialogue(choice == UserDialogueChoice.Cancel ? choice : null).Object,
-            resolvePlan: selected => selected) == (choice != UserDialogueChoice.Cancel));
+        Assert.Equal(choice != UserDialogueChoice.Cancel,
+            await Load().RecoverReleases([], [], Dialogue(choice == UserDialogueChoice.Cancel ? choice : null).Object,
+                resolvePlan: selected => selected));
+    }
+
+    [Fact]
+    public async Task KeepRetainsEachUnrequestedCopyEvenWhenItsBytesMatchAnOwnedPak() {
+        File.WriteAllText(Pak, "payload");
+        var owned = Path.Combine(root.FullName, "owned.pak");
+        File.Copy(Pak, owned);
+        File.WriteAllText(Sig, "user signature");
+        File.WriteAllText(Path.ChangeExtension(owned, ".sig"), "owned signature");
+        var release = Release;
+        var record = new ManagedPak(ReleaseCoordinates.FromRelease(release), "owned.pak", 0);
+        var paks = new PakDir(root.FullName, [record], isolated: true);
+        new ModManagerPersistence(new ModManager(new AggregateModRegistry(), paks, []), Config);
+        Assert.True(await paks.RecoverReleases([], [], Dialogue(UserDialogueChoice.Yes).Object,
+            resolvePlan: selected => selected));
+        Assert.Equal(record, Assert.Single(paks.ManagedPaks));
+        Assert.Equal(Hash, paks.Inventory.KeptFiles["manual.pak"]);
+        Assert.Equal("payload", File.ReadAllText(Pak));
+        Assert.Equal("user signature", File.ReadAllText(Sig));
+        Assert.True(await Load().RecoverReleases([], [], Dialogue().Object, resolvePlan: selected => selected));
+        Assert.True(File.Exists(Pak));
+        Assert.True(File.Exists(owned));
     }
 
     [Fact]

@@ -173,4 +173,21 @@ public sealed class UnmanagedDllConsentTests : IDisposable {
         Assert.True(File.Exists(path));
         Assert.Empty(new DllInjector(unmanagedDlls: consent).GetProtonDlls());
     }
+
+    [Fact]
+    public void CaseVariantManagedDirectoriesDoNotGrantOwnershipOnLinux() {
+        if (!OperatingSystem.IsLinux()) return;
+        var release = DllTestData.Release("Org/Plugin");
+        var path = Path.Combine(_root.FullName, "managed", release.Organization, release.Name, release.EffectiveFileName);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllBytes(path, [1, 2, 3]);
+        using var http = new HttpClient();
+        var manager = DllManager.CreateForLaunch(_root.FullName, [release], [], http, () => []);
+        var dialogue = Dialogue(UserDialogueChoice.Cancel);
+        var consent = new UnmanagedDllConsent(_root.FullName, true, dialogue.Object, manager);
+        Assert.False(consent.Prepare());
+        Assert.True(File.Exists(path));
+        dialogue.Verify(d => d.DisplayUpdateMessage(It.IsAny<string>(), It.IsAny<string>(), "Keep", "Remove", "Cancel",
+            It.Is<IEnumerable<DependencyUpdate>>(files => files.Count() == 1)), Times.Once);
+    }
 }

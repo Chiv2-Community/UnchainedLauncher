@@ -326,11 +326,14 @@ namespace UnchainedLauncher.Core.Services.Dlls {
         internal bool IsManagedFile(string path) => ManagedReleaseAt(Path.GetFullPath(path)) != null;
 
         private DllRelease? ManagedReleaseAt(string path) => Releases.FirstOrDefault(release =>
-            (GetInstalledPath(release).Equals(path, StringComparison.OrdinalIgnoreCase)
-             || GetPath(release).Equals(path, StringComparison.OrdinalIgnoreCase)
-             || GetLegacyPath(release).Equals(path, StringComparison.OrdinalIgnoreCase)
-             || GetLegacyCliPath(release).Equals(path, StringComparison.OrdinalIgnoreCase))
+            (GetInstalledPath(release).Equals(path, PathComparison)
+             || GetPath(release).Equals(path, PathComparison)
+             || GetLegacyPath(release).Equals(path, PathComparison)
+             || GetLegacyCliPath(release).Equals(path, PathComparison))
             && MatchesFile(path, release));
+
+        private static StringComparison PathComparison =>
+            OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
 
         public static void ValidateBytes(Stream stream, DllRelease release) {
             release.Validate();

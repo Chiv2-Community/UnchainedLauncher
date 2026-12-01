@@ -1,3 +1,4 @@
+using System.Text.Json;
 using UnchainedLauncher.CLI.Configuration;
 using UnchainedLauncher.CLI.Launching;
 using UnchainedLauncher.CLI.Terminal;
@@ -172,4 +173,3 @@ public class ProfileInventoryTests : IDisposable {
         });
     }
 }
-using System.Text.Json;

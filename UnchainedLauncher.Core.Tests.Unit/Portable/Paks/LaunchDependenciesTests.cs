@@ -102,6 +102,23 @@ public sealed class LaunchDependenciesTests : IDisposable {
     }
 
     [Fact]
+    public void ManualPolicyDoesNotProbeUnselectedCorruptManagedDependencies() {
+        var leaf = Release("leaf");
+        var root = Release("root", "v1.0.0", Requires("leaf"));
+        var path = Path.Combine(_paks.FullName, "leaf.pak");
+        File.WriteAllText(path, "corrupt managed bytes");
+        var manager = new ModManager(new AggregateModRegistry(),
+            new PakDir(_paks.FullName, [new(ReleaseCoordinates.FromRelease(leaf), "leaf.pak", 0)]),
+            [ReleaseCoordinates.FromRelease(root)], [new(root.Info, [root]), new(leaf.Info, [leaf])]);
+        var options = TestLaunch.Server with {
+            Dependencies = new(AutomaticallyEnablePakDependencies: false, AutomaticallyDownloadPakDependencies: false,
+                AllowUnmanagedPakDependencies: true)
+        };
+        Assert.Equal([root], LaunchDependencies.Resolve(manager, options).Paks);
+        Assert.Equal("corrupt managed bytes", File.ReadAllText(path));
+    }
+
+    [Fact]
     public void RepeatedResolutionHonorsCancellation() {
         var root = Release("root");
         var manager = Manager([root], root);

@@ -204,17 +204,8 @@ namespace UnchainedLauncher.GUI {
             IChivalry2LaunchPreparer<LaunchOptions> checkpoint = new SavePreferencesPreparer(SavePreferences, userDialogueSpawner);
             var prepareSavedPaks = checkpoint.AndThen(new SavedPaksPreparer(modManager.PakDir, userDialogueSpawner));
 
-            IChivalry2LaunchPreparer<LaunchOptions> pluginInstaller = new DllLaunchPreparer(dllManager, userDialogueSpawner);
-
-            IChivalry2LaunchPreparer<LaunchOptions> pakInstaller = new Chivalry2ModsInstaller(modManager, userDialogueSpawner, settingsViewModel,
-                (roots, options) => {
-                    var plan = PakLaunchPlan.Create(modManager, settingsViewModel.AutomaticallyDownloadPakDependencies,
-                        roots, plugins: dllManager, server: options.ServerLaunchOptions.IsSome);
-                    dllManager.ValidatePakPlan(plan, options.ServerLaunchOptions.IsSome);
-                    return plan;
-                });
-            var modInstaller = pluginInstaller.AndThen(
-                pakInstaller.Sub(SigPreparer.CreateForProfile(modManager.PakDir, userDialogueSpawner)));
+            IChivalry2LaunchPreparer<LaunchOptions> modInstaller =
+                new Chivalry2ModsInstaller(modManager, userDialogueSpawner, settingsViewModel, dllManager);
 
             var vanillaLauncher = new Chivalry2Launcher(
                 prepareSavedPaks.AndThen(noSigLaunchPreparer.IgnoreOptions<LaunchOptions>()),

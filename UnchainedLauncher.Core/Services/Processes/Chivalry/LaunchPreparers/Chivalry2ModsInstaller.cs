@@ -24,6 +24,7 @@ namespace UnchainedLauncher.Core.Services.Processes.Chivalry.LaunchPreparers {
         private readonly string? _dllCache;
         private readonly HttpClient? _client;
         private readonly CancellationToken _token;
+        private readonly DllManager? _plugins;
 
         public Chivalry2ModsInstaller(IModManager modManager, IUserDialogueSpawner dialogueSpawner, IUnmanagedPakSettings? settings = null,
             Func<IReadOnlyList<Release>, LaunchOptions, PakLaunchPlan>? preparePlan = null) {
@@ -31,6 +32,11 @@ namespace UnchainedLauncher.Core.Services.Processes.Chivalry.LaunchPreparers {
             _userDialogueSpawner = dialogueSpawner;
             _settings = settings;
             _preparePlan = preparePlan;
+        }
+
+        public Chivalry2ModsInstaller(IModManager modManager, IUserDialogueSpawner dialogueSpawner,
+            IUnmanagedPakSettings settings, DllManager plugins) : this(modManager, dialogueSpawner, settings) {
+            _plugins = plugins;
         }
 
         public Chivalry2ModsInstaller(string pluginDirectory, IModManager modManager, IUserDialogueSpawner dialogueSpawner,
@@ -43,20 +49,39 @@ namespace UnchainedLauncher.Core.Services.Processes.Chivalry.LaunchPreparers {
         }
 
         public async Task<Option<LaunchOptions>> PrepareLaunch(LaunchOptions options) {
-            var result = await PrepareAsync(options);
-            return result == null ? None : Some(result.Options);
+            try {
+                var result = await PrepareAsync(options);
+                return result == null ? None : Some(result.Options);
+            }
+            catch (Exception ex) {
+                _logger.Error("Mod preparation failed.", ex);
+                _userDialogueSpawner.DisplayMessage($"Mod preparation failed: {ex.Message}");
+                return None;
+            }
         }
 
         public async Task<PreparedProfile?> PrepareAsync(LaunchOptions options) {
             _token.ThrowIfCancellationRequested();
-            DllManager? plugins = null;
+            DllManager? plugins = _plugins;
             ResolvedDependencies? resolved = null;
+            if (plugins != null) {
+                await new DllLaunchPreparer(plugins, _userDialogueSpawner).RefreshSelectionsAsync(options);
+                options = options with {
+                    EnabledReleases = _modManager.EnabledModReleaseCoordinates.ToArray(),
+                    EnabledDlls = plugins.GetEnabledReleases(options.ServerLaunchOptions.IsSome)
+                        .Select(release => new ReleaseCoordinates(release.Organization, release.Name, release.Tag ?? release.Version)).ToArray(),
+                    Dependencies = options.Dependencies with {
+                        AutomaticallyEnablePakDependencies = _settings!.AutomaticallyDownloadPakDependencies,
+                        AutomaticallyDownloadPakDependencies = _settings.AutomaticallyDownloadPakDependencies,
+                        AllowUnmanagedPakDependencies = !_settings.AutomaticallyDownloadPakDependencies
+                    }
+                };
+            }
             if (_pluginDirectory != null) {
                 var registry = _modManager.ModRegistry as AggregateModRegistry ?? new AggregateModRegistry(_modManager.ModRegistry);
                 var catalog = await DllCatalog.ReadAsync(registry, _token);
                 if (catalog.Errors.Count != 0)
                     throw new InvalidOperationException("DLL registry loading failed: " + string.Join("; ", catalog.Errors));
-                ValidateReleases(_modManager, options.EnabledReleases);
                 var releases = catalog.Packages.SelectMany(package => package.Releases).ToArray();
                 plugins = DllManager.CreateForLaunch(_pluginDirectory, releases, [], _client ?? Client,
                     () => DependencyResolver.Resolve(_modManager.Mods.SelectMany(mod => mod.Releases).ToArray(),
@@ -68,6 +93,8 @@ namespace UnchainedLauncher.Core.Services.Processes.Chivalry.LaunchPreparers {
                             AutomaticallyEnableDllDependencies = false
                         }, options.ServerLaunchOptions.IsSome, cancellationToken: _token).Paks, _dllCache);
             }
+            if (plugins != null && !options.Dependencies.AllowUnmanagedPakDependencies)
+                ValidateReleases(_modManager, options.EnabledReleases);
             try {
                 // Retry a failed checkpoint before making further filesystem changes.
                 if (_modManager.PakDir is PakDir paks) paks.Persistence?.Save();
@@ -119,10 +146,10 @@ namespace UnchainedLauncher.Core.Services.Processes.Chivalry.LaunchPreparers {
         private ResolvedDependencies ResolveTargets(LaunchOptions options, DllManager plugins, IReadOnlyList<Release> roots) {
             var requestedPaks = roots.Select(ReleaseCoordinates.FromRelease).ToList();
             var common = _modManager.GetLatestRelease(CommonMods.UnchainedMods);
-            if (!requestedPaks.Any(CommonMods.UnchainedMods.Matches) && common.IsSome)
+            if (!options.Dependencies.AllowUnmanagedPakDependencies && !requestedPaks.Any(CommonMods.UnchainedMods.Matches) && common.IsSome)
                 requestedPaks.Insert(0, ReleaseCoordinates.FromRelease(common.IfNone(() => throw new InvalidOperationException())));
             var requestedDlls = options.EnabledDlls.ToList();
-            if (!requestedDlls.Any(root => (root.Org + "/" + root.ModuleName).Equals(DllManager.DefaultPluginId, StringComparison.OrdinalIgnoreCase)))
+            if (_pluginDirectory != null && !requestedDlls.Any(root => (root.Org + "/" + root.ModuleName).Equals(DllManager.DefaultPluginId, StringComparison.OrdinalIgnoreCase)))
                 requestedDlls.Insert(0, new("Chiv2-Community", "UnchainedPlugin", "latest"));
             var paks = _modManager.Mods.SelectMany(mod => mod.Releases).ToArray();
             var available = new AvailableDependencies(

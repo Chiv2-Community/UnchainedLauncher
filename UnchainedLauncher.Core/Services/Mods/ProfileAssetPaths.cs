@@ -34,6 +34,6 @@ public sealed class ProfileAssetPaths {
 
     public PakDir CreatePakDir(string installation, IEnumerable<ManagedPak>? managedPaks = null, CancellationToken cancellationToken = default) {
         Directory.CreateDirectory(Paks);
-        return new PakDir(Paks, managedPaks ?? [], Path.Combine(installation, FilePaths.PakDir, "pakchunk0-WindowsNoEditor.sig"), PakCache, cancellationToken);
+        return new PakDir(Paks, managedPaks ?? [], Path.Combine(installation, FilePaths.PakDir, "pakchunk0-WindowsNoEditor.sig"), PakCache, cancellationToken, isolated: true);
     }
 }

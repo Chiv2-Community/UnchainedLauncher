@@ -146,7 +146,7 @@ namespace UnchainedLauncher.GUI.ViewModels {
         [RelayCommand]
         public async Task<Option<Process>> LaunchUnchained() {
             var options = new LaunchOptions(
-                ModManager.GetEnabledAndDependencies(Settings.AutomaticallyDownloadPakDependencies),
+                ModManager.EnabledModReleaseCoordinates.ToArray(),
                 Settings.ServerBrowserBackend,
                 Settings.CLIArgs,
                 Settings.EnablePluginAutomaticUpdates,

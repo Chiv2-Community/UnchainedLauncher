@@ -17,7 +17,7 @@ internal static class PakReleaseRecovery {
             known = known.ToList();
             void PreparePlan(IReadOnlyList<Release> detected) {
                 // A recovery choice authorizes file ownership, not additional CLI requests.
-                if (paks.CachePath != null) {
+                if (paks.Isolated) {
                     requested = resolvePlan?.Invoke(requested) ?? requested;
                     return;
                 }
@@ -29,10 +29,10 @@ internal static class PakReleaseRecovery {
             Action applyUnmanaged = () => { };
             IReadOnlyList<ManagedPak> adoptedPaks = [];
             // Profile configs own their files; unowned files remain user assets.
-            if (paks.CachePath != null && paks.PendingPublications.Count == 0) PreparePlan([]);
-            else if (!await UnmanagedPakRecovery.Recover(paks, known.Concat(requested), dialogue, paks.CachePath == null ? adopted : new List<Release>(),
+            if (paks.Isolated && paks.PendingPublications.Count == 0) PreparePlan([]);
+            else if (!await UnmanagedPakRecovery.Recover(paks, known.Concat(requested), dialogue, paks.Isolated ? new List<Release>() : adopted,
                 alwaysKeepUnmanagedPaks, cache, PreparePlan, (apply, proposed) => { applyUnmanaged = apply; adoptedPaks = proposed; },
-                pendingOnly: paks.CachePath != null)) return false;
+                pendingOnly: paks.Isolated)) return false;
             if (requested.Count == 0) {
                 applyUnmanaged();
                 return true;
@@ -95,7 +95,7 @@ internal static class PakReleaseRecovery {
             for (var i = 0; i < recovered.Count; i++) {
                 var destination = Path.Join(paks.DirPath, names[i]);
                 // Profile installs reserve unknown signatures and select a collision-safe name.
-                if (paks.CachePath != null && File.Exists(Path.ChangeExtension(destination, ".sig"))
+                if (paks.Isolated && File.Exists(Path.ChangeExtension(destination, ".sig"))
                     && !tracked.Any(pak => pak.PakFileName.Equals(names[i], StringComparison.OrdinalIgnoreCase)))
                     continue;
                 if (recovered[i].Count > 0 && (!File.Exists(destination)

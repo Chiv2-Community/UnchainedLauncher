@@ -20,7 +20,8 @@ public sealed class OwnershipPersistenceTests : IDisposable {
     private string Config => Path.Combine(_root, ".mod_cache", "mod_manager_config.json");
     private string Inventory => Path.Combine(Paks, ".unchained", "inventory.json");
     private static ReleaseCoordinates Coordinates(string name = "Mod") => new("Org", name, "v1");
-    private static Release Release(string name) => new("v1", "hash", name + ".pak", DateTime.UtcNow,
+    private static string PayloadHash => Convert.ToHexString(System.Security.Cryptography.SHA512.HashData(new byte[] { 1, 2, 3 }));
+    private static Release Release(string name) => new("v1", PayloadHash, name + ".pak", DateTime.UtcNow,
         new("https://github.com/Org/" + name, name, "", null, null, [], [], []),
         new([], [], [], [], []), "");
 
@@ -44,7 +45,7 @@ public sealed class OwnershipPersistenceTests : IDisposable {
     }
     private void Save(ModManager manager) => new ModManagerCodec(_registry).SerializeFile(Config, manager);
     private static ModInstallRequest Install(string name) => new(Coordinates(name),
-        path => new FileWriter(path, new MemoryStream([1, 2, 3]), 3));
+        path => new FileWriter(path, new MemoryStream([1, 2, 3]), 3), PayloadHash);
 
     [Theory]
     [InlineData("Local#Team", "Mod", false)]

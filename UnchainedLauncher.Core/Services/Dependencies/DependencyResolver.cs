@@ -11,7 +11,8 @@ public sealed record DependencyResolutionSettings(
     bool AutomaticallyDownloadPakDependencies = true,
     bool AutomaticallyDownloadDllDependencies = true,
     bool AllowUnstablePaks = false,
-    bool AllowUnstableDlls = false);
+    bool AllowUnstableDlls = false,
+    bool AllowUnmanagedPakDependencies = false);
 
 /// <summary>Registry-approved releases already available without a download.</summary>
 public sealed record AvailableDependencies(
@@ -104,6 +105,7 @@ public static class DependencyResolver {
                          .Where(candidate => explicitSelection || autoDownload || local.Contains(LocalKey(candidate.Id, candidate.Tag)))) {
                 chosen.Add(candidate.Key, candidate);
                 var next = candidate.Paks.Select(dependency => Edge(Kind.Pak, dependency))
+                    .Where(edge => !settings.AllowUnmanagedPakDependencies || candidate.Kind != Kind.Pak || requested.Contains(edge.Key))
                     .Concat(candidate.Dlls.Select(dependency => Edge(Kind.Dll, dependency)))
                     .Concat(pending.Skip(1)).ToArray();
                 if (Search(next, out failure)) return true;
@@ -127,8 +129,10 @@ public static class DependencyResolver {
                 if (visited.Contains(key)) return;
                 if (!visiting.Add(key)) throw new InvalidOperationException($"{kind} dependencies contain a cycle: {key}");
                 var candidate = chosen[key];
-                foreach (var dependency in kind == Kind.Pak ? candidate.Paks : candidate.Dlls)
-                    Visit(Edge(kind, dependency).Key);
+                foreach (var dependency in kind == Kind.Pak ? candidate.Paks : candidate.Dlls) {
+                    var dependencyKey = Edge(kind, dependency).Key;
+                    if (chosen.ContainsKey(dependencyKey)) Visit(dependencyKey);
+                }
                 visiting.Remove(key);
                 visited.Add(key);
                 ordered.Add(candidate);

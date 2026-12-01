@@ -16,7 +16,7 @@ namespace UnchainedLauncher.Core.Services.Processes.Chivalry.LaunchPreparers {
     public class Chivalry2ModsInstaller : IChivalry2LaunchPreparer<LaunchOptions> {
         private readonly ILog _logger = LogManager.GetLogger(typeof(Chivalry2ModsInstaller));
         private readonly IUserDialogueSpawner _userDialogueSpawner;
-        private IModManager _modManager { get; }
+        private readonly IModManager _modManager;
         private readonly DllManager? _plugins;
 
         public Chivalry2ModsInstaller(IModManager modManager, IUserDialogueSpawner dialogueSpawner, DllManager? plugins = null) {
@@ -39,32 +39,31 @@ namespace UnchainedLauncher.Core.Services.Processes.Chivalry.LaunchPreparers {
 
         public async Task<PreparedLaunch?> PrepareAsync(LaunchOptions options, CancellationToken cancellationToken = default) {
             cancellationToken.ThrowIfCancellationRequested();
-            DllManager? plugins = _plugins;
             ResolvedDependencies? resolved = null;
-            if (plugins != null || options.RequireCommonMods)
+            if (_plugins != null || options.RequireCommonMods)
                 ValidateReleases(_modManager, options.EnabledReleases, requireCommon: options.RequireCommonMods);
             try {
                 // Retry a failed checkpoint before making further filesystem changes.
                 if (_modManager.PakDir is PakDir paks) paks.Persistence?.Save();
-                IReadOnlyList<Release> releasesToInstall = [];
                 var adopted = new List<Release>();
                 var recovered = await _modManager.PakDir.RecoverReleases(LaunchDependencies.SelectedPaks(_modManager),
                     _modManager.Mods.SelectMany(mod => mod.Releases), _userDialogueSpawner, adopted, options.KeepUnmanagedPaks,
-                    roots => releasesToInstall = (resolved = LaunchDependencies.Resolve(_modManager, options, plugins, roots, cancellationToken)).Paks);
+                    roots => (resolved = LaunchDependencies.Resolve(_modManager, options, _plugins, roots, cancellationToken)).Paks);
                 cancellationToken.ThrowIfCancellationRequested();
                 if (!recovered) return null;
+                if (resolved == null) throw new InvalidOperationException("Pak recovery did not resolve launch dependencies.");
                 foreach (var release in adopted) _modManager.EnableModRelease(ReleaseCoordinates.FromRelease(release));
-                if (plugins != null) {
-                    foreach (var release in releasesToInstall) {
+                if (_plugins != null) {
+                    foreach (var release in resolved.Paks) {
                         var coordinate = ReleaseCoordinates.FromRelease(release);
                         if (!_modManager.EnabledModReleaseCoordinates.Contains(coordinate) && !_modManager.EnableModRelease(coordinate))
                             throw new InvalidOperationException("Could not enable resolved pak dependency.");
                     }
-                    foreach (var release in resolved!.Dlls) plugins.SetEnabled(release, true);
+                    foreach (var release in resolved.Dlls) _plugins.SetEnabled(release, true);
                     var explicitDlls = options.EnabledDlls.Select(root => root.Org + "/" + root.ModuleName)
                         .Append(DllManager.DefaultPluginId).ToHashSet(StringComparer.OrdinalIgnoreCase);
                     try {
-                        await plugins.PrepareAsync(options.ServerLaunchOptions.IsSome, options.CheckForDependencyUpdates, cancellationToken,
+                        await _plugins.PrepareAsync(options.ServerLaunchOptions.IsSome, options.CheckForDependencyUpdates, cancellationToken,
                             release => options.Dependencies.AutomaticallyDownloadDllDependencies || explicitDlls.Contains(release.Id));
                     }
                     catch (InvalidDataException ex) { throw new InvalidOperationException(ex.Message, ex); }
@@ -73,12 +72,12 @@ namespace UnchainedLauncher.Core.Services.Processes.Chivalry.LaunchPreparers {
                     .Concat(adopted.Select(release => release.Info.Organization + "/" + release.Info.RepoName))
                     .Append(CommonMods.UnchainedMods.Org + "/" + CommonMods.UnchainedMods.ModuleName)
                     .ToHashSet(StringComparer.OrdinalIgnoreCase);
-                if (!await InstallResolvedAsync(releasesToInstall, release => options.Dependencies.AutomaticallyDownloadPakDependencies ||
+                if (!await InstallResolvedAsync(resolved.Paks, release => options.Dependencies.AutomaticallyDownloadPakDependencies ||
                     explicitPaks.Contains(release.Info.Organization + "/" + release.Info.RepoName))) return null;
                 cancellationToken.ThrowIfCancellationRequested();
-                if (plugins != null &&
+                if (_plugins != null &&
                     (await SigPreparer.Create(_modManager.PakDir, _userDialogueSpawner).PrepareLaunch(Unit.Default)).IsNone) return null;
-                return new PreparedLaunch(options, plugins);
+                return new PreparedLaunch(options, _plugins);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
                 _logger.Error("Failed to persist mod ownership.", ex);
@@ -87,7 +86,7 @@ namespace UnchainedLauncher.Core.Services.Processes.Chivalry.LaunchPreparers {
             }
         }
 
-        public static void ValidateReleases(IModManager manager, IEnumerable<ReleaseCoordinates> requested, bool requireCommon = true) {
+        private static void ValidateReleases(IModManager manager, IEnumerable<ReleaseCoordinates> requested, bool requireCommon) {
             var selections = requested.ToArray();
             foreach (var coordinate in selections) {
                 if (manager.GetRelease(coordinate).IsNone)
@@ -103,10 +102,9 @@ namespace UnchainedLauncher.Core.Services.Processes.Chivalry.LaunchPreparers {
         }
 
         private async Task<bool> InstallResolvedAsync(IReadOnlyList<Release> releasesToInstall,
-            Func<Release, bool>? allowDownload = null) {
+            Func<Release, bool> allowDownload) {
             _logger.LogListInfo("Installing the following releases:", releasesToInstall.Select(ReleaseCoordinates.FromRelease).ToList());
 
-            // Install mods via ModManager
             var progresses = new AccumulatedMemoryProgress(taskName: "Installing releases");
             var closeProgressWindow = _userDialogueSpawner.DisplayProgress(progresses);
 

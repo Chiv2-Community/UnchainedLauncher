@@ -20,13 +20,30 @@ public sealed class DllResolutionTests {
     [Fact]
     public void CanonicalSelectionKeepsExactTagsSeparateFromNormalizedVersions() {
         var release = Release("Chiv2-Community/UnchainedPlugin", "v1.0.0");
+        Assert.Equal(new(release.Organization, release.Name, "v1.0.0"), ReleaseCoordinates.FromRelease(release));
         Assert.Throws<InvalidOperationException>(() => DllManager.Resolve([Package(release)],
             [new(release.Organization, release.Name, "1.0.0")], false, false));
         Assert.Same(release, Assert.Single(DllManager.Resolve([Package(release)],
             [new(release.Organization, release.Name, "v1.0.0")], false, false)));
         var untagged = release with { Tag = null };
+        Assert.Equal(new(release.Organization, release.Name, "1.0.0"), ReleaseCoordinates.FromRelease(untagged));
         Assert.Same(untagged, Assert.Single(DllManager.Resolve([Package(untagged)],
             [new(release.Organization, release.Name, "1.0.0")], false, false)));
+    }
+
+    [Theory]
+    [InlineData(null, false, true)]
+    [InlineData(null, true, true)]
+    [InlineData("shared", false, true)]
+    [InlineData("shared", true, true)]
+    [InlineData("client", false, true)]
+    [InlineData("client", true, false)]
+    [InlineData("server", false, false)]
+    [InlineData("server", true, true)]
+    public void TargetApplicabilityKeepsLegacyAndSharedReleasesAvailable(string? target, bool server, bool applies) {
+        var release = Release("org/plugin");
+        release = release with { Info = target == null ? null : release.Info! with { Target = target } };
+        Assert.Equal(applies, release.AppliesToTarget(server));
     }
 
     [Theory]

@@ -8,8 +8,6 @@ using UnchainedLauncher.Core.Utilities;
 namespace UnchainedLauncher.Core.Services.Mods {
 
     public class ModManagerCodec : Codec<ModManager> {
-        public static ModManagerCodec ForInstallation(IModRegistry registry) => new(registry, Path.GetFullPath(FilePaths.PakDir));
-
         public ModManagerCodec(IModRegistry registry, string? pakDirectory = null) : base(
             new Serializer<ModManager>(manager => JsonHelpers.Serialize(ToJsonType(manager))),
             new Deserializer<ModManager>(json => Decode(json, registry, pakDirectory))) { }
@@ -82,8 +80,6 @@ namespace UnchainedLauncher.Core.Services.Mods {
             paks.PendingPublications.AddRange(metadata?.PendingPublications ?? []);
             return paks;
         }
-
-        public static PakDir CreateInstallationPakDir() => CreatePakDir(null, Path.GetFullPath(FilePaths.PakDir));
 
         public static ModManagerMetadata ToJsonType(IModManager manager) =>
             manager switch {

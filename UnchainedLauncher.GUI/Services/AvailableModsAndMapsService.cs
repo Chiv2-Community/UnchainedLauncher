@@ -163,7 +163,7 @@ public class AvailableModsAndMapsService : IDisposable {
     }
 
     private async Task ReconcileCatalogAsync(int version, IReadOnlyDictionary<string, string?>? hashes = null) {
-        var releases = _modManager.GetEnabledAndDependencyReleases(includeDependencies: _settings?.AutomaticallyDownloadPakDependencies ?? true).ToList();
+        var releases = _modManager.PreviewEnabledPakReleases(includeDependencies: _settings?.AutomaticallyDownloadPakDependencies ?? true).ToList();
         var inactivePaths = _modManager.Mods.SelectMany(mod => mod.Releases)
             .SelectMany(release => release.Manifest.RelevantBlueprints())
             .Select(ServerBlueprintIdentity.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -302,7 +302,7 @@ public class AvailableModsAndMapsService : IDisposable {
         deletedPaths.ExceptWith(_unchangedLocalBlueprints);
         // Incomplete dependency metadata is not evidence of disablement.
         if (_modManager.EnabledModReleaseCoordinates.Any(coordinates => _modManager.GetRelease(coordinates).IsNone)
-            || _modManager.GetEnabledAndDependencyReleases(includeDependencies: _settings?.AutomaticallyDownloadPakDependencies ?? true)
+            || _modManager.PreviewEnabledPakReleases(includeDependencies: _settings?.AutomaticallyDownloadPakDependencies ?? true)
                 .SelectMany(release => _modManager.GetLatestRelease(ReleaseCoordinates.FromRelease(release)).ToList())
                 .SelectMany(release => release.Info.EffectiveModDependencies)
                 .Any(dependency => _modManager.GetLatestRelease(ModIdentifier.FromDependency(dependency)).IsNone))

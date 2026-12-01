@@ -6,33 +6,26 @@ using static LanguageExt.Prelude;
 namespace UnchainedLauncher.Core.Services.Processes.Chivalry.LaunchPreparers {
 
     /// <summary>
-    /// Ensures pak signatures exist, optionally removing orphaned signatures.
+    /// Ensures pak signatures exist without deleting unrelated signatures.
     /// </summary>
     public class SigPreparer : IChivalry2LaunchPreparer<Unit> {
         public IPakDir PakDir { get; private set; }
         private readonly ILog _logger = LogManager.GetLogger(nameof(SigPreparer));
 
         private readonly IUserDialogueSpawner _userDialogueSpawner;
-        private readonly bool _deleteOrphanedSigs;
 
         public static IChivalry2LaunchPreparer<Unit> Create(IPakDir pakDir, IUserDialogueSpawner userDialogueSpawner) =>
             new SigPreparer(pakDir, userDialogueSpawner);
 
-        // Ownership cleanup removes managed signatures; unknown signatures must survive.
-        public static IChivalry2LaunchPreparer<Unit> CreateForProfile(IPakDir pakDir, IUserDialogueSpawner userDialogueSpawner) =>
-            new SigPreparer(pakDir, userDialogueSpawner, false);
-
-        private SigPreparer(IPakDir pakDir, IUserDialogueSpawner userDialogueSpawner, bool deleteOrphanedSigs = true) {
+        private SigPreparer(IPakDir pakDir, IUserDialogueSpawner userDialogueSpawner) {
             PakDir = pakDir;
             _userDialogueSpawner = userDialogueSpawner;
-            _deleteOrphanedSigs = deleteOrphanedSigs;
         }
 
         public async Task<Option<Unit>> PrepareLaunch(Unit input) {
             _logger.Info("Ensuring sigs are set up for all pak files.");
             var signed = await PakDir.SignAll();
-            var result = signed.IsRight && _deleteOrphanedSigs ? await PakDir.DeleteOrphanedSigs() : signed;
-            return result.Match(
+            return signed.Match(
                     _ => Some(input),
                     errors => {
                         errors.ToList().ForEach(e => _logger.Error($"Failed to sign file: {e.Message}"));

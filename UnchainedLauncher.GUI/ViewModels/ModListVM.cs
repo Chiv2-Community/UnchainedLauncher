@@ -63,7 +63,7 @@ namespace UnchainedLauncher.GUI.ViewModels {
 
         private void SynchronizeEnabledReleases() {
             void Update() {
-                var effective = _modManager.GetEnabledAndDependencyReleases(includeDependencies: Settings?.AutomaticallyDownloadPakDependencies ?? true).ToList();
+                var effective = _modManager.PreviewEnabledPakReleases(includeDependencies: Settings?.AutomaticallyDownloadPakDependencies ?? true).ToList();
                 foreach (var mod in UnfilteredModView) {
                     mod.EnabledRelease = _modManager.GetCurrentlyEnabledReleaseForMod(mod.Mod).FirstOrDefault();
                     mod.DependencyRelease = effective.FirstOrDefault(release => ModIdentifier.FromMod(mod.Mod) == ModIdentifier.FromRelease(release));

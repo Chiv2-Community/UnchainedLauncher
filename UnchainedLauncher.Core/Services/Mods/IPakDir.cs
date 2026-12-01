@@ -62,24 +62,17 @@ namespace UnchainedLauncher.Core.Services.Mods {
         IAsyncEnumerable<Either<Error, ManagedPak>> InstallModSet(IEnumerable<ModInstallRequest> installs, Option<AccumulatedMemoryProgress> progress);
 
         /// <summary>
-        /// Signs all managed pak files by copying the base signature file to create corresponding .sig files.
+        /// Signs non-vanilla pak files by copying the base signature file to create corresponding .sig files.
         /// This is required for the game to load modded pak files.
         /// </summary>
         /// <returns>Right(Unit) if all files were signed successfully, Left with errors otherwise</returns>
         Task<Either<IEnumerable<Error>, Unit>> SignAll();
 
         /// <summary>
-        /// Removes signature files for all managed pak files, effectively preventing them from loading.
+        /// Removes signature files for non-vanilla pak files, effectively preventing them from loading.
         /// </summary>
         /// <returns>Right(Unit) if all signature files were removed successfully, Left with errors otherwise</returns>
         Task<Either<IEnumerable<Error>, Unit>> UnSignAll();
-
-        /// <summary>
-        /// Deletes any .sig files that don't have a corresponding .pak file.
-        /// Useful for cleaning up after manual pak file deletions.
-        /// </summary>
-        /// <returns>Right(Unit) if cleanup succeeded, Left with errors otherwise</returns>
-        Task<Either<IEnumerable<Error>, Unit>> DeleteOrphanedSigs();
 
         /// <summary>
         /// Removes all mod pak and sig files from the directory, restoring it to a clean state.

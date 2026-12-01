@@ -13,11 +13,13 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Threading;
 using UnchainedLauncher.Core.Extensions;
+using UnchainedLauncher.Core.JsonModels.ModMetadata;
 using UnchainedLauncher.Core.Services.Mods;
 using UnchainedLauncher.Core.Services.Mods.Registry;
 using UnchainedLauncher.GUI.ViewModels;
 using UnchainedLauncher.UnrealModScanner.GUI.ViewModels;
 using UnchainedLauncher.UnrealModScanner.JsonModels;
+using UnchainedLauncher.UnrealModScanner.Config.Games;
 using UnchainedLauncher.UnrealModScanner.PakScanning.Config;
 using UnchainedLauncher.UnrealModScanner.Services;
 
@@ -170,17 +172,16 @@ public class AvailableModsAndMapsService : IDisposable {
         inactivePaths.ExceptWith(releases.SelectMany(release => release.Manifest.RelevantBlueprints())
             .Select(ServerBlueprintIdentity.Key));
         var scannedPaks = _cachedScanManifest?.Paks.Where(pak => !string.IsNullOrWhiteSpace(pak.PakPath)).ToList() ?? [];
-        var scannedPaths = scannedPaks.Select(pak => Path.GetFullPath(pak.PakPath)).ToHashSet(StringComparer.OrdinalIgnoreCase);
         string? CurrentHash(string path) => hashes != null && hashes.TryGetValue(Path.GetFullPath(path), out var hash) ? hash : null;
         // Unknown ownership stays conservative; known ownership must match the bytes on disk.
         // Only scanned files need content validation and an ownership snapshot.
         var managedPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var replacedPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        if (scannedPaks.Count > 0) {
+        var registeredLocal = new Dictionary<string, Release>(StringComparer.OrdinalIgnoreCase);
+        if (scannedPaks.Count > 0 || hashes?.Count > 0) {
             var ownership = await _modManager.PakDir.GetManagedPaks();
             foreach (var pak in ownership) {
                 var path = Path.GetFullPath(Path.Combine(_modManager.PakDir.DirPath, pak.PakFileName));
-                if (!scannedPaths.Contains(path)) continue;
                 var release = _modManager.GetRelease(pak.Coordinates).FirstOrDefault();
                 var hash = CurrentHash(path);
                 if (release != null && !string.IsNullOrWhiteSpace(release.ReleaseHash) && hash != null
@@ -188,7 +189,16 @@ public class AvailableModsAndMapsService : IDisposable {
                     replacedPaths.Add(path);
                 else
                     managedPaths.Add(path);
+                if (release != null && hash != null && hash.Equals(release.ReleaseHash, StringComparison.OrdinalIgnoreCase))
+                    registeredLocal[path] = release;
             }
+        }
+        var byHash = _modManager.Mods.SelectMany(mod => mod.Releases)
+            .OrderByDescending(release => release.Version).ThenByDescending(release => release.ReleaseDate)
+            .ToLookup(release => release.ReleaseHash, StringComparer.OrdinalIgnoreCase);
+        foreach (var (path, hash) in hashes ?? new Dictionary<string, string?>()) {
+            if (hash != null && !registeredLocal.ContainsKey(path) && byHash[hash].FirstOrDefault() is { } release)
+                registeredLocal[path] = release;
         }
         var releasePaks = new List<(string PakPath, AssetCollections Inventory, string ReleaseHash, string Source)>();
         foreach (var release in releases) {
@@ -199,10 +209,15 @@ public class AvailableModsAndMapsService : IDisposable {
         // Inventory reads may yield while a newer scan or toggle replaces this request.
         if (version != _refreshVersion || _disposed) return;
         var manifests = releasePaks
-            .Where(pak => !scannedPaths.Contains(Path.GetFullPath(pak.PakPath))
+            .Where(pak => hashes == null || !hashes.ContainsKey(Path.GetFullPath(pak.PakPath))
                 || string.Equals(CurrentHash(pak.PakPath), pak.ReleaseHash, StringComparison.OrdinalIgnoreCase))
             .Select(pak => (pak.PakPath, pak.Inventory, pak.Source))
+            .Concat(registeredLocal.Where(pair => !managedPaths.Contains(pair.Key) && !releasePaks.Any(pak =>
+                    Path.GetFullPath(pak.PakPath).Equals(pair.Key, StringComparison.OrdinalIgnoreCase)
+                    && pak.ReleaseHash.Equals(pair.Value.ReleaseHash, StringComparison.OrdinalIgnoreCase)))
+                .Select(pair => (PakPath: pair.Key, Inventory: pair.Value.Manifest, Source: pair.Value.Info.Name)))
             .Concat(scannedPaks.Where(pak => !managedPaths.Contains(Path.GetFullPath(pak.PakPath))
+                && !registeredLocal.ContainsKey(Path.GetFullPath(pak.PakPath))
                 && !string.IsNullOrWhiteSpace(pak.PakHash)
                 && string.Equals(CurrentHash(pak.PakPath), pak.PakHash, StringComparison.OrdinalIgnoreCase))
                 .Select(pak => (pak.PakPath, Inventory: pak.Inventory with {
@@ -258,12 +273,19 @@ public class AvailableModsAndMapsService : IDisposable {
 
     private Task RequestRefresh() {
         var version = ++_refreshVersion;
-        var paths = _observedLocalPaks.Keys.ToArray();
-        // Registry-only catalogs do not need hash validation.
-        if (_cachedScanManifest?.Paks.Any(pak => !string.IsNullOrWhiteSpace(pak.PakPath)) != true) {
-            if (paths.Length == 0) return _pendingRefresh = RefreshRegistryCatalogAsync(version);
+        try {
+            var directory = _modManager.PakDir.DirPath;
+            var options = _modScanTab.LoadedConfig ?? GameScanOptions.Chivalry2;
+            var paths = _observedLocalPaks.Keys
+                .Concat(Directory.Exists(directory) ? PakScanCache.GetPakPaths(directory, options) : [])
+                .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+            return _pendingRefresh = paths.Length == 0
+                ? RefreshRegistryCatalogAsync(version) : ValidateAndReconcileAsync(paths, version);
         }
-        return _pendingRefresh = ValidateAndReconcileAsync(paths, version);
+        catch (Exception error) {
+            Logger.Warn("Could not enumerate local paks. Previous results were retained.", error);
+            return _pendingRefresh;
+        }
     }
 
     private async Task RefreshRegistryCatalogAsync(int version) {

@@ -18,6 +18,7 @@ public partial class ModScanTabVM : ObservableObject {
     public ModScanResult? LastScanResult { get; private set; }
     public ScanOptions? LoadedConfig { get; set; }
     public string? DefaultPakDirectory { get; set; }
+    public Func<IReadOnlyCollection<string>>? RegisteredPakHashes { get; set; }
 
     [ObservableProperty]
     private double _scanProgress;
@@ -64,7 +65,8 @@ public partial class ModScanTabVM : ObservableObject {
         ScanProgress = 0;
         try {
             var progress = new Progress<double>(percent => ScanProgress = percent);
-            var result = await PakScanCache.ScanAsync(pakDir, LoadedConfig ?? GameScanOptions.Chivalry2, progress, cachedOnly);
+            var hashes = RegisteredPakHashes?.Invoke();
+            var result = await PakScanCache.ScanAsync(pakDir, LoadedConfig ?? GameScanOptions.Chivalry2, progress, cachedOnly, hashes);
             PublishResult(result, pakDir);
         }
         catch (Exception error) {

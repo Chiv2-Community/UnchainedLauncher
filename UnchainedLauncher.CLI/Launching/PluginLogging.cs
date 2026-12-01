@@ -1,4 +1,5 @@
 using UnchainedLauncher.CLI.Configuration;
+using UnchainedLauncher.Core.Utilities;
 namespace UnchainedLauncher.CLI.Launching;
 
 internal static class PluginLogging {
@@ -7,17 +8,9 @@ internal static class PluginLogging {
 
     internal static async Task PrepareAsync(CliLaunchOptions request, CancellationToken token) {
         if (request is not ServerOptions server || HasOverride(request.GameArguments)) return;
+        token.ThrowIfCancellationRequested();
         var path = request.InstancePaths.Logging;
-        if (!File.Exists(path)) {
-            Directory.CreateDirectory(request.InstancePaths.Root);
-            var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-            try {
-                await File.WriteAllTextAsync(temporary, DefaultYaml, token);
-                try { File.Move(temporary, path); }
-                catch (IOException) when (File.Exists(path)) { /* Preserve an existing profile configuration. */ }
-            }
-            finally { if (File.Exists(temporary)) File.Delete(temporary); }
-        }
+        AtomicFile.TryCreateAllText(path, DefaultYaml);
         server.PluginLoggingPath = request.Shared.Proton is { } proton
             ? await proton.WinePathAsync(path, windows: true, token) : path;
     }

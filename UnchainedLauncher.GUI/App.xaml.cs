@@ -205,7 +205,7 @@ namespace UnchainedLauncher.GUI {
             IChivalry2LaunchPreparer<LaunchOptions> checkpoint = new SavePreferencesPreparer(SavePreferences, userDialogueSpawner);
             var prepareSavedPaks = checkpoint.AndThen(new SavedPaksPreparer(modManager.PakDir, userDialogueSpawner));
 
-            var unmanagedDlls = new UnmanagedDllPreparer(FilePaths.PluginDir, _unsafeLoadAllDlls,
+            var unmanagedDlls = new UnmanagedDllConsent(FilePaths.PluginDir, _unsafeLoadAllDlls,
                 userDialogueSpawner, dllManager);
             IChivalry2LaunchPreparer<LaunchOptions> modInstaller =
                 Chivalry2LaunchPreparer.Create<LaunchOptions>(async options => {

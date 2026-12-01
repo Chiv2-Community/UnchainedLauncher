@@ -34,7 +34,7 @@ public sealed class PreferenceCheckpointTests {
         Assert.Contains("new Chivalry2ModsInstaller(modManager", source);
         Assert.Contains("LaunchInputs.FromSavedAsync(modManager, dllManager,", source);
         Assert.Contains("() => LaunchDependencies.SelectedPaks(modManager)", source);
-        Assert.Contains("new UnmanagedDllPreparer(FilePaths.PluginDir, _unsafeLoadAllDlls", source);
+        Assert.Contains("new UnmanagedDllConsent(FilePaths.PluginDir, _unsafeLoadAllDlls", source);
         Assert.Contains("new Chivalry2ModsInstaller(modManager, userDialogueSpawner, dllManager, unmanagedDlls)", source);
         Assert.Contains("new DllInjector(dllManager, unmanagedDlls)", source);
         var initialize = source[source.IndexOf("private ModManager InitializeModManager", StringComparison.Ordinal)..];

@@ -1,6 +1,6 @@
 using System.CommandLine;
 using UnchainedLauncher.Core.Services.Processes;
-using UnchainedLauncher.Core.Services.Processes.Chivalry.LaunchPreparers;
+using UnchainedLauncher.Core.Services.Dlls;
 using UnchainedLauncher.Core.Tests.Unit.Portable.Paks;
 
 namespace UnchainedLauncher.Core.Tests.Unit.Portable.Processes;
@@ -38,7 +38,7 @@ public sealed class UnsafeDllLoadingTests : IDisposable {
         foreach (var file in new[] { "UnchainedPlugin.dll", "Unexpected.dll", "not-a-dll.txt", "nested/Other.DLL" })
             File.WriteAllText(Path.Combine(_directory, file), "not executed");
         Assert.Empty(new DllInjector().GetDllPaths());
-        var unmanaged = new UnmanagedDllPreparer(_directory, true, new InventoryDialogue(allowRecovery: true));
+        var unmanaged = new UnmanagedDllConsent(_directory, true, new InventoryDialogue(allowRecovery: true));
         var injector = new DllInjector(unmanagedDlls: unmanaged);
         Assert.Empty(injector.GetDllPaths());
         Assert.True(unmanaged.Prepare());

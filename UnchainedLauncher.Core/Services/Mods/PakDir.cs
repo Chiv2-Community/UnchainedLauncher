@@ -236,7 +236,7 @@ namespace UnchainedLauncher.Core.Services.Mods {
                     written = await fileWriter.WriteAsync(progress, _cancellationToken);
                 }
                 return written.Map(_ => {
-                    File.Move(stagingPath, PakNameToPakPath(fullActualName));
+                    AssetCacheFiles.MoveNew(stagingPath, PakNameToPakPath(fullActualName));
                     return fullActualName;
                 });
             }
@@ -521,7 +521,7 @@ namespace UnchainedLauncher.Core.Services.Mods {
 
         private static Either<Error, Unit> _moveFile(string source, string dest) {
             return PrimitiveExtensions
-                .TryVoid(() => File.Move(source, dest))
+                .TryVoid(() => AssetCacheFiles.MoveNew(source, dest))
                 .Invoke()
                 .Match<Either<Error, Unit>>(
                     _ => Right(Unit.Default),

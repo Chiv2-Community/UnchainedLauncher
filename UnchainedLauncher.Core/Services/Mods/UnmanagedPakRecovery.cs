@@ -32,8 +32,10 @@ internal static class UnmanagedPakRecovery {
             if (!retained.Managed) unmanaged.Add(retained);
         }
 
+        var duplicatePaths = duplicates.Select(pair => pair.Duplicate.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        unmanaged.AddRange(duplicates.Select(pair => pair.Duplicate));
         var unconfirmed = unmanaged.Where(file => IsPending(file)
-            || file.Release != null && !paks.Isolated || !file.KeepApproved).ToList();
+            || file.Release != null && !paks.Isolated && !duplicatePaths.Contains(file.Path) || !file.KeepApproved).ToList();
         var automaticKeep = alwaysKeepUnmanagedPaks && !unconfirmed.Any(IsPending);
         var updates = new List<DependencyUpdate>();
         if (!automaticKeep) {
@@ -69,7 +71,7 @@ internal static class UnmanagedPakRecovery {
             updates);
         if (choice != UserDialogueChoice.Yes && choice != UserDialogueChoice.No) return false;
         var detected = choice == UserDialogueChoice.Yes
-            ? unmanaged.Where(file => file.Release != null).Select(file => file.Release!)
+            ? unmanaged.Where(file => file.Release != null && !duplicatePaths.Contains(file.Path)).Select(file => file.Release!)
                 .OrderByDescending(release => release.Version).DistinctBy(ModIdentifier.FromRelease).ToList()
             : [];
         var plan = preparePlan(detected);
@@ -77,7 +79,7 @@ internal static class UnmanagedPakRecovery {
         var adoptedPaks = new List<ManagedPak>();
         if (choice == UserDialogueChoice.Yes) {
             // CLI consent retains unrequested bytes without changing the command's roots.
-            foreach (var file in unmanaged.Where(file => file.Release != null
+            foreach (var file in unmanaged.Where(file => file.Release != null && !duplicatePaths.Contains(file.Path)
                 && (!paks.Isolated || IsPending(file) || plan.Any(release =>
                     ReleaseCoordinates.FromRelease(release) == ReleaseCoordinates.FromRelease(file.Release!))))
                 .OrderByDescending(file => file.Release!.Version)) {
@@ -106,11 +108,14 @@ internal static class UnmanagedPakRecovery {
                     || !File.ReadAllBytes(signature).SequenceEqual(File.ReadAllBytes(retainedSignature))))
                     throw new IOException($"Conflicting duplicate signature; files were preserved: {signature}");
             }
-            foreach (var (file, kind) in duplicates.Select(pair => (pair.Duplicate, "duplicate"))
-                .Concat((choice == UserDialogueChoice.No ? unconfirmed : []).Select(file => (file, "unmanaged")))) {
+            var removals = choice == UserDialogueChoice.No ? unconfirmed : [];
+            foreach (var file in removals)
+                if (Directory.Exists(Path.ChangeExtension(file.Path, ".sig")))
+                    throw new IOException($"Signature destination is a directory; files were preserved: {file.Path}");
+            foreach (var file in removals) {
                 File.Delete(Path.ChangeExtension(file.Path, ".sig"));
                 File.Delete(file.Path);
-                Logger.Info($"Removed {kind} pak: {file.Path}; SHA-512: {file.Hash}");
+                Logger.Info($"Removed unmanaged pak: {file.Path}; SHA-512: {file.Hash}");
             }
             foreach (var pak in adoptedPaks) paks.TrackPak(pak);
             paks.Inventory.ReplaceKeptFiles(unmanaged.Where(file =>

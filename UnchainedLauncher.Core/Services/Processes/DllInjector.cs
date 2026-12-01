@@ -4,7 +4,6 @@ using System.Runtime.InteropServices;
 using System.Text;
 using UnchainedLauncher.Core.Extensions;
 using UnchainedLauncher.Core.Services.Dlls;
-using UnchainedLauncher.Core.Services.Processes.Chivalry.LaunchPreparers;
 
 namespace UnchainedLauncher.Core.Services.Processes {
     //Code modified/adapted from https://codingvision.net/c-inject-a-dll-into-a-process-w-createremotethread
@@ -59,8 +58,8 @@ namespace UnchainedLauncher.Core.Services.Processes {
         const uint PageReadwrite = 4;
 
         private readonly DllManager? _dllManager;
-        private readonly UnmanagedDllPreparer? _unmanagedDlls;
-        public DllInjector(DllManager? dllManager = null, UnmanagedDllPreparer? unmanagedDlls = null) {
+        private readonly UnmanagedDllConsent? _unmanagedDlls;
+        public DllInjector(DllManager? dllManager = null, UnmanagedDllConsent? unmanagedDlls = null) {
             _dllManager = dllManager;
             _unmanagedDlls = unmanagedDlls;
         }

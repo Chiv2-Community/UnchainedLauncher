@@ -46,8 +46,8 @@ namespace UnchainedLauncher.Core.Services.Mods.Registry {
             return await GetMod(coordinates)
                 .Bind(mod => GetModRelease(coordinates)
                 .Map(release => (mod, release)))
-                .MatchAsync(
-                    async result => {
+                .Match(
+                    result => {
                         var mod = result.mod!;
                         var toDelete = result.release!;
 
@@ -60,7 +60,7 @@ namespace UnchainedLauncher.Core.Services.Mods.Registry {
                         }
                         else {
                             Directory.Delete(releasePath, true);
-                            await WriteMod(mod with {
+                            WriteMod(mod with {
                                 // we know this unwrap is safe because if there were no releases, we would have deleted
                                 LatestReleaseInfo = mod.LatestRelease.ValueUnsafe().Info
                             });
@@ -95,7 +95,7 @@ namespace UnchainedLauncher.Core.Services.Mods.Registry {
                     );
 
             await CopyFileForRelease(newVersion, pakPath);
-            await WriteMod(mod);
+            WriteMod(mod);
             OnRegistryChanged?.Invoke(coordinates);
         }
 
@@ -110,17 +110,24 @@ namespace UnchainedLauncher.Core.Services.Mods.Registry {
 
                 string releasePakPath = Path.Combine(releaseDirectory, release.PakFileName);
                 Directory.CreateDirectory(releaseDirectory);
-                if (sourceFile == releasePakPath) return;
-                File.Copy(sourceFile, releasePakPath, true);
+                var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+                if (Path.GetFullPath(sourceFile).Equals(Path.GetFullPath(releasePakPath), comparison)) return;
+                var temporary = releasePakPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                try {
+                    File.Copy(sourceFile, temporary, overwrite: false);
+                    using (var stream = new FileStream(temporary, FileMode.Open, FileAccess.Write, FileShare.None))
+                        stream.Flush(flushToDisk: true);
+                    File.Move(temporary, releasePakPath, overwrite: true);
+                }
+                finally { File.Delete(temporary); }
             });
         }
 
-        private async Task WriteMod(Mod modToWrite) {
+        private void WriteMod(Mod modToWrite) {
             ModIdentifier ident = ModIdentifier.FromMod(modToWrite);
             string modDirectory = Path.Combine(RegistryPath, ident.Org, ident.ModuleName);
             string manifestPath = Path.Combine(modDirectory, $"{ident.ModuleName}.json");
-            Directory.CreateDirectory(modDirectory);
-            await File.WriteAllTextAsync(manifestPath, JsonHelpers.Serialize(modToWrite));
+            AtomicFile.WriteAllText(manifestPath, JsonHelpers.Serialize(modToWrite));
         }
 
         private EitherAsync<RegistryMetadataException, Mod> InternalGetModMetadata(string jsonManifestPath) {

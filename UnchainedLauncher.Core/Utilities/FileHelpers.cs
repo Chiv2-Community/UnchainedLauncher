@@ -14,10 +14,9 @@ namespace UnchainedLauncher.Core.Utilities {
                    File.Exists(filePath + UserLockSuffix);
         }
 
-        public static bool DeleteFiles(IEnumerable<string> filePaths) {
+        private static bool DeleteFiles(IReadOnlyList<string> filePaths) {
             Logger.Info("Deleting files: " + string.Join("\n    ", filePaths));
-            // Delete all files in a transaction.
-            // If any of them are locked, don't delete any of them.
+            // Check every user lock before starting deletion; this is not a transaction.
             if (filePaths.Any(IsFileLocked)) {
                 var lockedFiles = filePaths.Where(IsFileLocked);
                 Logger.Warn($"Not deleting files because some of them are locked:\n" + string.Join("\n    ", lockedFiles));
@@ -25,20 +24,6 @@ namespace UnchainedLauncher.Core.Utilities {
             }
 
             foreach (var filePath in filePaths) {
-                File.Delete(filePath);
-            }
-
-            return true;
-        }
-
-        public static bool DeleteFile(string filePath) {
-            if (IsFileLocked(filePath)) {
-                Logger.Warn($"Not deleting file because it is locked: {filePath}");
-                return false;
-            }
-
-            if (File.Exists(filePath)) {
-                Logger.Info("Deleting file: " + filePath);
                 File.Delete(filePath);
             }
 
@@ -61,21 +46,10 @@ namespace UnchainedLauncher.Core.Utilities {
             return result;
         }
 
-        // Currently unused, but maybe someday.
-        public static void LockFile(string filePath) {
-            File.Create(Path.Combine(Path.GetDirectoryName(filePath)!, UserLockSuffix)).Close();
-        }
-
-        // Currently unused, but maybe someday.
-        public static void UnlockFile(string filePath) {
-            File.Delete(Path.Combine(Path.GetDirectoryName(filePath)!, UserLockSuffix));
-        }
-
         public static Either<HashFailure, string> Sha512(string filePath) {
             return Prelude.Try(() => {
-                using var sha512 = System.Security.Cryptography.SHA512.Create();
-                var bytes = File.ReadAllBytes(filePath);
-                return BitConverter.ToString(sha512.ComputeHash(bytes)).Replace("-", "").ToLowerInvariant();
+                using var stream = File.OpenRead(filePath);
+                return Convert.ToHexStringLower(System.Security.Cryptography.SHA512.HashData(stream));
             }).ToEither()
               .MapLeft(error => new HashFailure(filePath, error));
         }

@@ -1,6 +1,8 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 
+using UnchainedLauncher.Core.Utilities;
+
 namespace UnchainedLauncher.Core.Services.Mods;
 
 public static class SavedPakMigration {
@@ -118,7 +120,7 @@ public static class SavedPakMigration {
 
     internal static void CompleteCleanup(string backupRoot) {
         var path = Path.Combine(backupRoot, "saved-cleanup.json");
-        if (File.Exists(path)) File.Move(path, path + "." + Guid.NewGuid().ToString("N") + ".completed");
+        if (File.Exists(path)) AssetCacheFiles.MoveNew(path, path + "." + Guid.NewGuid().ToString("N") + ".completed");
     }
 
     private static string Hash(string path) {
@@ -158,7 +160,7 @@ public static class SavedPakMigration {
                         output.Flush(true);
                     }
                     if (!Identical(source, staging)) throw new IOException($"Could not verify Saved file copy: {source}");
-                    File.Move(staging, target);
+                    AssetCacheFiles.MoveNew(staging, target);
                 }
                 finally { File.Delete(staging); }
             }

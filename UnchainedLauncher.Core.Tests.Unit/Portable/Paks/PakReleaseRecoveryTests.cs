@@ -10,7 +10,7 @@ using UnchainedLauncher.Core.Services.Processes.Chivalry;
 using UnchainedLauncher.Core.Services.Processes.Chivalry.LaunchPreparers;
 using UnchainedLauncher.Core.Utilities;
 
-namespace UnchainedLauncher.Core.Tests.Unit.Services.PakDir;
+namespace UnchainedLauncher.Core.Tests.Unit.Portable.Paks;
 
 [Collection("Pak installation files")]
 public class PakReleaseRecoveryTests : IDisposable {
@@ -73,18 +73,6 @@ public class PakReleaseRecoveryTests : IDisposable {
         }
     }
 
-#if !PORTABLE_SCANNER_TESTS
-    [Theory]
-    [InlineData("", false)]
-    [InlineData("https://example.test/release", true)]
-    public void ReleaseInformationIsAvailableOnlyForKnownReleases(string url, bool available) {
-        var row = new UnchainedLauncher.GUI.ViewModels.DependencyUpdateViewModel(
-            new DependencyUpdate("mod.pak", null, "Unknown", url, "Unrecognized pak"));
-        Assert.Equal(available, row.HasReleaseInformation);
-        Assert.Equal(available, row.HyperlinkCommand.CanExecute(null));
-    }
-#endif
-
     [Theory]
     [InlineData("1.9.0|1.10.0|invalid", "1.10.0")]
     [InlineData("2.0.0-beta.2|2.0.0-beta.10|1.0.0", "2.0.0-beta.10")]
@@ -101,7 +89,7 @@ public class PakReleaseRecoveryTests : IDisposable {
     [InlineData(UserDialogueChoice.Yes, true)]
     [InlineData(UserDialogueChoice.No, false)]
     [InlineData(UserDialogueChoice.Cancel, false)]
-    public async Task KeepRemoveAndCancelApplyToUnmanagedPaksWithoutListingDuplicates(UserDialogueChoice choice, bool alwaysKeep) {
+    public async Task KeepRemoveAndCancelIncludeUnmanagedDuplicatePaks(UserDialogueChoice choice, bool alwaysKeep) {
         var wanted = Release("v1.0.0");
         var path = Write("q__-__Mod1.pak", wanted.Tag);
         var duplicate = Write("q__-__Mod1 (9).pak", wanted.Tag);
@@ -113,11 +101,11 @@ public class PakReleaseRecoveryTests : IDisposable {
         var dialogue = Dialogue(choice);
         dialogue.Setup(d => d.DisplayUpdateMessage("Unmanaged Mods detected", "Unmanaged Mods detected. Keep them or remove them?", "Keep", "Remove", "Cancel", It.IsAny<IEnumerable<DependencyUpdate>>()))
             .Callback<string, string, string, string, string?, IEnumerable<DependencyUpdate>>((_, message, _, _, _, changes) => {
-                Assert.Equal(2, changes.Count());
+                Assert.Equal(3, changes.Count());
                 Assert.DoesNotContain("Directory:", message);
                 Assert.Contains(changes, change => change.Name == Path.GetFileName(path) && change.Reason == wanted.Info.Name);
                 Assert.Contains(changes, change => change.Name == Path.GetFileName(unrelated) && change.LatestVersion == "Unknown");
-                Assert.DoesNotContain(changes, change => change.Name == Path.GetFileName(duplicate));
+                Assert.Contains(changes, change => change.Name == Path.GetFileName(duplicate));
                 Assert.Empty(paks.ManagedPaks);
                 Assert.True(File.Exists(duplicate));
             }).Returns(choice);
@@ -127,8 +115,8 @@ public class PakReleaseRecoveryTests : IDisposable {
         Assert.Equal(choice != UserDialogueChoice.No, File.Exists(path));
         Assert.Equal(choice != UserDialogueChoice.No, File.Exists(unrelated));
         if (choice == UserDialogueChoice.Yes) {
-            Assert.False(File.Exists(duplicate));
-            Assert.False(File.Exists(Path.ChangeExtension(duplicate, ".sig")));
+            Assert.True(File.Exists(duplicate));
+            Assert.True(File.Exists(Path.ChangeExtension(duplicate, ".sig")));
             var restarted = Reload();
             Assert.Equal(ReleaseCoordinates.FromRelease(wanted), Assert.Single(await restarted.GetManagedPaks()).Coordinates);
             Assert.True(await restarted.RecoverReleases([wanted], [wanted], new Mock<IUserDialogueSpawner>(MockBehavior.Strict).Object));
@@ -315,19 +303,27 @@ public class PakReleaseRecoveryTests : IDisposable {
         registry.VerifyNoOtherCalls();
     }
 
-    [Fact]
-    public async Task DuplicateOfManagedPakIsRemovedWithoutPrompt() {
+    [Theory]
+    [InlineData(UserDialogueChoice.Yes)]
+    [InlineData(UserDialogueChoice.No)]
+    [InlineData(UserDialogueChoice.Cancel)]
+    public async Task DuplicateOfManagedPakRequiresItsOwnUnmanagedConsent(UserDialogueChoice choice) {
         var wanted = Release("v1.0.0");
         var path = Write("q__-__Mod1.pak", wanted.Tag);
         var duplicate = Write("unrelated-name.pak", wanted.Tag);
         var paks = new Core.Services.Mods.PakDir(_dir,
             [new ManagedPak(ReleaseCoordinates.FromRelease(wanted), Path.GetFileName(path), 0)]);
 
-        Assert.True(await paks.RecoverReleases([wanted], [wanted], new Mock<IUserDialogueSpawner>(MockBehavior.Strict).Object));
+        var dialogue = Dialogue(choice);
+        Assert.Equal(choice != UserDialogueChoice.Cancel, await paks.RecoverReleases([wanted], [wanted], dialogue.Object));
 
         Assert.True(File.Exists(path));
-        Assert.False(File.Exists(duplicate));
+        Assert.Equal(choice != UserDialogueChoice.No, File.Exists(duplicate));
         Assert.Single(await paks.GetManagedPaks());
+        dialogue.Verify(d => d.DisplayUpdateMessage(It.IsAny<string>(), It.IsAny<string>(), "Keep", "Remove", "Cancel",
+            It.Is<IEnumerable<DependencyUpdate>>(files => files.Single().Name == Path.GetFileName(duplicate))), Times.Once);
+        if (choice == UserDialogueChoice.Yes)
+            Assert.True(await paks.RecoverReleases([wanted], [wanted], new Mock<IUserDialogueSpawner>(MockBehavior.Strict).Object));
     }
 
     [Theory]
@@ -412,7 +408,7 @@ public class PakReleaseRecoveryTests : IDisposable {
             new ManagedPak(ReleaseCoordinates.FromRelease(first), names[0], 0),
             new ManagedPak(ReleaseCoordinates.FromRelease(second), names[1], 1)]);
 
-        Assert.Equal(!conflict, await paks.RecoverReleases([], [first, second], Dialogue(UserDialogueChoice.Yes).Object));
+        Assert.Equal(!conflict, await paks.RecoverReleases([], [first, second], Dialogue(UserDialogueChoice.No).Object));
         Assert.Equal(conflict, File.Exists(Path.Join(_dir, names[2])));
         Assert.Equal("retained", File.ReadAllText(Path.Join(_dir, "a.sig")));
         Assert.Equal("other", File.ReadAllText(Path.Join(_dir, "long-managed.sig")));
@@ -530,7 +526,7 @@ public class PakReleaseRecoveryTests : IDisposable {
         var paks = new Core.Services.Mods.PakDir(_dir, []);
         Persist(paks);
 
-        Assert.False(await paks.RecoverReleases([wanted], [wanted], Dialogue(UserDialogueChoice.Yes).Object));
+        Assert.False(await paks.RecoverReleases([wanted], [wanted], Dialogue(UserDialogueChoice.No).Object));
 
         Assert.False(File.Exists(Path.Join(_dir, ".unchained", "pending")));
         Assert.Equal(wanted.Tag, File.ReadAllText(path));

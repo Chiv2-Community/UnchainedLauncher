@@ -45,7 +45,7 @@ public sealed class PakCache(string root) {
                     if (writer.Size > 0 && new FileInfo(temporary).Length != writer.Size)
                         throw new InvalidDataException("Pak download size differs from the reported size.");
                     Validate(temporary, hash);
-                    File.Move(temporary, cached);
+                    AssetCacheFiles.MoveNew(temporary, cached);
                 }
                 finally { if (File.Exists(temporary)) File.Delete(temporary); }
             }
@@ -61,7 +61,7 @@ public sealed class PakCache(string root) {
             try {
                 File.Copy(cached, staging, overwrite: false);
                 // Never overwrite an unmanaged file that appeared during preparation.
-                File.Move(staging, destination);
+                AssetCacheFiles.MoveNew(staging, destination);
             }
             finally { if (File.Exists(staging)) File.Delete(staging); }
             ReportCompletion(progress);

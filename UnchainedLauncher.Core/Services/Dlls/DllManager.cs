@@ -111,9 +111,9 @@ namespace UnchainedLauncher.Core.Services.Dlls {
                 if (SourceSignature() != signature) throw new InvalidOperationException("DLL registry settings changed during refresh. Refresh again.");
                 // Invalidate the old source marker before replacing the cached approvals.
                 if (_indexPath != null) {
-                    WriteAtomic(_indexPath + ".sources", "");
-                    WriteAtomic(_indexPath, json);
-                    WriteAtomic(_indexPath + ".sources", signature);
+                    AtomicFile.WriteAllText(_indexPath + ".sources", "");
+                    AtomicFile.WriteAllText(_indexPath, json);
+                    AtomicFile.WriteAllText(_indexPath + ".sources", signature);
                 }
                 Releases = releases;
                 _approvedSources = signature;
@@ -259,17 +259,7 @@ namespace UnchainedLauncher.Core.Services.Dlls {
         }
 
         private void Save() {
-            if (_statePath != null) WriteAtomic(_statePath, JsonSerializer.Serialize(_enabled));
-        }
-
-        private static void WriteAtomic(string path, string contents) {
-            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
-            var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-            try {
-                File.WriteAllText(temp, contents);
-                File.Move(temp, path, true);
-            }
-            finally { if (File.Exists(temp)) File.Delete(temp); }
+            if (_statePath != null) AtomicFile.WriteAllText(_statePath, JsonSerializer.Serialize(_enabled));
         }
 
         private IReadOnlyList<DllRelease> SelectedReleases(bool server) {
@@ -333,7 +323,7 @@ namespace UnchainedLauncher.Core.Services.Dlls {
                 });
         }
 
-        public bool IsManagedFile(string path) => ManagedReleaseAt(Path.GetFullPath(path)) != null;
+        internal bool IsManagedFile(string path) => ManagedReleaseAt(Path.GetFullPath(path)) != null;
 
         private DllRelease? ManagedReleaseAt(string path) => Releases.FirstOrDefault(release =>
             (GetInstalledPath(release).Equals(path, StringComparison.OrdinalIgnoreCase)
@@ -401,7 +391,7 @@ namespace UnchainedLauncher.Core.Services.Dlls {
                         target.Position = 0;
                         ValidateBytes(target, release);
                     }
-                    try { File.Move(temp, cache); }
+                    try { AssetCacheFiles.MoveNew(temp, cache); }
                     catch (IOException) when (File.Exists(cache)) {
                         using var winner = File.OpenRead(cache);
                         ValidateBytes(winner, release);
@@ -466,7 +456,8 @@ namespace UnchainedLauncher.Core.Services.Dlls {
                     }
                     if (archive || overwrite) beforePublish?.Invoke();
                     // Active publication must fail if another writer won the name.
-                    File.Move(temp, destination, overwrite);
+                    if (overwrite) File.Move(temp, destination, overwrite: true);
+                    else AssetCacheFiles.MoveNew(temp, destination);
                 }
                 // Deterministic test boundary: the cache exists, and the validated
                 // source must still deny writes, renames and pathname replacement.

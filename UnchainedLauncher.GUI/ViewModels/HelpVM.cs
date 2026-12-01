@@ -90,7 +90,7 @@ namespace UnchainedLauncher.GUI.ViewModels {
             var choice = UserDialogueSpawner.DisplayYesNoMessage(message, "Really uninstall?");
             Logger.Info($"Are you sure? User selects: {choice}");
 
-            if (choice == UserDialogueChoice.No) return;
+            if (choice != UserDialogueChoice.Yes) return;
 
             await CleanUpInstallation_actions();
             const string replaceCommand = $@"
@@ -170,7 +170,7 @@ namespace UnchainedLauncher.GUI.ViewModels {
             var choice = UserDialogueSpawner.DisplayYesNoMessage(message, "Really clean up installation?");
             Logger.Info($"Are you sure? User selects: {choice}");
 
-            if (choice == UserDialogueChoice.No) return;
+            if (choice != UserDialogueChoice.Yes) return;
             await CleanUpInstallation_actions();
             RestartLauncher();
         }

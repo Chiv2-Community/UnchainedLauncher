@@ -145,7 +145,7 @@ public sealed class DllStorageTests {
 
     [Fact]
     public void PathOnlyInjectorCannotSupplyApprovedProtonDescriptors() {
-        var injector = new DllInjector(Path.GetTempPath());
+        var injector = new DllInjector();
         Assert.Throws<InvalidOperationException>(() => injector.GetProtonDlls());
         Assert.False(injector.Inject(new System.Diagnostics.Process()));
     }
@@ -258,7 +258,9 @@ public sealed class DllStorageTests {
                 Assert.True(MatchesFile(cache, release));
                 Assert.True(MatchesFile(Assert.Single(files).Path, release));
                 Assert.DoesNotContain(files, file => file.Path == loose);
-                var unsafeDll = Assert.Single(new DllInjector(manager, plugins, unsafeLoadAllDlls: true)
+                var consent = new UnmanagedDllConsent(plugins, true, new InventoryDialogue(allowRecovery: true), manager);
+                Assert.True(consent.Prepare());
+                var unsafeDll = Assert.Single(new DllInjector(manager, consent)
                     .GetProtonDlls().Where(file => file.Path == loose));
                 Assert.Equal(3, unsafeDll.Size);
                 Assert.Equal(Convert.ToHexString(SHA256.HashData(new byte[] { 9, 9, 9 })), unsafeDll.Sha256);

@@ -267,6 +267,11 @@ The base game and other profiles remain untouched. Registered DLL selections
 are validated before injection; native code still executes in the game.
 The hidden unsafe DLL-loading permission must be explicitly passed as a
 value-less launcher flag, never through forwarded game arguments.
+Only unsafe mode prompts for unmanaged DLLs, in a separate **Keep / Remove / Cancel**
+dialogue. **Keep** approves the listed filenames and bytes for this launch;
+**Remove** deletes those files; **Cancel** stops launch. Pak approvals and
+“always keep paks” never authorize DLLs. Changed DLLs fail late validation, and
+files added after consent are not injected.
 
 ### Pak recovery
 

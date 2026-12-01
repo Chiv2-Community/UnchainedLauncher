@@ -2,6 +2,7 @@ using UnchainedLauncher.CLI.Configuration;
 using UnchainedLauncher.CLI.Launching.Proton;
 using UnchainedLauncher.CLI.Terminal;
 using UnchainedLauncher.Core.JsonModels;
+using UnchainedLauncher.Core.Services.Dlls;
 using UnchainedLauncher.Core.Services.Mods;
 using UnchainedLauncher.Core.Services.Mods.Registry;
 using UnchainedLauncher.Core.Services.Processes;
@@ -37,16 +38,18 @@ internal static class CliLauncher {
             var launch = request.ToLaunchOptions();
             var inputs = await LaunchInputs.FromRequestAsync(manager, launch, request.InstancePaths.Plugins,
                 cancellationToken, cacheDirectory: request.InstancePaths.DllCache);
-            var result = await new Chivalry2ModsInstaller(manager, new ConsoleDialogue(), inputs.Dlls)
+            var unmanagedDlls = new UnmanagedDllConsent(request.InstancePaths.Plugins,
+                options.UnsafeLoadAllDlls, new ConsoleDialogue(), inputs.Dlls);
+            var result = await new Chivalry2ModsInstaller(manager, new ConsoleDialogue(), inputs.Dlls, unmanagedDlls)
                 .PrepareAsync(inputs.Options, cancellationToken)
                 ?? throw new InvalidOperationException("Launch preparation was cancelled.");
             if (options.Platform == InstallationType.Steam) {
                 var appIdPath = Path.Combine(options.Chivalry2Path, FilePaths.SteamAppIdPath);
-                if (!File.Exists(appIdPath)) File.WriteAllText(appIdPath, "1824220");
+                AtomicFile.TryCreateAllText(appIdPath, "1824220");
             }
             var prepared = await new Chivalry2IniPreparer(new ConsoleDialogue())
                 .PrepareAsync(result.Options, cancellationToken);
-            var injector = new DllInjector(result.Dlls!, request.InstancePaths.Plugins, options.UnsafeLoadAllDlls);
+            var injector = new DllInjector(result.Dlls!, unmanagedDlls);
             if (options.Proton != null) {
                 return await ProtonGameLauncher.LaunchAsync(request, prepared,
                     injector.GetProtonDlls(prepared.ServerLaunchOptions.IsSome), cancellationToken, output, error);

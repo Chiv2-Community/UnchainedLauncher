@@ -18,11 +18,14 @@ namespace UnchainedLauncher.Core.Services.Processes.Chivalry.LaunchPreparers {
         private readonly IUserDialogueSpawner _userDialogueSpawner;
         private readonly IModManager _modManager;
         private readonly DllManager? _plugins;
+        private readonly UnmanagedDllConsent? _unmanagedDlls;
 
-        public Chivalry2ModsInstaller(IModManager modManager, IUserDialogueSpawner dialogueSpawner, DllManager? plugins = null) {
+        public Chivalry2ModsInstaller(IModManager modManager, IUserDialogueSpawner dialogueSpawner, DllManager? plugins = null,
+            UnmanagedDllConsent? unmanagedDlls = null) {
             _modManager = modManager;
             _userDialogueSpawner = dialogueSpawner;
             _plugins = plugins;
+            _unmanagedDlls = unmanagedDlls;
         }
 
         public async Task<Option<LaunchOptions>> PrepareLaunch(LaunchOptions options) {
@@ -52,6 +55,7 @@ namespace UnchainedLauncher.Core.Services.Processes.Chivalry.LaunchPreparers {
                 cancellationToken.ThrowIfCancellationRequested();
                 if (!recovered) return null;
                 if (resolved == null) throw new InvalidOperationException("Pak recovery did not resolve launch dependencies.");
+                if (_unmanagedDlls != null && !_unmanagedDlls.Prepare(cancellationToken)) return null;
                 foreach (var release in adopted) _modManager.EnableModRelease(ReleaseCoordinates.FromRelease(release));
                 if (_plugins != null) {
                     foreach (var release in resolved.Paks) {

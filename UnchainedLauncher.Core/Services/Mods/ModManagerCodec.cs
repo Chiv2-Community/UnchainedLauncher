@@ -91,8 +91,7 @@ namespace UnchainedLauncher.Core.Services.Mods {
                     m.EnabledModReleaseCoordinates,
                     m.Mods,
                     m.PakDir switch {
-                        PakDir pd => pd.LegacySavedMetadata ?? new PakDirMetadata(pd.DirPath, pd.ManagedPaks, pd.DefaultSigPath, pd.CachePath,
-                            pd.PendingPublications.Count == 0 ? null : pd.PendingPublications, pd.Isolated, pd.Inventory.KeptFiles),
+                        PakDir pd => ToPakMetadata(pd),
                         _ => null
                     }
                 ),
@@ -100,6 +99,10 @@ namespace UnchainedLauncher.Core.Services.Mods {
                 _ => throw new ArgumentOutOfRangeException(nameof(manager), manager,
                     $"Attempt to extract metadata from unknown IModManager implementation: {manager}")
             };
+
+        internal static PakDirMetadata ToPakMetadata(PakDir paks) =>
+            paks.LegacySavedMetadata ?? new PakDirMetadata(paks.DirPath, paks.ManagedPaks, paks.DefaultSigPath, paks.CachePath,
+                paks.PendingPublications.Count == 0 ? null : paks.PendingPublications, paks.Isolated, paks.Inventory.KeptFiles);
     }
 
     [UnionTag(nameof(Kind))]

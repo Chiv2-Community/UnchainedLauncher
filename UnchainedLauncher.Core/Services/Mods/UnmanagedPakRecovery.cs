@@ -9,8 +9,8 @@ internal static class UnmanagedPakRecovery {
     private static readonly ILog Logger = LogManager.GetLogger(nameof(UnmanagedPakRecovery));
     internal static async Task<bool> Recover(PakDir paks, IEnumerable<Release> known,
         IUserDialogueSpawner dialogue, ICollection<Release> adopted, bool alwaysKeepUnmanagedPaks, PakReadCache cache,
-        Action<IReadOnlyList<Release>> preparePlan,
-        Action<Action, IReadOnlyList<ManagedPak>>? stageChanges = null, bool pendingOnly = false) {
+        Func<IReadOnlyList<Release>, IReadOnlyList<Release>> preparePlan,
+        Action<Action, IReadOnlyList<ManagedPak>>? stageChanges = null) {
         var managed = paks.ManagedPaks.ToList();
         bool IsPending(PakInventoryFile file) => file.Pending != null;
         var files = await paks.Inventory.ReadForRecoveryAsync(known, cache);
@@ -23,14 +23,15 @@ internal static class UnmanagedPakRecovery {
             var ordered = group.OrderByDescending(file => file.Managed).ThenBy(file => file.Path.Length)
                 .ThenBy(file => file.Path, StringComparer.OrdinalIgnoreCase).ToList();
             var retained = ordered[0];
-            foreach (var duplicate in ordered.Skip(1).Where(file => !file.Managed && !pendingOnly)) {
+            foreach (var duplicate in ordered.Skip(1).Where(file => !file.Managed)) {
                 Logger.Info($"Detected duplicate pak: {duplicate.Path}; retained: {retained.Path}; SHA-512: {duplicate.Hash}");
                 duplicates.Add((duplicate, retained));
             }
-            if (!retained.Managed && !pendingOnly) unmanaged.Add(retained);
+            if (!retained.Managed) unmanaged.Add(retained);
         }
 
-        var unconfirmed = unmanaged.Where(file => IsPending(file) || file.Release != null || !file.KeepApproved).ToList();
+        var unconfirmed = unmanaged.Where(file => IsPending(file)
+            || file.Release != null && !paks.Isolated || !file.KeepApproved).ToList();
         var automaticKeep = alwaysKeepUnmanagedPaks && !unconfirmed.Any(IsPending);
         var updates = new List<DependencyUpdate>();
         if (!automaticKeep) {
@@ -69,11 +70,15 @@ internal static class UnmanagedPakRecovery {
             ? unmanaged.Where(file => file.Release != null).Select(file => file.Release!)
                 .OrderByDescending(release => release.Version).DistinctBy(ModIdentifier.FromRelease).ToList()
             : [];
-        preparePlan(detected);
+        var plan = preparePlan(detected);
 
         var adoptedPaks = new List<ManagedPak>();
         if (choice == UserDialogueChoice.Yes) {
-            foreach (var file in unmanaged.Where(file => file.Release != null).OrderByDescending(file => file.Release!.Version)) {
+            // CLI consent retains unrequested bytes without changing the command's roots.
+            foreach (var file in unmanaged.Where(file => file.Release != null
+                && (!paks.Isolated || IsPending(file) || plan.Any(release =>
+                    ReleaseCoordinates.FromRelease(release) == ReleaseCoordinates.FromRelease(file.Release!))))
+                .OrderByDescending(file => file.Release!.Version)) {
                 var release = file.Release!;
                 adoptedPaks.Add(new ManagedPak(ReleaseCoordinates.FromRelease(release), Path.GetFileName(file.Path), managed.Count + adopted.Count));
                 // Enable one detected version per mod; installation cleans up other managed versions.
@@ -106,8 +111,9 @@ internal static class UnmanagedPakRecovery {
                 Logger.Info($"Removed {kind} pak: {file.Path}; SHA-512: {file.Hash}");
             }
             foreach (var pak in adoptedPaks) paks.TrackPak(pak);
-            paks.Inventory.ReplaceKeptFiles(unmanaged.Where(file => file.Release == null && (choice == UserDialogueChoice.Yes || !unconfirmed.Contains(file)))
-                .Concat(pendingOnly ? files.Where(file => !IsPending(file) && file.KeepApproved) : [])
+            paks.Inventory.ReplaceKeptFiles(unmanaged.Where(file =>
+                    !adoptedPaks.Any(pak => pak.PakFileName.Equals(Path.GetFileName(file.Path), StringComparison.OrdinalIgnoreCase))
+                    && (choice == UserDialogueChoice.Yes || !unconfirmed.Contains(file)))
                 .ToDictionary(file => Path.GetFileName(file.Path), file => file.Hash!, StringComparer.OrdinalIgnoreCase));
             if (paks.PendingPublications.Count > 0) {
                 paks.PendingPublications.Clear();

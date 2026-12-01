@@ -1,5 +1,4 @@
-﻿using log4net;
-using StructuredINI;
+﻿using StructuredINI;
 using UnchainedLauncher.Core.INIModels.Engine;
 using UnchainedLauncher.Core.INIModels.Game;
 using UnchainedLauncher.Core.INIModels.GameUserSettings;
@@ -54,8 +53,6 @@ public record Chivalry2INI(
     EngineINI Engine,
     GameINI Game,
     GameUserSettingsINI GameUserSettings) {
-    private static readonly ILog Logger = LogManager.GetLogger(nameof(Chivalry2INI));
-
     public static Chivalry2INI LoadINIProfile(string profileName) {
         var iniDir = FilePaths.Chiv2ConfigPath(profileName);
 
@@ -73,12 +70,5 @@ public record Chivalry2INI(
             gameUserSettings
         );
     }
-
-    public bool SaveINIProfile(string profileName) {
-        var iniDir = FilePaths.Chiv2ConfigPath(profileName);
-        IniPreparation.Apply(IniPreparation.FromModel(iniDir, this));
-        return true;
-    }
-
 
 }

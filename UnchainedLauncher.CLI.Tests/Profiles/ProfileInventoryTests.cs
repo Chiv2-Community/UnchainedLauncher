@@ -20,6 +20,50 @@ public class ProfileInventoryTests : IDisposable {
     public ProfileInventoryTests() => Directory.CreateDirectory(_root);
     public void Dispose() => Directory.Delete(_root, recursive: true);
 
+    [Theory]
+    [InlineData("client", false)]
+    [InlineData("server", false)]
+    [InlineData("client", true)]
+    [InlineData("server", true)]
+    public async Task KeepDecisionsReloadFromUnifiedProfileInventoryWithoutBorrowingGameOrPeerState(string command, bool legacy) {
+        await InInstallation((source, _, _, _) => {
+            var request = Parsed.Launch([command, "--chivalry2-path", _root, "--platform", "Steam", "--saved-dir-suffix", "Unified"]);
+            request.Shared.Assets = new ProfileAssetPaths("Unified", _root);
+            var paks = request.Shared.Assets.CreatePakDir(_root);
+            var path = Path.Combine(paks.DirPath, "user.pak");
+            File.WriteAllText(path, "profile payload");
+            var hash = FileHelpers.Sha512(path).IfLeft(error => throw new Exception(error.Message));
+            var choices = new Dictionary<string, string> { ["user.pak"] = hash };
+            var registry = new AggregateModRegistry(source);
+            var legacyPath = Path.Combine(paks.DirPath, ".unchained", "kept-unmanaged-paks.json");
+            var gameChoices = Path.Combine(_root, FilePaths.PakDir, ".unchained", "kept-unmanaged-paks.json");
+            Directory.CreateDirectory(Path.GetDirectoryName(gameChoices)!);
+            File.WriteAllText(gameChoices, JsonSerializer.Serialize(new Dictionary<string, string> { ["user.pak"] = new string('a', 128) }));
+            var gameEvidence = File.ReadAllBytes(gameChoices);
+            if (legacy) {
+                Directory.CreateDirectory(Path.GetDirectoryName(legacyPath)!);
+                File.WriteAllText(legacyPath, JsonSerializer.Serialize(choices));
+            }
+            else {
+                var stored = new ModManager(registry, new PakDir(paks.DirPath, [], paks.DefaultSigPath, paks.CachePath,
+                    isolated: true, keptFiles: choices), []);
+                new ModManagerPersistence(stored, request.InstancePaths.ModMetadata).Save();
+            }
+            for (var i = 0; i < 2; i++) {
+                var restored = ServerLauncher.CreateModManager(request, registry);
+                Assert.Equal(hash, ((PakDir)restored.PakDir).Inventory.KeptFiles["user.pak"]);
+                Assert.Empty(restored.EnabledModReleaseCoordinates);
+                Assert.Empty(((PakDir)restored.PakDir).ManagedPaks);
+            }
+            Assert.False(File.Exists(legacyPath));
+            Assert.Equal(gameEvidence, File.ReadAllBytes(gameChoices));
+            var peer = Parsed.Launch([command, "--chivalry2-path", _root, "--platform", "Steam", "--saved-dir-suffix", "Peer"]);
+            peer.Shared.Assets = new ProfileAssetPaths("Peer", _root);
+            Assert.Empty(((PakDir)ServerLauncher.CreateModManager(peer, registry).PakDir).Inventory.KeptFiles);
+            return Task.CompletedTask;
+        });
+    }
+
     [Fact]
     public async Task ServerInstancesInstallDifferentPakSetsWithoutChangingBaseOrPeerFiles() {
         await InInstallation(async (source, common, extra, _) => {
@@ -128,3 +172,4 @@ public class ProfileInventoryTests : IDisposable {
         });
     }
 }
+using System.Text.Json;

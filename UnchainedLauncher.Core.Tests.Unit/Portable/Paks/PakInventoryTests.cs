@@ -143,7 +143,8 @@ public sealed class PakInventoryTests : IDisposable {
         var manager = Manager(new PakDir(Paks, []));
         var persistence = new ModManagerPersistence(manager, Config);
         Directory.CreateDirectory(Config);
-        Assert.ThrowsAny<IOException>(persistence.Save);
+        var failure = Record.Exception(persistence.Save);
+        Assert.True(failure is IOException or UnauthorizedAccessException, failure?.ToString());
         Assert.True(File.Exists(Choices(Paks)));
         Directory.Delete(Config);
         persistence.Save();

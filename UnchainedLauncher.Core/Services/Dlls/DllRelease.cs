@@ -26,6 +26,9 @@ namespace UnchainedLauncher.Core.Services.Dlls {
         [JsonIgnore]
         public string EffectiveFileName => DllFileName ?? Name + ".dll";
 
+        public bool AppliesToTarget(bool server) =>
+            Info?.Target is null or "shared" || Info.Target == (server ? "server" : "client");
+
         public void Validate() {
             Info?.Validate();
             if (Info?.RepoUrl != null && !Info.RepoUrl.Equals($"https://github.com/{Id}", StringComparison.OrdinalIgnoreCase))

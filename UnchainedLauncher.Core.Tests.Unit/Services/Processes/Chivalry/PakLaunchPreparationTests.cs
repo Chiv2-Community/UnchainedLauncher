@@ -185,7 +185,12 @@ public sealed class PakLaunchPreparationTests : IDisposable {
         }
         var pakDir = new Mock<IPakDir>();
         pakDir.Setup(p => p.RecoverReleases(It.IsAny<IReadOnlyList<Release>>(), It.IsAny<IEnumerable<Release>>(), It.IsAny<IUserDialogueSpawner>(),
-            It.IsAny<ICollection<Release>>(), It.IsAny<bool>(), It.IsAny<Func<IReadOnlyList<Release>, IReadOnlyList<Release>>>())).ReturnsAsync(true);
+            It.IsAny<ICollection<Release>>(), It.IsAny<bool>(), It.IsAny<Func<IReadOnlyList<Release>, IReadOnlyList<Release>>>()))
+            .Returns((IReadOnlyList<Release> requested, IEnumerable<Release> known, IUserDialogueSpawner dialogue,
+                ICollection<Release> adopted, bool keep, Func<IReadOnlyList<Release>, IReadOnlyList<Release>> resolve) => {
+                    resolve(requested);
+                    return Task.FromResult(true);
+                });
         pakDir.Setup(p => p.InstallModSet(It.IsAny<IEnumerable<ModInstallRequest>>(),
             It.IsAny<Option<UnchainedLauncher.Core.Utilities.AccumulatedMemoryProgress>>())).Returns(Results);
         var manager = new ModManager(Mock.Of<IModRegistry>(), pakDir.Object, [], []);

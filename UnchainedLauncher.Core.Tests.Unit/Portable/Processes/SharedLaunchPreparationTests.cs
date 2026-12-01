@@ -1,9 +1,11 @@
 using LanguageExt;
+using Moq;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using UnchainedLauncher.Core.JsonModels.ModMetadata;
+using UnchainedLauncher.Core.Services;
 using UnchainedLauncher.Core.Services.Dlls;
 using UnchainedLauncher.Core.Services.Mods;
 using UnchainedLauncher.Core.Services.Mods.Registry;
@@ -12,10 +14,26 @@ using UnchainedLauncher.Core.Services.Processes.Chivalry.LaunchPreparers;
 using UnchainedLauncher.Core.Tests.Unit.Portable.Paks;
 using UnchainedLauncher.Core.Utilities;
 using static UnchainedLauncher.Core.Tests.Unit.Portable.Dlls.DllTestData;
+using PakRelease = UnchainedLauncher.Core.JsonModels.ModMetadata.Release;
 
 namespace UnchainedLauncher.Core.Tests.Unit.Portable.Processes;
 
 public sealed class SharedLaunchPreparationTests {
+    [Fact]
+    public async Task RecoveryCannotAuthorizeInstallationWithoutResolvingDependencies() {
+        var paks = new Mock<IPakDir>(MockBehavior.Strict);
+        paks.Setup(p => p.RecoverReleases(It.IsAny<IReadOnlyList<PakRelease>>(), It.IsAny<IEnumerable<PakRelease>>(),
+            It.IsAny<IUserDialogueSpawner>(), It.IsAny<ICollection<PakRelease>>(), It.IsAny<bool>(),
+            It.IsAny<Func<IReadOnlyList<PakRelease>, IReadOnlyList<PakRelease>>>())).ReturnsAsync(true);
+        var manager = new ModManager(new AggregateModRegistry(), paks.Object, []);
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            new Chivalry2ModsInstaller(manager, new InventoryDialogue()).PrepareAsync(TestLaunch.Server));
+        Assert.Contains("did not resolve", error.Message);
+        Assert.Empty(manager.EnabledModReleaseCoordinates);
+        paks.VerifyAll();
+        paks.VerifyNoOtherCalls();
+    }
+
     [Theory]
     [InlineData(false, false, false)]
     [InlineData(true, false, false)]

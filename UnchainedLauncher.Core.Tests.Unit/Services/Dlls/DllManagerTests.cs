@@ -3,6 +3,9 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using UnchainedLauncher.Core.Services.Dlls;
+using UnchainedLauncher.Core.Services.Mods;
+using UnchainedLauncher.Core.Services.Mods.Registry;
+using UnchainedLauncher.Core.Services.Processes.Chivalry.LaunchPreparers;
 
 namespace UnchainedLauncher.Core.Tests.Unit.Services.Dlls {
     public sealed class DllManagerTests : IDisposable {
@@ -20,6 +23,17 @@ namespace UnchainedLauncher.Core.Tests.Unit.Services.Dlls {
             Convert.ToHexString(SHA256.HashData(_binary)).ToLowerInvariant(), _binary.Length);
 
         private DllManager Manager() => new(PluginPath, StatePath, _http);
+
+        private Chivalry2ModsInstaller Installer(DllManager plugins, UpdateDialogue dialogue) {
+            var paks = Directory.CreateDirectory(Path.Combine(_dir, "paks")).FullName;
+            var mods = new ModManager(new AggregateModRegistry(), new UnchainedLauncher.Core.Services.Mods.PakDir(paks, []), []);
+            return new Chivalry2ModsInstaller(mods, dialogue, new DevelopmentSettings(), plugins);
+        }
+
+        private sealed class DevelopmentSettings : IUnmanagedPakSettings {
+            public bool AlwaysKeepUnmanagedPaks { get; set; }
+            public bool AutomaticallyDownloadPakDependencies { get; set; }
+        }
 
         [Fact]
         public async Task ProfilesShareCachedDllIdentityAndDownloadOnce() {
@@ -603,7 +617,7 @@ namespace UnchainedLauncher.Core.Tests.Unit.Services.Dlls {
             await manager.PrepareAsync();
             Index(current, Release(version: "2.0.0+build.abc"), Release(version: "3.0.0-RC1+build.abc"));
             var dialogue = new UpdateDialogue(approve);
-            var preparer = new UnchainedLauncher.Core.Services.Processes.Chivalry.LaunchPreparers.DllLaunchPreparer(manager, dialogue);
+            var preparer = Installer(manager, dialogue);
             var options = new UnchainedLauncher.Core.Services.Processes.Chivalry.LaunchOptions([], LanguageExt.Option<string>.None, "",
                 true, allowUnstable, LanguageExt.Option<string>.None,
                 LanguageExt.Option<UnchainedLauncher.Core.Services.Processes.Chivalry.ServerLaunchOptions>.None);
@@ -623,7 +637,7 @@ namespace UnchainedLauncher.Core.Tests.Unit.Services.Dlls {
             await manager.RefreshAsync();
             _handler.Fail = true;
             var dialogue = new UpdateDialogue(true);
-            var preparer = new UnchainedLauncher.Core.Services.Processes.Chivalry.LaunchPreparers.DllLaunchPreparer(manager, dialogue);
+            var preparer = Installer(manager, dialogue);
             var options = new UnchainedLauncher.Core.Services.Processes.Chivalry.LaunchOptions([], LanguageExt.Option<string>.None, "",
                 false, false, LanguageExt.Option<string>.None,
                 LanguageExt.Option<UnchainedLauncher.Core.Services.Processes.Chivalry.ServerLaunchOptions>.None);

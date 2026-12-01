@@ -24,8 +24,7 @@ public sealed class PakLaunchPlan {
         var metadata = manager.Mods.SelectMany(mod => mod.Releases).ToArray();
         var identities = metadata.Concat(roots.OrderBy(release => ReleaseCoordinates.FromRelease(release).ToString(), StringComparer.Ordinal)).ToArray();
         var dlls = plugins?.Releases ?? [];
-        var selectedDlls = dlls.Where(release => plugins!.IsEnabled(release))
-            .Where(release => release.Info?.Target is null or "shared" || release.Info.Target == (server ? "server" : "client"))
+        var selectedDlls = (plugins?.GetEnabledReleases(server) ?? [])
             .Select(release => new ReleaseCoordinates(release.Organization, release.Name, release.Tag ?? release.Version)).ToArray();
         var key = JsonSerializer.Serialize(new {
             includeDependencies,

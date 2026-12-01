@@ -21,12 +21,13 @@ public static class AtomicFile {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try {
-            using (var stream = new FileStream(temporary, new FileStreamOptions {
+            var options = new FileStreamOptions {
                 Mode = FileMode.CreateNew,
                 Access = FileAccess.Write,
-                Share = FileShare.None,
-                UnixCreateMode = OperatingSystem.IsWindows() ? null : mode
-            })) {
+                Share = FileShare.None
+            };
+            if (!OperatingSystem.IsWindows()) options.UnixCreateMode = mode;
+            using (var stream = new FileStream(temporary, options)) {
                 stream.Write(contents);
                 stream.Flush(flushToDisk: true);
             }

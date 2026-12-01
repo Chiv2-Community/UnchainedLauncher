@@ -69,7 +69,7 @@ public sealed class MapProfileIniTests : IDisposable {
         Assert.Contains('"' + server.MapProfilePath + '"', server.ToLaunchOptions().LaunchArgs);
 
         var config = Path.Combine(_root, "base");
-        CliLauncher.InitializeServerProfile(server, _ => config);
+        CliLauncher.InitializeServerIni(server, config);
         var baseIni = File.ReadAllText(Path.Combine(config, "Engine.ini"));
         Assert.Contains("Value=10", baseIni);
         Assert.DoesNotContain("Value=20", baseIni);

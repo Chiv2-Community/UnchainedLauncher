@@ -66,7 +66,7 @@ public sealed class MapRotationTests : IDisposable {
         var path = Path.Combine(_root, "Game.ini");
         var original = $"[{Section}]\nMapListIndex={index}\n";
         File.WriteAllText(path, original);
-        Assert.Contains("starting-map", Assert.Throws<ArgumentException>(() => CliLauncher.InitializeServerProfile(options, _ => _root)).Message);
+        Assert.Contains("starting-map", Assert.Throws<ArgumentException>(() => CliLauncher.InitializeServerIni(options, _root)).Message);
         Assert.Equal(original, File.ReadAllText(path));
     }
 

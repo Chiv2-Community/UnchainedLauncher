@@ -333,8 +333,11 @@ namespace UnchainedLauncher.Core.Services.Dlls {
                 });
         }
 
+        public bool IsManagedFile(string path) => ManagedReleaseAt(Path.GetFullPath(path)) != null;
+
         private DllRelease? ManagedReleaseAt(string path) => Releases.FirstOrDefault(release =>
-            (GetPath(release).Equals(path, StringComparison.OrdinalIgnoreCase)
+            (GetInstalledPath(release).Equals(path, StringComparison.OrdinalIgnoreCase)
+             || GetPath(release).Equals(path, StringComparison.OrdinalIgnoreCase)
              || GetLegacyPath(release).Equals(path, StringComparison.OrdinalIgnoreCase)
              || GetLegacyCliPath(release).Equals(path, StringComparison.OrdinalIgnoreCase))
             && MatchesFile(path, release));
@@ -469,12 +472,23 @@ namespace UnchainedLauncher.Core.Services.Dlls {
                 // source must still deny writes, renames and pathname replacement.
                 cachePublished?.Invoke();
                 if (archive) {
-                    byte delete = 1; // FILE_DISPOSITION_INFO.DeleteFile (BOOLEAN)
-                    if (!SetFileInformationByHandle(input.SafeFileHandle, 4, ref delete, 1))
-                        throw new IOException("Could not delete the validated managed DLL.", new Win32Exception(Marshal.GetLastWin32Error()));
+                    DeleteByHandle(input);
                 }
             }
             finally { if (File.Exists(temp)) File.Delete(temp); }
+        }
+
+        internal static void DeleteValidated(string path, Action<Stream> validate) {
+            using var stream = OperatingSystem.IsWindows() ? OpenForArchive(path) : File.OpenRead(path);
+            validate(stream);
+            if (OperatingSystem.IsWindows()) DeleteByHandle(stream);
+            else File.Delete(path);
+        }
+
+        private static void DeleteByHandle(FileStream stream) {
+            byte delete = 1; // FILE_DISPOSITION_INFO.DeleteFile (BOOLEAN)
+            if (!SetFileInformationByHandle(stream.SafeFileHandle, 4, ref delete, 1))
+                throw new IOException("Could not delete the validated DLL.", new Win32Exception(Marshal.GetLastWin32Error()));
         }
 
         private static FileStream OpenForArchive(string path) {

@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using UnchainedLauncher.Core.Extensions;
 using UnchainedLauncher.Core.Services.Dlls;
+using UnchainedLauncher.Core.Services.Processes.Chivalry.LaunchPreparers;
 
 namespace UnchainedLauncher.Core.Services.Processes {
     //Code modified/adapted from https://codingvision.net/c-inject-a-dll-into-a-process-w-createremotethread
@@ -58,50 +59,39 @@ namespace UnchainedLauncher.Core.Services.Processes {
         const uint PageReadwrite = 4;
 
         private readonly DllManager? _dllManager;
-        private readonly string? _dllDirectory;
-        private readonly bool _unsafeLoadAllDlls;
-        public DllInjector(DllManager dllManager, string? dllDirectory = null, bool unsafeLoadAllDlls = false) {
+        private readonly UnmanagedDllPreparer? _unmanagedDlls;
+        public DllInjector(DllManager? dllManager = null, UnmanagedDllPreparer? unmanagedDlls = null) {
             _dllManager = dllManager;
-            _dllDirectory = dllDirectory;
-            _unsafeLoadAllDlls = unsafeLoadAllDlls;
-            if (unsafeLoadAllDlls && dllDirectory == null) throw new ArgumentException("Unsafe injection requires a plugin directory.", nameof(dllDirectory));
-        }
-
-        public DllInjector(string dllDirectory, bool unsafeLoadAllDlls = false) {
-            _dllDirectory = dllDirectory;
-            _unsafeLoadAllDlls = unsafeLoadAllDlls;
+            _unmanagedDlls = unmanagedDlls;
         }
 
         public IEnumerable<string> GetDllPaths(bool server = false) {
-            if (_unsafeLoadAllDlls) return UnsafePaths();
-            if (_dllManager == null) return [];
-            var files = _dllManager.OpenForInjection(server);
+            var files = OpenForInjection(server);
             try { return files.Select(file => file.Path).ToArray(); }
             finally { foreach (var file in files) file.Dispose(); }
         }
 
-        private string[] UnsafePaths() => _dllDirectory != null && Directory.Exists(_dllDirectory)
-            ? Directory.EnumerateFiles(_dllDirectory, "*", SearchOption.AllDirectories)
-                .Where(path => Path.GetExtension(path).Equals(".dll", StringComparison.OrdinalIgnoreCase))
-                .Select(Path.GetFullPath).OrderBy(path => path, StringComparer.Ordinal).ToArray()
-            : [];
+        private IReadOnlyList<ValidatedDll> OpenForInjection(bool server) {
+            var files = new List<ValidatedDll>();
+            try {
+                files.AddRange(_dllManager?.OpenForInjection(server) ?? []);
+                files.AddRange(_unmanagedDlls?.OpenForInjection() ?? []);
+                return files;
+            }
+            catch {
+                foreach (var file in files) file.Dispose();
+                throw;
+            }
+        }
 
         public bool Inject(Process p) => Inject(p, server: false);
 
         public IReadOnlyList<ProtonDll> GetProtonDlls(bool server = false) {
-            if (_dllManager == null && !_unsafeLoadAllDlls)
+            if (_dllManager == null && _unmanagedDlls == null)
                 throw new InvalidOperationException("No approved DLL selection.");
-            var files = _dllManager?.OpenForInjection(server) ?? [];
+            var files = OpenForInjection(server);
             try {
-                var descriptors = files.Select(file => new ProtonDll(file.Path, file.Size, file.Sha256)).ToList();
-                var managed = files.Select(file => file.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
-                foreach (var path in _unsafeLoadAllDlls ? UnsafePaths() : []) {
-                    if (managed.Contains(path)) continue;
-                    using var stream = File.OpenRead(path);
-                    descriptors.Add(new ProtonDll(path, stream.Length,
-                        Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(stream))));
-                }
-                return descriptors;
+                return files.Select(file => new ProtonDll(file.Path, file.Size, file.Sha256)).ToArray();
             }
             finally { foreach (var file in files) file.Dispose(); }
         }
@@ -111,10 +101,9 @@ namespace UnchainedLauncher.Core.Services.Processes {
             var procHandle = IntPtr.Zero;
             var allocMemAddress = IntPtr.Zero;
             try {
-                if (_dllManager == null && !_unsafeLoadAllDlls) return false;
-                if (_dllManager != null) files = _dllManager.OpenForInjection(server);
+                if (_dllManager == null && _unmanagedDlls == null) return false;
+                files = OpenForInjection(server);
                 var paths = files.Select(file => file.Path).ToArray();
-                if (_unsafeLoadAllDlls) paths = paths.Concat(UnsafePaths()).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
 
                 if (paths.Length == 0) {
                     _logger.Info("No dlls present for injection");

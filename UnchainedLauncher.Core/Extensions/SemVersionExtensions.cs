@@ -18,13 +18,6 @@ namespace UnchainedLauncher.Core.Extensions {
                 return PrecedenceIgnoreCaseComparer.Compare(current.WithoutMetadata(), release.WithoutMetadata()) == 0;
             }
 
-            /// <summary>
-            /// Checks if the current version is at least the provided version (ignoring metadata).
-            /// </summary>
-            public bool IsAtLeast(SemVersion? release) {
-                if (current == null || release == null) return false;
-                return PrecedenceIgnoreCaseComparer.Compare(current, release) >= 0;
-            }
         }
 
         /// <summary>

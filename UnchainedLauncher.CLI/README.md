@@ -853,6 +853,10 @@ that native code is safe.
 
 ## Server options
 
+Server launch options describe INI changes without writing game files. After mod
+preparation, the shared Core preparer applies startup defaults in the selected
+Saved profile, preserving unrelated keys. INI preparation failure cancels launch.
+
 Run `server --help` for the full option list. Additional settings include:
 
 | Option | Default / behavior |

@@ -3,7 +3,7 @@ using UnchainedLauncher.Core.Utilities;
 
 namespace UnchainedLauncher.GUI.Tests.Unit;
 
-internal sealed class RecordingDialogue(bool? approveUpdates = null) : IUserDialogueSpawner {
+internal sealed class RecordingDialogue(bool? approveUpdates = null, bool allowProgress = false) : IUserDialogueSpawner {
     public List<string> Messages { get; } = [];
     public List<DependencyUpdate> Updates { get; } = [];
 
@@ -19,5 +19,7 @@ internal sealed class RecordingDialogue(bool? approveUpdates = null) : IUserDial
         return approveUpdates.Value ? UserDialogueChoice.Yes : UserDialogueChoice.No;
     }
 
-    public Action DisplayProgress(MemoryProgress progress) => throw new NotSupportedException("Unexpected progress window.");
+    public Action DisplayProgress(MemoryProgress progress) =>
+        allowProgress ? () => { }
+    : throw new NotSupportedException("Unexpected progress window.");
 }

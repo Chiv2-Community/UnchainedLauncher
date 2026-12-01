@@ -2,6 +2,8 @@ using System.Net;
 using System.Text.Json;
 using LanguageExt;
 using UnchainedLauncher.Core.Services.Dlls;
+using UnchainedLauncher.Core.Services.Mods;
+using UnchainedLauncher.Core.Services.Mods.Registry;
 using UnchainedLauncher.Core.Services.Processes.Chivalry;
 using UnchainedLauncher.Core.Services.Processes.Chivalry.LaunchPreparers;
 using UnchainedLauncher.GUI.ViewModels;
@@ -15,7 +17,8 @@ public sealed class DllSelectionRefreshTests {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
             Task.FromResult(new HttpResponseMessage(request.RequestUri!.AbsoluteUri.EndsWith("plugin_list_index.txt")
                 ? HttpStatusCode.NotFound : HttpStatusCode.OK) {
-                RequestMessage = request, Content = new StringContent(Json)
+                RequestMessage = request,
+                Content = new StringContent(Json)
             });
     }
 
@@ -32,7 +35,7 @@ public sealed class DllSelectionRefreshTests {
             var handler = new Handler { Json = JsonSerializer.Serialize(new[] { release }) };
             using var http = new HttpClient(handler);
             var manager = new DllManager(Path.Combine(directory, "Plugins"), Path.Combine(directory, "state.json"), http);
-            var dialogue = new RecordingDialogue();
+            var dialogue = new RecordingDialogue(allowProgress: true);
             var vm = new DllManagerVM(manager, dialogue: dialogue);
             await vm.Refresh();
             Assert.Single(vm.Plugins).EnableOrDisable(); // Disable the initially enabled core plugin.
@@ -43,7 +46,9 @@ public sealed class DllSelectionRefreshTests {
                 "revoked" => "[]",
                 _ => handler.Json
             };
-            var preparer = new DllLaunchPreparer(manager, null!); // No enabled plugins: no prompts or downloads.
+            var paks = Directory.CreateDirectory(Path.Combine(directory, "paks")).FullName;
+            var mods = new ModManager(new AggregateModRegistry(), new PakDir(paks, []), []);
+            var preparer = new Chivalry2ModsInstaller(mods, dialogue, new DevelopmentSettings(), manager);
             var options = new LaunchOptions([], Option<string>.None, "", true, false, Option<string>.None, Option<ServerLaunchOptions>.None);
             Assert.True((await preparer.PrepareLaunch(options)).IsSome);
             if (change != "revoked") Assert.NotSame(oldCard.AvailableVersions[0].Release, Assert.Single(manager.Releases));
@@ -60,5 +65,10 @@ public sealed class DllSelectionRefreshTests {
             }
         }
         finally { Directory.Delete(directory, true); }
+    }
+
+    private sealed class DevelopmentSettings : IUnmanagedPakSettings {
+        public bool AlwaysKeepUnmanagedPaks { get; set; }
+        public bool AutomaticallyDownloadPakDependencies { get; set; }
     }
 }

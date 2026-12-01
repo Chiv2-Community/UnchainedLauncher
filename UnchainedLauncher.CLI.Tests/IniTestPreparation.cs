@@ -1,4 +1,6 @@
+using StructuredINI;
 using UnchainedLauncher.CLI.Configuration;
+using UnchainedLauncher.Core.INIModels;
 using UnchainedLauncher.CLI.Terminal;
 using UnchainedLauncher.Core.Services.Processes.Chivalry;
 using UnchainedLauncher.Core.Services.Processes.Chivalry.LaunchPreparers;
@@ -7,12 +9,12 @@ namespace UnchainedLauncher.CLI.Tests;
 
 internal static class IniTestPreparation {
     internal static void Apply(this IniOverrides ini, string directory) =>
-        UnchainedLauncher.Core.INIModels.IniPreparation.Apply(ini.ToPreparation(directory));
+        IniPreparation.Apply(ini.ToPreparation(directory));
 
     internal static void Apply(this MapRotation rotation, string directory) {
-        var writer = new StructuredINI.StructuredINIWriter();
+        var writer = new StructuredINIWriter();
         rotation.BufferInto(writer);
-        UnchainedLauncher.Core.INIModels.IniPreparation.Apply(new(directory,
+        IniPreparation.Apply(new(directory,
             [new("Game.ini", writer.ToDocument())], IsConfigRoot: false));
     }
 

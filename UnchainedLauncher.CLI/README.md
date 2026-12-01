@@ -83,6 +83,10 @@ CLI remains outside Wine.
 
 ## Server options
 
+Server launch options describe INI changes without writing game files. After mod
+preparation, the shared Core preparer applies startup defaults in the selected
+Saved profile, preserving unrelated keys. INI preparation failure cancels launch.
+
 - Identity: `--name`, `--description`, `--password`, `--starting-map`.
 - Network: `--local-ip`, `--game-port`, `--ping-port`, `--query-port`, `--rcon-port`.
   The four ports must differ. Open the required ports in your firewall.

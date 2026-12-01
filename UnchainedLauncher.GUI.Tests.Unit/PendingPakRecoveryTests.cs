@@ -24,13 +24,13 @@ public sealed class PendingPakRecoveryTests : IDisposable {
 
     public static IEnumerable<object[]> Cases() {
         foreach (var cached in new[] { false, true })
-        foreach (var operation in new[] { "collision", "published", "rename", "rename-source-present" })
-        foreach (var identical in new[] { false, true })
-        foreach (var choice in new[] { UserDialogueChoice.Yes, UserDialogueChoice.No, UserDialogueChoice.Cancel })
-            yield return [cached, operation, identical, choice];
+            foreach (var operation in new[] { "collision", "published", "rename", "rename-source-present" })
+                foreach (var identical in new[] { false, true })
+                    foreach (var choice in new[] { UserDialogueChoice.Yes, UserDialogueChoice.No, UserDialogueChoice.Cancel })
+                        yield return [cached, operation, identical, choice];
     }
 
-    private PakDir NewPaks() => new(Paks, [], cachePath: _cached ? Path.Combine(_root, "cache") : null);
+    private PakDir NewPaks() => new(Paks, [], cachePath: _cached ? Path.Combine(_root, "cache") : null, isolated: _cached);
     private bool _cached;
     private ModManager Restart() => LegacyOwnershipMigration.LoadProfile(Config, _registry, NewPaks(), []).Manager;
 
@@ -48,7 +48,7 @@ public sealed class PendingPakRecoveryTests : IDisposable {
         var old = new ManagedPak(Coordinates, "old.pak", 0);
         if (operation.StartsWith("rename", StringComparison.Ordinal)) {
             File.WriteAllBytes(Path.Combine(Paks, old.PakFileName), Payload);
-            paks = new PakDir(Paks, [old], cachePath: cached ? Path.Combine(_root, "cache") : null);
+            paks = new PakDir(Paks, [old], cachePath: cached ? Path.Combine(_root, "cache") : null, isolated: cached);
         }
         var manager = new ModManager(_registry, paks, []);
         void BlockSave() {
@@ -202,7 +202,7 @@ public sealed class PendingPakRecoveryTests : IDisposable {
         var confirmed = new ManagedPak(new ReleaseCoordinates("org", "B", "v1"), "B_0_P.pak", 0);
         var confirmedPath = Path.Combine(Paks, confirmed.PakFileName);
         File.WriteAllBytes(confirmedPath, Payload);
-        var paks = new PakDir(Paks, [confirmed], cachePath: cached ? Path.Combine(_root, "cache") : null);
+        var paks = new PakDir(Paks, [confirmed], cachePath: cached ? Path.Combine(_root, "cache") : null, isolated: cached);
         new ModManagerPersistence(new ModManager(_registry, paks, []), Config).Save();
         var destination = Path.Combine(Paks, "A_1_P.pak");
         var evidence = Config + ".last-success";

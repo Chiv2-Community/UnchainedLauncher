@@ -70,9 +70,8 @@ public class PakScanCacheTests : IDisposable {
         var hash = Assert.Single(first.Paks.Values).PakHash;
         using (var writer = new PakReadCache(directory))
             writer.StoreVersion(Pak, hash, "2.3.4", fromScan: true);
-        var consent = new KeptUnmanagedPaks(directory);
-        consent.Save(new() { ["manual.pak"] = hash });
         var consentPath = Path.Combine(directory, ".unchained", "kept-unmanaged-paks.json");
+        File.WriteAllText(consentPath, System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, string> { ["manual.pak"] = hash }));
         var cacheBytes = File.ReadAllBytes(Cache);
         var entry = JsonNode.Parse(cacheBytes)!["manual.pak"]!;
         Assert.Equal(128, entry["Hash"]!.GetValue<string>().Length);
@@ -94,6 +93,7 @@ public class PakScanCacheTests : IDisposable {
             var fixture = JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "TestData", "ModManagerV3.json")))!;
             fixture["PakDir"]!["DirPath"] = directory;
             File.WriteAllText(config, fixture.ToJsonString());
+            File.WriteAllBytes(consentPath, consentBytes);
         }
         var expectedSelections = new ModManagerCodec(registry).Deserialize(File.ReadAllText(config)).Result!
             .EnabledModReleaseCoordinates.ToArray();
@@ -102,7 +102,9 @@ public class PakScanCacheTests : IDisposable {
         var converted = LegacyOwnershipMigration.Load(config, registry, installationPakDirectory: directory).Manager;
         Assert.Equal(coordinates, Assert.Single(await converted.PakDir.GetManagedPaks()).Coordinates);
         Assert.Equal(cacheBytes, File.ReadAllBytes(Cache));
-        Assert.Equal(consentBytes, File.ReadAllBytes(consentPath));
+        Assert.False(File.Exists(consentPath));
+        Assert.Contains(Directory.GetFiles(LegacyOwnershipMigration.BackupRoot(config), "kept-unmanaged-paks.json", SearchOption.AllDirectories),
+            path => File.ReadAllBytes(path).SequenceEqual(consentBytes));
         var restarted = LegacyOwnershipMigration.Load(config, registry, installationPakDirectory: directory).Manager;
         Assert.Equal(expectedSelections, restarted.EnabledModReleaseCoordinates);
         using (var cache = new PakReadCache(directory, _ => throw new Exception("Version reread"),
@@ -114,9 +116,8 @@ public class PakScanCacheTests : IDisposable {
         var cached = await PakScanCache.ScanAsync(directory, Options, _ => throw new Exception("Rescan"));
         Assert.True(JToken.DeepEquals(JToken.FromObject(first), JToken.FromObject(cached)));
         Assert.Equal(1, scans);
-        consent.Load();
-        Assert.True(consent.Contains("manual.pak", hash));
-        Assert.Equal(consentBytes, File.ReadAllBytes(consentPath));
+        Assert.Equal(hash, ((Core.Services.Mods.PakDir)restarted.PakDir).Inventory.KeptFiles["manual.pak"]);
+        Assert.False(File.Exists(consentPath));
         Assert.False(File.Exists(Path.Combine(directory, ".unchained", "inventory.json")));
         Assert.False(File.Exists(Path.Combine(directory, ".unchained", "inventory.lock")));
         Assert.False(File.Exists(Path.Combine(directory, ".unchained", "pending")));

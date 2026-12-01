@@ -32,8 +32,9 @@ namespace UnchainedLauncher.Core.Services.Mods {
             return CachePath != null && new PakCache(CachePath).Contains(release.ReleaseHash);
         }
 
-        private readonly List<ManagedPak> _managedPaks;
-        internal List<ManagedPak> PendingPublications { get; } = [];
+        public PakInventory Inventory { get; }
+        private List<ManagedPak> _managedPaks => Inventory.ManagedRecords;
+        internal List<ManagedPak> PendingPublications => Inventory.PendingRecords;
         public event EventHandler? OwnershipChanged;
         internal PakDirMetadata? LegacySavedMetadata { get; set; }
         internal bool MigrateInstallationSavedPaks { get; set; }
@@ -74,6 +75,9 @@ namespace UnchainedLauncher.Core.Services.Mods {
                     if (collision == null) merged.Add(pak);
                 }
                 ReplaceOwnership(merged);
+                if (LegacySavedMetadata?.KeptFiles is { } choices)
+                    Inventory.ImportChoices(LegacySavedMetadata.DirPath, choices, copied);
+                Inventory.ImportSavedChoices(sources, copied);
                 // Save the destination snapshot, not the old source attribution.
                 LegacySavedMetadata = null;
                 if (copied.Count > 0 && Persistence == null)
@@ -87,13 +91,15 @@ namespace UnchainedLauncher.Core.Services.Mods {
         }
 
         public PakDir(string dirPath, IEnumerable<ManagedPak> managedPaks, string? defaultSigPath = null, string? cachePath = null,
-            CancellationToken cancellationToken = default, bool isolated = false) {
+            CancellationToken cancellationToken = default, bool isolated = false,
+            IReadOnlyDictionary<string, string>? keptFiles = null) {
             DirPath = dirPath;
             DefaultSigPath = defaultSigPath;
             CachePath = cachePath;
             Isolated = isolated;
             _cancellationToken = cancellationToken;
-            _managedPaks = managedPaks.ToList();
+            Inventory = new PakInventory(dirPath, managedPaks, keptFiles);
+            Inventory.Changed += () => OwnershipChanged?.Invoke(this, EventArgs.Empty);
             SynchronizeWithDir();
         }
 

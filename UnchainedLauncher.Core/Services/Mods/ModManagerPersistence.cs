@@ -48,6 +48,8 @@ public sealed class ModManagerPersistence {
                     stream.Flush(flushToDisk: true);
                 }
                 File.Move(temporary, _path, overwrite: true);
+                if (_manager.PakDir is PakDir paks)
+                    paks.Inventory.RetireLegacyChoices(LegacyOwnershipMigration.BackupRoot(_path));
             }
             finally { File.Delete(temporary); }
         }

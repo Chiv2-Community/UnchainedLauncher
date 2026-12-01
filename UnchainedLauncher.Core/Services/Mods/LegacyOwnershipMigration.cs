@@ -150,6 +150,8 @@ public static class LegacyOwnershipMigration {
         if (profile != null) {
             profile.ReplaceOwnership(paksDirectory.ManagedPaks);
             profile.PendingPublications.AddRange(paksDirectory.PendingPublications);
+            if (metadata?["KeptFiles"] != null)
+                profile.Inventory.ReplaceKeptFiles(paksDirectory.Inventory.KeptFiles, notify: false);
             manager = new ModManager(registry, profile, selected ?? [], manager.Mods) { NeedsMetadataRefresh = manager.NeedsMetadataRefresh };
             paksDirectory = profile;
         }
@@ -203,6 +205,7 @@ public static class LegacyOwnershipMigration {
         }
         SavedPakMigration.CompleteCleanup(BackupRoot(configPath));
         paksDirectory.LegacySourceOwnership.Clear();
+        if (paksDirectory.Inventory.HasLegacyChoices) persistence.Save();
         return (manager, persistence);
     }
 

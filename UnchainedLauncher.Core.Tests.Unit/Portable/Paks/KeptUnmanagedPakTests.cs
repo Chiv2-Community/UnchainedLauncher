@@ -157,13 +157,14 @@ public class KeptUnmanagedPakTests : IDisposable {
         Assert.True(await Recover(Dialogue(UserDialogueChoice.Yes)));
         var duplicate = Write("duplicate-copy.pak", "original");
         var signature = Write("duplicate-copy.sig", "different signature");
-        await Assert.ThrowsAsync<IOException>(() => Recover(Dialogue()));
+        await Assert.ThrowsAsync<IOException>(() => Recover(Dialogue(UserDialogueChoice.Yes)));
         Assert.True(File.Exists(duplicate));
         Assert.True(File.Exists(signature));
         File.WriteAllText(signature, "signature");
+        Assert.True(await Recover(Dialogue(UserDialogueChoice.Yes)));
+        Assert.True(File.Exists(duplicate));
+        Assert.Equal(2, Choices().Count);
         Assert.True(await Recover(Dialogue()));
-        Assert.False(File.Exists(duplicate));
-        Assert.Equal("kept.pak", Assert.Single(Choices()).Key);
     }
 
     [Fact]

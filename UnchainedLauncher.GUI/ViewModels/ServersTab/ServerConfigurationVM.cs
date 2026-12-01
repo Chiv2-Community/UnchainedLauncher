@@ -160,24 +160,18 @@ namespace UnchainedLauncher.GUI.ViewModels.ServersTab {
         public string Name {
             get;
             set {
-                if (string.IsNullOrWhiteSpace(Name)) {
-                    field = value;
+                var name = value.Trim();
+                if (string.IsNullOrWhiteSpace(field)) {
+                    field = name;
                     return;
                 }
-
-                var oldSuffix = SavedDirSuffix(Name);
-
-                field = value.Trim();
-                var newSuffix = SavedDirSuffix(Name);
-
-                if (Directory.Exists(FilePaths.Chiv2ConfigPath(oldSuffix))) {
-                    if (Directory.Exists(FilePaths.Chiv2ConfigPath(newSuffix))) {
-                        // Replace the old one
-                        Directory.Delete(FilePaths.Chiv2ConfigPath(newSuffix), true);
-                    }
-
-                    Directory.CreateDirectory(Directory.GetParent(FilePaths.Chiv2ConfigPath(newSuffix))!.FullName);
-                    Directory.Move(FilePaths.Chiv2ConfigPath(oldSuffix), FilePaths.Chiv2ConfigPath(newSuffix));
+                try {
+                    IniPreparation.MoveProfile(FilePaths.Chiv2ConfigPath(SavedDirSuffix(field)),
+                        FilePaths.Chiv2ConfigPath(SavedDirSuffix(name)));
+                    field = name;
+                }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException) {
+                    Logger.Warn("Server rename cancelled; INI profiles were preserved.", error);
                 }
             }
         }

@@ -13,6 +13,18 @@ public sealed record IniPreparationOptions(string Directory, IReadOnlyList<IniFi
     bool IsConfigRoot = true);
 
 public static class IniPreparation {
+    public static void MoveProfile(string source, string destination) {
+        source = Path.TrimEndingDirectorySeparator(Path.GetFullPath(source));
+        destination = Path.TrimEndingDirectorySeparator(Path.GetFullPath(destination));
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        if (source.Equals(destination, comparison)) return;
+        if (Directory.Exists(destination) || File.Exists(destination))
+            throw new IOException($"INI profile destination already exists; both profiles were preserved: {destination}");
+        if (!Directory.Exists(source)) return;
+        Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+        Directory.Move(source, destination);
+    }
+
     private const string GameModeSection = "/Script/TBL.TBLGameMode";
     [INISection(GameModeSection)]
     private sealed record SavedRotation(int MapListIndex = -1);
@@ -126,7 +138,7 @@ public static class IniPreparation {
         try {
             File.WriteAllBytes(staged, file.Content!);
             using (var stream = new FileStream(staged, FileMode.Open, FileAccess.Write, FileShare.None)) stream.Flush(true);
-            try { File.Move(staged, cached); }
+            try { AssetCacheFiles.MoveNew(staged, cached); }
             catch (IOException) when (File.Exists(cached)) {
                 if (!File.ReadAllBytes(cached).SequenceEqual(file.Content!)) throw new IOException("INI cache content mismatch.");
             }

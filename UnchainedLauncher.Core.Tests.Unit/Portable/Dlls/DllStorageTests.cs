@@ -258,7 +258,7 @@ public sealed class DllStorageTests {
                 Assert.True(MatchesFile(cache, release));
                 Assert.True(MatchesFile(Assert.Single(files).Path, release));
                 Assert.DoesNotContain(files, file => file.Path == loose);
-                var consent = new UnmanagedDllPreparer(plugins, true, new InventoryDialogue(allowRecovery: true), manager);
+                var consent = new UnmanagedDllConsent(plugins, true, new InventoryDialogue(allowRecovery: true), manager);
                 Assert.True(consent.Prepare());
                 var unsafeDll = Assert.Single(new DllInjector(manager, consent)
                     .GetProtonDlls().Where(file => file.Path == loose));

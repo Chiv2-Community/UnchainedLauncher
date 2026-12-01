@@ -1,24 +1,24 @@
-using LanguageExt;
 using System.Security.Cryptography;
-using UnchainedLauncher.Core.Services.Dlls;
-using UnchainedLauncher.Core.Utilities;
 
-namespace UnchainedLauncher.Core.Services.Processes.Chivalry.LaunchPreparers;
+namespace UnchainedLauncher.Core.Services.Dlls;
 
-public sealed class UnmanagedDllPreparer(
-    string directory, bool enabled, IUserDialogueSpawner dialogue, DllManager? manager = null)
-    : IChivalry2LaunchPreparer<LaunchOptions> {
+public sealed class UnmanagedDllConsent(
+    string directory, bool enabled, IUserDialogueSpawner dialogue, DllManager? manager = null) {
     private sealed record Snapshot(string Path, long Size, string Sha256);
     private IReadOnlyList<Snapshot> _approved = [];
 
-    public bool Prepare() {
+    public bool Prepare(CancellationToken cancellationToken = default) {
         _approved = [];
+        cancellationToken.ThrowIfCancellationRequested();
         if (!enabled || !Directory.Exists(directory)) return true;
         var files = Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories)
             .Where(path => Path.GetExtension(path).Equals(".dll", StringComparison.OrdinalIgnoreCase))
             .Select(Path.GetFullPath).OrderBy(path => path, StringComparer.Ordinal)
             .Where(path => manager?.IsManagedFile(path) != true)
-            .Select(ReadSnapshot).ToArray();
+            .Select(path => {
+                cancellationToken.ThrowIfCancellationRequested();
+                return ReadSnapshot(path);
+            }).ToArray();
         if (files.Length == 0) return true;
         var choice = dialogue.DisplayUpdateMessage("Unmanaged DLLs detected",
             "Unsafe DLL loading is enabled. Keep and load these DLLs, or remove them?",
@@ -26,10 +26,13 @@ public sealed class UnmanagedDllPreparer(
             files.Select(file => new DependencyUpdate(
                 Path.GetRelativePath(directory, file.Path), null, file.Sha256, "", "Unmanaged DLL")).ToArray());
         if (choice is not (UserDialogueChoice.Yes or UserDialogueChoice.No)) return false;
+        cancellationToken.ThrowIfCancellationRequested();
         // Consent applies to these bytes, not to files discovered later.
         foreach (var file in files) {
+            cancellationToken.ThrowIfCancellationRequested();
             using var validated = Open(file);
         }
+        cancellationToken.ThrowIfCancellationRequested();
         if (choice == UserDialogueChoice.Yes) _approved = files;
         else foreach (var file in files)
                 DllManager.DeleteValidated(file.Path, stream => Validate(file, stream));
@@ -68,11 +71,4 @@ public sealed class UnmanagedDllPreparer(
         }
     }
 
-    public Task<Option<LaunchOptions>> PrepareLaunch(LaunchOptions options) {
-        try { return Task.FromResult(Prepare() ? Option<LaunchOptions>.Some(options) : Option<LaunchOptions>.None); }
-        catch (Exception error) {
-            dialogue.DisplayMessage($"Could not prepare unmanaged DLLs. Launch cancelled.\n{error.Message}");
-            return Task.FromResult(Option<LaunchOptions>.None);
-        }
-    }
 }

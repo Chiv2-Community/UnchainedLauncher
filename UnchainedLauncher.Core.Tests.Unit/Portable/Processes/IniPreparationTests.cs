@@ -14,6 +14,35 @@ public sealed class IniPreparationTests : IDisposable {
     private string DirectoryPath => Path.Combine(root.FullName, "Config");
 
     [Fact]
+    public void MovingAProfilePreservesFilesAndMovingToItselfIsANoop() {
+        Directory.CreateDirectory(DirectoryPath);
+        File.WriteAllText(Path.Combine(DirectoryPath, "custom.ini"), "user settings");
+        IniPreparation.MoveProfile(DirectoryPath, DirectoryPath + Path.DirectorySeparatorChar);
+        var destination = Path.Combine(root.FullName, "Other", "Config");
+        IniPreparation.MoveProfile(DirectoryPath, destination);
+        Assert.False(Directory.Exists(DirectoryPath));
+        Assert.Equal("user settings", File.ReadAllText(Path.Combine(destination, "custom.ini")));
+    }
+
+    [Fact]
+    public void ProfileMovesNeverReplaceExistingDestinations() {
+        Directory.CreateDirectory(DirectoryPath);
+        File.WriteAllText(Path.Combine(DirectoryPath, "Game.ini"), "source");
+        var destination = Directory.CreateDirectory(Path.Combine(root.FullName, "Other")).FullName;
+        File.WriteAllText(Path.Combine(destination, "Game.ini"), "destination");
+        Assert.Throws<IOException>(() => IniPreparation.MoveProfile(DirectoryPath, destination));
+        Assert.Equal("source", File.ReadAllText(Path.Combine(DirectoryPath, "Game.ini")));
+        Assert.Equal("destination", File.ReadAllText(Path.Combine(destination, "Game.ini")));
+    }
+
+    [Fact]
+    public void MissingProfileMovesDoNotCreateDirectories() {
+        var destination = Path.Combine(root.FullName, "Other", "Config");
+        IniPreparation.MoveProfile(DirectoryPath, destination);
+        Assert.False(Directory.Exists(Path.GetDirectoryName(destination)));
+    }
+
+    [Fact]
     public async Task DataOnlyOptionsDoNotWriteUntilThePreparerRunsAndPreserveUnrelatedValues() {
         var plan = IniPreparation.ServerDefaults(DirectoryPath);
         Assert.False(Directory.Exists(DirectoryPath));

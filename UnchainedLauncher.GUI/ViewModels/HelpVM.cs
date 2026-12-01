@@ -92,10 +92,10 @@ namespace UnchainedLauncher.GUI.ViewModels {
             var choice = UserDialogueSpawner.DisplayYesNoMessage(message, "Really uninstall?");
             Logger.Info($"Are you sure? User selects: {choice}");
 
-            if (choice == UserDialogueChoice.No) return;
+            if (choice != UserDialogueChoice.Yes) return;
 
             await CleanUpInstallation_actions();
-            const string replaceCommand = $@" 
+            const string replaceCommand = $@"
                 while (Test-Path '{originalPath}' -PathType Leaf) {{
                     try {{
                         Move-Item -Path '{originalPath}' -Destination '{launcherPath}' -Force;
@@ -106,7 +106,7 @@ namespace UnchainedLauncher.GUI.ViewModels {
                     }}
                 }};";
 
-            const string deleteCommand = $@" 
+            const string deleteCommand = $@"
                 while (Test-Path '{launcherPath}' -PathType Leaf) {{
                     try {{
                         Remove-Item -Path '{launcherPath}' -Force;
@@ -168,7 +168,7 @@ namespace UnchainedLauncher.GUI.ViewModels {
             var choice = UserDialogueSpawner.DisplayYesNoMessage(message, "Really clean up installation?");
             Logger.Info($"Are you sure? User selects: {choice}");
 
-            if (choice == UserDialogueChoice.No) return;
+            if (choice != UserDialogueChoice.Yes) return;
             await CleanUpInstallation_actions();
             RestartLauncher();
         }

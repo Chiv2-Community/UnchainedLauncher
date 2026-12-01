@@ -7,6 +7,9 @@ using UnchainedLauncher.Core.Services.Processes.Chivalry.LaunchPreparers;
 namespace UnchainedLauncher.CLI.Tests;
 
 internal static class IniTestPreparation {
+    internal static void Apply(this IniOverrides ini, string directory, string? cacheDirectory = null) =>
+        UnchainedLauncher.Core.INIModels.IniPreparation.Apply(ini.ToPreparation(directory, cacheDirectory));
+
     internal static LaunchOptions PrepareServer(ServerOptions server, string? directory = null) {
         var options = server.ToLaunchOptions();
         if (directory != null)

@@ -6,10 +6,8 @@ using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
-using UnchainedLauncher.CLI.Launching;
 using UnchainedLauncher.Core.INIModels;
 using UnchainedLauncher.Core.Services.Processes.Chivalry;
-using UnchainedLauncher.Core.Utilities;
 
 namespace UnchainedLauncher.CLI.Configuration;
 
@@ -255,9 +253,6 @@ internal sealed class IniOverrides {
             kind == "key" && "!+.-;#".Contains(name[0]))
             throw new ArgumentException($"Invalid INI {kind} name.");
     }
-
-    internal void Apply(string directory, string? cacheDirectory = null) =>
-        IniPreparation.Apply(ToPreparation(directory, cacheDirectory));
 
     internal IniPreparationOptions ToPreparation(string directory, string? cacheDirectory = null) {
         var files = new Dictionary<string, StructuredINIWriter>(StringComparer.OrdinalIgnoreCase);

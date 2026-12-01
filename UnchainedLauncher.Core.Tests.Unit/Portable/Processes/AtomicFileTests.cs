@@ -65,4 +65,18 @@ public sealed class AtomicFileTests : IDisposable {
         Assert.Equal(contents, File.ReadAllText(path));
         Assert.Empty(_root.GetFiles("*.tmp"));
     }
+
+    [Fact]
+    public void WindowsPublicationNeverSetsUnixPermissions() {
+        if (!OperatingSystem.IsWindows()) return;
+        var path = Path.Combine(_root.FullName, "settings.json");
+        Assert.True(AtomicFile.TryCreateAllText(path, "defaults"));
+        Assert.False(AtomicFile.TryCreateAllText(path, "ignored"));
+        Assert.Equal("defaults", File.ReadAllText(path));
+        AtomicFile.WriteAllText(path, "preferences");
+        Assert.Equal("preferences", File.ReadAllText(path));
+        AtomicFile.WriteAllBytes(path, [1, 2, 3]);
+        Assert.Equal(new byte[] { 1, 2, 3 }, File.ReadAllBytes(path));
+        Assert.Empty(_root.GetFiles("*.tmp"));
+    }
 }

@@ -257,6 +257,12 @@ matches the game. Shared SHA-512 pak and SHA-256 DLL caches verify bytes and
 publish immutable objects. Hard links are preferred; copy fallback is supported.
 Unknown destination files are preserved.
 
+`Saved_<suffix>/unchained/cli_mod_manager.json` contains only pak inventory:
+directory attribution, managed files, pending publications and filename/SHA-512
+Keep approvals. Its historical filename is retained for migration. Old manager
+snapshots are backed up and rewritten in place. Catalog metadata and launch
+selections are neither saved nor restored; each invocation supplies its own.
+
 The base game and other profiles remain untouched. Registered DLL selections
 are validated before injection; native code still executes in the game.
 The hidden unsafe DLL-loading permission must be explicitly passed as a
@@ -264,20 +270,24 @@ value-less launcher flag, never through forwarded game arguments.
 
 ### Pak recovery
 
-Pending ambiguous pak publications from an interrupted ownership checkpoint
-prompt for **Keep / Remove / Cancel** before launch. Ordinary unmanaged profile
-files remain preserved; the CLI does not offer generic unmanaged-file adoption.
-The dialogue lists pending filenames relative to the command-selected profile's
-Paks directory, with known release details.
+Unmanaged paks and ambiguous publications from an interrupted ownership checkpoint
+prompt for **Keep / Remove / Cancel** before launch through the same Core dialogue
+abstraction as the GUI. The dialogue lists filenames relative to the
+command-selected profile's Paks directory, with known release details.
 
-- **Keep** retains unrecognized files and authorizes adoption of recognized
-  releases as managed files. Those files can subsequently be replaced or removed
-  to match the command's requested mods; Keep does not add `--mod` selections.
+- **Keep** remembers approval for those filenames and bytes. Unrequested files
+  remain unmanaged, even when recognized by a registry. Recognized files in the
+  resolved request, and confirmed pending publications, can become managed.
+  Managed files can subsequently be replaced or removed to match the request.
+  Keep does not add `--mod` selections.
 - **Remove** authorizes deleting the listed paks and their matching `.sig` files.
 - **Cancel** or end of input stops preparation without authorizing recovery.
   Invalid input prompts again; there is no default.
 
-Recovery requires interactive stdin, stdout and stderr. Redirected or unattended
+Unchanged approved unmanaged paks do not prompt again. Renamed or changed files
+require new consent; pending publications always require confirmation.
+
+New consent requires interactive stdin, stdout and stderr. Redirected or unattended
 launches cancel rather than accept piped answers. Rerun the same launch command
 in a terminal, with the same `--saved-dir-suffix` if supplied, and choose explicitly.
 Normal update and bad-hash refresh policies are unchanged.
@@ -904,7 +914,7 @@ at the root:
   `Launching/Proton` owns Linux runtime discovery and helper hosting.
 - `Terminal`: preparation and recovery dialogue.
 
-Core owns pak plans, durable ownership, caches and DLL validation/injection.
+Core owns dependency resolution, durable inventory, caches and DLL validation/injection.
 `Launching/PluginLogging.cs` writes the game's log4rs `logging.yaml`
 protocol; it is not a launch-YAML parser.
 

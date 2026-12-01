@@ -51,6 +51,20 @@ public static class LegacyOwnershipMigration {
         var original = File.Exists(configPath) ? File.ReadAllBytes(configPath) : null;
         JsonNode? document = original == null ? null : JsonNode.Parse(original)
             ?? throw new InvalidDataException($"Null mod-manager config: {configPath}");
+        var legacyProfileSnapshot = profile != null && document?["Kind"] != null;
+        if (profile != null && document != null) {
+            if (legacyProfileSnapshot && document["Kind"]?.GetValue<string>() != "StandardModManager")
+                throw new InvalidDataException($"Invalid legacy profile snapshot: {configPath}");
+            var inventory = legacyProfileSnapshot ? document["PakDir"]?.DeepClone() : document.DeepClone();
+            if (inventory == null) throw new InvalidDataException($"Missing profile inventory: {configPath}");
+            // Profiles persist file decisions only. Catalogs and selections come from this invocation.
+            document = new JsonObject {
+                ["Kind"] = "StandardModManager",
+                ["EnabledModReleases"] = new JsonArray(),
+                ["CachedMods"] = new JsonArray(),
+                ["PakDir"] = inventory
+            };
+        }
         if (document != null && (document["Kind"]?.GetValue<string>() != "StandardModManager"
             || document["EnabledModReleases"] is not JsonArray))
             throw new InvalidDataException($"Invalid mod-manager config: {configPath}");
@@ -152,7 +166,7 @@ public static class LegacyOwnershipMigration {
             profile.PendingPublications.AddRange(paksDirectory.PendingPublications);
             if (metadata?["KeptFiles"] != null)
                 profile.Inventory.ReplaceKeptFiles(paksDirectory.Inventory.KeptFiles, notify: false);
-            manager = new ModManager(registry, profile, selected ?? [], manager.Mods) { NeedsMetadataRefresh = manager.NeedsMetadataRefresh };
+            manager = new ModManager(registry, profile, selected ?? []);
             paksDirectory = profile;
         }
         // The older CLI inventory could lag a valid config. Never replace that config
@@ -177,7 +191,7 @@ public static class LegacyOwnershipMigration {
         var persistence = new ModManagerPersistence(manager, configPath, reportSelectionSaveFailure);
         var hasSavedPayload = paksDirectory.MigrateInstallationSavedPaks
             && sources.Where(Directory.Exists).Any(SavedPakMigration.HasPayload);
-        if (bundles.Count != 0 || hasSavedPayload) {
+        if (bundles.Count != 0 || hasSavedPayload || legacyProfileSnapshot) {
             var backup = Path.Combine(BackupRoot(configPath), Guid.NewGuid().ToString("N"));
             SavedPakMigration.RejectLinks(backup);
             Directory.CreateDirectory(backup);

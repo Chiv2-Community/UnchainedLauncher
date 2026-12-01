@@ -1,11 +1,10 @@
 using UnchainedLauncher.CLI.Commands;
 using UnchainedLauncher.CLI.Configuration;
 using UnchainedLauncher.CLI.Launching;
+using UnchainedLauncher.CLI.Tests.Configuration.Maps;
+using UnchainedLauncher.CLI.Tests.Configuration.Yaml;
 using UnchainedLauncher.Core.Services.Mods;
 using Xunit;
-
-using UnchainedLauncher.CLI.Tests.Configuration.Yaml;
-using UnchainedLauncher.CLI.Tests.Configuration.Maps;
 namespace UnchainedLauncher.CLI.Tests.Configuration;
 
 public sealed class SettingsResolutionTests : IDisposable {
@@ -136,13 +135,13 @@ public sealed class SettingsResolutionTests : IDisposable {
         }
 
         var profile = Path.Combine(_root, "profile");
-        ServerLauncher.InitializeServerProfile(server, _ => profile);
+        CliLauncher.InitializeServerProfile(server, _ => profile);
         var file = Path.Combine(profile, "Game.ini");
         var text = File.ReadAllText(file);
         var entries = new StructuredINI.StructuredINIParser().ReadEntries(text);
         Assert.Equal(slots.Select(slot => slot.Map), entries.Where(entry => entry.Name == "MapList").Select(entry => entry.Value));
         Assert.All(entries, entry => Assert.DoesNotContain(entry.Key[0], "!+.-"));
-        ServerLauncher.InitializeServerProfile(server, _ => profile);
+        CliLauncher.InitializeServerProfile(server, _ => profile);
         Assert.Equal(text, File.ReadAllText(file));
     }
 
@@ -338,7 +337,7 @@ public sealed class SettingsResolutionTests : IDisposable {
         var source = Path.Combine(_root, "Engine.ini");
         var sourceBytes = File.ReadAllBytes(source);
         var destination = Path.Combine(_root, "profile");
-        ServerLauncher.InitializeServerProfile(server, _ => destination);
+        CliLauncher.InitializeServerProfile(server, _ => destination);
         Assert.Equal("; source bytes\n[Mod]\nValue=1\n\n".Replace("\n", Environment.NewLine),
             File.ReadAllText(Path.Combine(destination, "Engine.ini")));
         Assert.Equal(sourceBytes, File.ReadAllBytes(source));
@@ -367,8 +366,8 @@ public sealed class SettingsResolutionTests : IDisposable {
         var second = Path.Combine(_root, "second-profile");
         // Simulate a root file linked by an earlier launcher version.
         if (existingLinkedRoot) imported.Apply(first, cache);
-        ServerLauncher.InitializeServerProfile(server, _ => first);
-        ServerLauncher.InitializeServerProfile(server, _ => second);
+        CliLauncher.InitializeServerProfile(server, _ => first);
+        CliLauncher.InitializeServerProfile(server, _ => second);
         var rootFile = Path.Combine(first, category + ".ini");
         var rootBytes = File.ReadAllBytes(rootFile);
         var snapshots = Directory.GetFiles(cache).ToDictionary(path => path, File.ReadAllBytes);
@@ -377,7 +376,7 @@ public sealed class SettingsResolutionTests : IDisposable {
         writer.MergeSection("Mod", new[] { KeyValuePair.Create("Value", "99") });
         Assert.True(writer.WriteOut(rootFile, isConfigRoot: true));
         Assert.Contains("Value=99", File.ReadAllText(rootFile));
-        var error = Record.Exception(() => ServerLauncher.InitializeServerProfile(server, _ => first));
+        var error = Record.Exception(() => CliLauncher.InitializeServerProfile(server, _ => first));
 
         Assert.Null(error);
         Assert.Equal(rootBytes, File.ReadAllBytes(rootFile));

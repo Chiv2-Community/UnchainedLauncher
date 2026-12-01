@@ -46,7 +46,8 @@ public class ConsoleDialogueTests {
         }
         Assert.Contains(Files[0].ReleaseUrl, text);
         Assert.Contains("command-selected profile's Paks directory", text);
-        Assert.Contains("adopting recognized releases as managed files", text);
+        Assert.Contains("Unrequested files remain unmanaged", text);
+        Assert.Contains("resolved mod set can be adopted as managed files", text);
         Assert.Contains("replaced or removed", text);
         Assert.Contains("does not add CLI --mod selections", text);
         Assert.Contains("deletion of the listed pak files and their matching .sig files", text);

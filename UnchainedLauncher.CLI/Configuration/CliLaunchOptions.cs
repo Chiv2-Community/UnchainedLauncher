@@ -65,7 +65,7 @@ internal abstract class CliLaunchOptions(SharedLaunchOptions shared) : LauncherC
     internal override async Task<int> RunAsync(CancellationTokenSource stop) {
         await Program.PrepareAsync(this, stop.Token);
         using var lease = InstancePaths.AcquireLease();
-        using var process = await ServerLauncher.LaunchAsync(this, stop.Token);
+        using var process = await CliLauncher.LaunchAsync(this, stop.Token);
         return await Program.SuperviseAsync(this, process, stop);
     }
 

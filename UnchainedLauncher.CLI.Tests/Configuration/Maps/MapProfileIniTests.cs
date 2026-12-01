@@ -2,11 +2,10 @@ using UnchainedLauncher.CLI.Commands;
 using UnchainedLauncher.CLI.Configuration;
 using UnchainedLauncher.CLI.Launching;
 using UnchainedLauncher.CLI.Launching.Proton;
+using UnchainedLauncher.CLI.Tests.Configuration.Yaml;
 using UnchainedLauncher.Core.Services.Mods;
 using Xunit;
 using YamlDotNet.RepresentationModel;
-
-using UnchainedLauncher.CLI.Tests.Configuration.Yaml;
 namespace UnchainedLauncher.CLI.Tests.Configuration.Maps;
 
 public sealed class MapProfileIniTests : IDisposable {
@@ -70,7 +69,7 @@ public sealed class MapProfileIniTests : IDisposable {
         Assert.Contains('"' + server.MapProfilePath + '"', server.ToLaunchOptions().LaunchArgs);
 
         var config = Path.Combine(_root, "base");
-        ServerLauncher.InitializeServerProfile(server, _ => config);
+        CliLauncher.InitializeServerProfile(server, _ => config);
         var baseIni = File.ReadAllText(Path.Combine(config, "Engine.ini"));
         Assert.Contains("Value=10", baseIni);
         Assert.DoesNotContain("Value=20", baseIni);

@@ -21,7 +21,7 @@ public sealed class ServerProfileTests : IDisposable {
     public void ServerInitializesTheGameObservedHyphenStrippedProfile() {
         var request = Parsed.Launch(["server", "--chivalry2-path", _directory, "--platform", "Steam",
             "--saved-dir-suffix", "Host-court-yard", "--local-ip", "127.0.0.1"]);
-        ServerLauncher.InitializeServerProfile(request, suffix => {
+        CliLauncher.InitializeServerProfile(request, suffix => {
             Assert.Equal("Hostcourtyard", suffix);
             return _directory;
         });
@@ -30,7 +30,7 @@ public sealed class ServerProfileTests : IDisposable {
 
     [Fact]
     public void ClientDoesNotResolveOrCreateAProfile() {
-        ServerLauncher.InitializeServerProfile(Request("client"), _ => throw new InvalidOperationException("Client must not initialize a profile."));
+        CliLauncher.InitializeServerProfile(Request("client"), _ => throw new InvalidOperationException("Client must not initialize a profile."));
         Assert.False(Directory.Exists(_directory));
     }
 
@@ -39,6 +39,6 @@ public sealed class ServerProfileTests : IDisposable {
         Directory.CreateDirectory(_directory);
         var blocked = Path.Combine(_directory, "blocked");
         File.WriteAllText(blocked, "not a directory");
-        Assert.ThrowsAny<IOException>(() => ServerLauncher.InitializeServerProfile(Request("server"), _ => blocked));
+        Assert.ThrowsAny<IOException>(() => CliLauncher.InitializeServerProfile(Request("server"), _ => blocked));
     }
 }

@@ -45,7 +45,7 @@ public sealed class ServerConfigurationFixtureTests {
             Assert.NotEmpty(expected);
             for (var pass = 0; pass < 2; pass++) {
                 foreach (var (id, server) in servers) {
-                    ServerLauncher.InitializeServerProfile(server, _ => Path.Combine(output, id, "Config", "WindowsNoEditor"));
+                    CliLauncher.InitializeServerProfile(server, _ => Path.Combine(output, id, "Config", "WindowsNoEditor"));
                     foreach (var ini in Directory.GetFiles(Path.Combine(output, id, "Config", "WindowsNoEditor"), "*.ini"))
                         Assert.All(new StructuredINI.StructuredINIParser().ReadEntries(File.ReadAllText(ini)),
                             entry => Assert.DoesNotContain(entry.Key[0], "!+.-"));

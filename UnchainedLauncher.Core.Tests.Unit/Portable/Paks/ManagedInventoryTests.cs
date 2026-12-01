@@ -29,7 +29,7 @@ public class ManagedInventoryTests : IDisposable {
             var selected = ReleaseCoordinates.FromRelease(extra);
             var gui = Manager(registry, [selected]);
             await Prepare(gui, launch);
-            var guiConfiguration = File.ReadAllText(OwnerConfig);
+            var guiConfiguration = codec.Serialize(gui);
             var oldExtra = (await gui.PakDir.GetManagedPakFilePath(selected)).IfNone("");
             Assert.True(File.Exists(oldExtra));
 
@@ -68,7 +68,7 @@ public class ManagedInventoryTests : IDisposable {
             var newCommon = new ManagedPak(commonCoordinate, "gui-common.pak", 1);
             var guiOnly = new ManagedPak(extraCoordinate, "gui-only.pak", 0);
             foreach (var pak in new[] { oldCommon, newCommon, guiOnly }) {
-                File.Copy(Path.Combine(_root, "payload.pak"), Path.Combine(paks, pak.PakFileName));
+                File.WriteAllText(Path.Combine(paks, pak.PakFileName), "unrelated payload " + pak.PakFileName);
                 File.WriteAllText(Path.Combine(paks, Path.ChangeExtension(pak.PakFileName, ".sig")), "signature");
             }
             // A single legacy input must be sufficient, including duplicate releases.
@@ -152,7 +152,7 @@ public class ManagedInventoryTests : IDisposable {
             var restarted = Manager(registry, []);
             AssertOnlyCommonAndUnknown(restarted, common);
             Assert.Equal(((PakDir)restarted.PakDir).ManagedPaks,
-                ((PakDir)new ModManagerCodec(registry).Deserialize(File.ReadAllText(OwnerConfig)).Result!.PakDir).ManagedPaks);
+                System.Text.Json.JsonSerializer.Deserialize<PakDirMetadata>(File.ReadAllText(OwnerConfig))!.ManagedPaks);
         });
     }
 
@@ -315,7 +315,7 @@ public class ManagedInventoryTests : IDisposable {
 
             await Prepare(manager, launch);
             Assert.Equal(owned, ((PakDir)manager.PakDir).ManagedPaks);
-            Assert.Equal(owned, ((PakDir)new ModManagerCodec(registry).Deserialize(File.ReadAllText(OwnerConfig)).Result!.PakDir).ManagedPaks);
+            Assert.Equal(owned, System.Text.Json.JsonSerializer.Deserialize<PakDirMetadata>(File.ReadAllText(OwnerConfig))!.ManagedPaks);
             Assert.Equal("user collision", File.ReadAllText(occupied));
         });
     }
@@ -351,7 +351,7 @@ public class ManagedInventoryTests : IDisposable {
 
     private static async Task Prepare(ModManager manager, LaunchOptions launch) {
         Assert.False((await manager.UpdateModsList()).HasErrors);
-        var dialogue = new InventoryDialogue();
+        var dialogue = new InventoryDialogue(allowRecovery: true);
         Assert.True((await new Chivalry2ModsInstaller(manager, dialogue).PrepareLaunch(launch)).IsSome);
         Assert.True((await SigPreparer.Create(manager.PakDir, dialogue).PrepareLaunch(LanguageExt.Unit.Default)).IsSome);
     }

@@ -39,7 +39,7 @@ public sealed class ProfileDllTests {
                 var options = Parsed.Launch([
                     command, "--chivalry2-path", root, "--platform", "Steam", "--saved-dir-suffix", suffix]);
                 options.Shared.Assets = new ProfileAssetPaths(suffix, root);
-                var mods = ServerLauncher.CreateModManager(options, registry);
+                var mods = CliLauncher.CreateModManager(options, registry);
                 Assert.False((await mods.UpdateModsList()).HasErrors);
                 var launch = options.ToLaunchOptions();
                 var inputs = await LaunchInputs.FromRequestAsync(mods, launch, options.InstancePaths.Plugins,
@@ -81,7 +81,7 @@ public sealed class ProfileDllTests {
             }
             string[] pin = ["--dll", "Chiv2-Community/UnchainedPlugin:v1.0.0"];
             var initial = Parse(pin);
-            var mods = ServerLauncher.CreateModManager(initial, registry);
+            var mods = CliLauncher.CreateModManager(initial, registry);
             Assert.False((await mods.UpdateModsList()).HasErrors);
             var downloads = new DownloadHandler([1, 2, 3]);
             using var client = new HttpClient(downloads);

@@ -13,6 +13,10 @@ public sealed class LaunchOptionsShapeTests {
 
         void Check(Type type) {
             if (!visited.Add(type) || type.IsPrimitive || type.IsEnum || type == typeof(string)) return;
+            if (type.IsArray) {
+                Check(type.GetElementType()!);
+                return;
+            }
             if (type.IsGenericType && type.GetGenericTypeDefinition() is var generic &&
                 (generic == typeof(Option<>) || generic == typeof(Nullable<>) ||
                  generic == typeof(IEnumerable<>) || generic == typeof(IReadOnlyList<>))) {

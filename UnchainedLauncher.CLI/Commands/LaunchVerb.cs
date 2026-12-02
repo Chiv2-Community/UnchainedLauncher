@@ -1,14 +1,14 @@
 using CommandLine;
 using System.Text.RegularExpressions;
-using UnchainedLauncher.CLI.Configuration;
 using UnchainedLauncher.CLI.Registries;
-using UnchainedLauncher.Core.JsonModels;
 using UnchainedLauncher.Core.Services.Mods;
 using UnchainedLauncher.Core.Services.Mods.Registry;
-using UnchainedLauncher.Core.Services.Processes;
 using UnchainedLauncher.Core.Services.Processes.Chivalry;
 using UnchainedLauncher.Core.Utilities;
 using static LanguageExt.Prelude;
+using UnchainedLauncher.CLI.Configuration;
+using UnchainedLauncher.Core.JsonModels;
+using UnchainedLauncher.Core.Services.Processes;
 
 namespace UnchainedLauncher.CLI.Commands;
 
@@ -17,6 +17,7 @@ internal abstract class RegistryVerb {
 }
 
 internal abstract class LaunchVerb : RegistryVerb {
+    [Option(YamlLaunchSelector.Option, HelpText = "Launch YAML overrides launch options.")] public string? ConfigPath { get; set; }
     [Option("unsafe-very-dangerous-load-all-dlls", Hidden = true)] public bool UnsafeLoadAllDlls { get; set; }
     [Option("chivalry2-path", Required = true, HelpText = "Game installation directory.")] public string GamePath { get; set; } = "";
     [Option("platform", Required = true, HelpText = "Steam or EGS (EpicGamesStore).")] public string Platform { get; set; } = "";
@@ -40,37 +41,9 @@ internal abstract class LaunchVerb : RegistryVerb {
             if (index < 1 || (launcherArgs[index - 1].StartsWith('-') && !launcherArgs[index - 1].Contains('=')))
                 throw new ArgumentException("Supply DLL loading permission as a standalone flag immediately after the launch verb.");
         }
-        ArgumentException.ThrowIfNullOrWhiteSpace(GamePath);
-        var directory = Directory.GetCurrentDirectory();
-        string? Absolute(string? path) => path == null ? null : Path.GetFullPath(path, directory);
-        var platform = Platform.ToLowerInvariant() switch {
-            "steam" => InstallationType.Steam,
-            "egs" or "epicgamesstore" => InstallationType.EpicGamesStore,
-            _ => throw new ArgumentException("Platform must be Steam or EGS (EpicGamesStore).")
-        };
-        var backend = Backend ?? "https://servers.polehammer.net";
-        if (!Uri.TryCreate(backend, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https"))
-            throw new ArgumentException("server-browser-backend must be an HTTP(S) URL.");
-        var mods = Mods.Select(ParseCoordinates).Distinct().ToArray();
-        if (mods.GroupBy(m => (m.Org, m.ModuleName)).Any(g => g.Count() > 1))
-            throw new ArgumentException("Only one version of each mod may be selected.");
         var server = this as ServerVerb;
-        var suffix = SavedDirSuffix ?? (server == null ? ProfileAssetPaths.SharedSuffix : "UnchainedCLI");
-        // Server argument rendering waits for the profile's native or Wine logging path.
-        var args = server == null ? string.Join(" ", new[] { "TBL" }.Concat(gameArgs.Select(ArgumentEscaper.Escape))) : "";
-        var core = new LaunchOptions(mods, Some(backend), args, CheckForDependencyUpdates: !NoPluginUpdate,
-            AllowUnstablePlugin, Some(suffix), Optional(server?.BuildServerOptions())) {
-            EnabledDlls = Dlls.Select(ParseCoordinates).ToArray()
-        };
-        var host = new SharedLaunchOptions(Path.GetFullPath(GamePath, directory), platform,
-            new ProtonConfiguration(Absolute(ProtonPath), Absolute(CompatDataPath), Absolute(SteamPath), Absolute(HelperPath)),
-            new RegistryOptions(Registries, directory), UnsafeLoadAllDlls, core, gameArgs);
-        return server == null ? new ClientOptions(host) : new ServerOptions(host, server.NoSpawnConsole);
-    }
-
-    private static ReleaseCoordinates ParseCoordinates(string value) {
-        var match = Regex.Match(value, @"\A([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+):([^\s:/\\]+)\z");
-        if (!match.Success) throw new ArgumentException("Invalid coordinate; expected organization/id:version (exact release tag).");
-        return new ReleaseCoordinates(match.Groups[1].Value, match.Groups[2].Value, match.Groups[3].Value);
+        return CliLaunchOptions.Create(Directory.GetCurrentDirectory(), GamePath, InstallationTypeYamlConverter.Parse(Platform), SavedDirSuffix,
+            Backend, !NoPluginUpdate, AllowUnstablePlugin, new(ProtonPath, CompatDataPath, SteamPath, HelperPath), Registries, Mods, Dlls,
+            gameArgs, UnsafeLoadAllDlls, server?.BuildServerOptions(), server?.NoSpawnConsole ?? false);
     }
 }

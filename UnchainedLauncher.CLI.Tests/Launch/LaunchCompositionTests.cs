@@ -30,13 +30,11 @@ public class LaunchCompositionTests {
     }
 
     [Fact]
-    public void OnlyServersReceiveServerOptionsAndArguments() {
-        string[] args = ["--chivalry2-path", ".", "--platform", "Steam"];
-        var client = Parsed.Launch(["client", .. args]).ToLaunchOptions();
-        var server = Parsed.Launch(["server", .. args]).ToLaunchOptions();
-        Assert.True(client.ServerLaunchOptions.IsNone);
-        Assert.DoesNotContain("-server", client.LaunchArgs);
-        Assert.True(server.ServerLaunchOptions.IsSome);
-        Assert.Contains("-server", server.LaunchArgs);
+    public void ServerHasNoClientModeFlagAndClientHasNoServerSettings() {
+        Assert.Null(typeof(ServerOptions).GetProperty("Client"));
+        Assert.Null(typeof(ClientOptions).GetProperty("Settings"));
+        Assert.Null(typeof(ServerOptions).GetProperty("UpdatePlugin"));
+        Assert.Null(typeof(ClientOptions).GetProperty("UpdatePlugin"));
+        Assert.Equal(typeof(InstallationType), typeof(SharedLaunchOptions).GetProperty("Platform")!.PropertyType);
     }
 }

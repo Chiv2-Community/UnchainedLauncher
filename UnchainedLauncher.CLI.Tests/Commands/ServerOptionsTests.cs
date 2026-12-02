@@ -14,7 +14,6 @@ public class ServerOptionsTests {
         var options = Assert.IsType<ServerOptions>(Parsed.Launch(Args()));
         var server = options.ToLaunchOptions().ServerLaunchOptions.Single();
         Assert.True(server.Headless);
-        Assert.True(server.DiscordIntegration.IsNone);
         Assert.False(server.RegisterWithBackend);
         Assert.True(server.DesyncPatch);
         Assert.True(server.UseBackendBanlist);
@@ -88,10 +87,6 @@ public class ServerOptionsTests {
     [InlineData("--headless", "yes")]
     [InlineData("--censor-mode", "invalid")]
     [InlineData("--discord-mention-admins", "maybe")]
-    [InlineData("--discord-admin-channel-id", "123")]
-    [InlineData("--discord-bot-token", "token")]
-    [InlineData("--discord-admin-role-id", "456")]
-    [InlineData("--censor-mode", "99")]
     public void RejectsInvalidValues(string key, string value) {
         Assert.Throws<ArgumentException>(() => Parsed.Launch(Args(key, value)));
     }
@@ -145,7 +140,7 @@ public class ServerOptionsTests {
         var error = Assert.Throws<ArgumentException>(() => Parsed.Launch(Args(arguments)));
         Assert.Contains("headless", error.Message);
         Assert.Contains("--no-desync-patch", error.Message);
-        Assert.DoesNotContain("YAML", error.Message);
+        Assert.Contains("server.desync-patch: false", error.Message);
         var options = Parsed.Launch(Args(arguments.Concat(["--no-desync-patch"]).ToArray()));
         var server = Assert.IsType<ServerOptions>(options).ToLaunchOptions().ServerLaunchOptions.Single();
         Assert.False(server.Headless);

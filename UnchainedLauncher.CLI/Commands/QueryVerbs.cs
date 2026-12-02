@@ -1,5 +1,6 @@
 using CommandLine;
 using System.Text.RegularExpressions;
+using UnchainedLauncher.CLI.Configuration;
 using UnchainedLauncher.CLI.Registries;
 using UnchainedLauncher.Core.Services.Mods.Registry;
 
@@ -27,18 +28,30 @@ internal sealed class ModQueryVerb { }
 [Verb("dll-query", HelpText = "Query configured DLL registries: list, get, versions.")]
 internal sealed class DllQueryVerb { }
 
-internal abstract class QueryVerb : RegistryVerb {
+internal abstract class QueryVerb {
+    [Option("add-registry", SetName = "registries", HelpText = "Additional registry specifications (github:, local:, or config:).")]
+    public IEnumerable<string> Registries { get; set; } = [];
+    [Option("config-path", SetName = "yaml", Min = 1, Max = 1, HelpText = "Read registry settings from this YAML file.")]
+    public IEnumerable<string> ConfigPaths { get; set; } = [];
     protected abstract ModQueryOperation Operation { get; }
     protected abstract ModIdentifier? Identifier();
     protected virtual string? SelectedVersion => null;
     public ModQueryOptions Build(RegistryPackageKind kind) {
         var id = Identifier();
+        var directory = Directory.GetCurrentDirectory();
+        IEnumerable<string>? registries = Registries;
+        if (ConfigPaths.SingleOrDefault() is { } configPath) {
+            if (string.IsNullOrWhiteSpace(configPath)) throw new ArgumentException("Config path must not be blank.");
+            var path = Path.GetFullPath(configPath);
+            registries = YamlConfiguration.LoadDocument<RegistryQueryConfiguration>(path).ModSetup?.Registries;
+            directory = Path.GetDirectoryName(path)!;
+        }
         return new ModQueryOptions {
             Kind = kind,
             Operation = Operation,
             Mod = id,
             Version = SelectedVersion,
-            RegistryOptions = new RegistryOptions(Registries, Directory.GetCurrentDirectory())
+            RegistryOptions = new RegistryOptions(registries, directory)
         };
     }
 }

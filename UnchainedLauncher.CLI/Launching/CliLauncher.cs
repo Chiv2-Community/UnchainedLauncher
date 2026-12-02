@@ -13,7 +13,8 @@ using UnchainedLauncher.Core.Utilities;
 namespace UnchainedLauncher.CLI.Launching;
 
 internal static class CliLauncher {
-    public static async Task<LaunchedGame> LaunchAsync(CliLaunchOptions request, CancellationToken cancellationToken) {
+    public static async Task<LaunchedGame> LaunchAsync(CliLaunchOptions request, CancellationToken cancellationToken,
+        Stream? output = null, Stream? error = null) {
         var options = request.Shared;
         var executable = Path.Combine(options.Chivalry2Path, FilePaths.GameBinPath);
         var basePakPath = Path.Combine(options.Chivalry2Path, FilePaths.PakDir);
@@ -30,7 +31,7 @@ internal static class CliLauncher {
             var fetched = await manager.UpdateModsList();
             cancellationToken.ThrowIfCancellationRequested();
             if (fetched.HasErrors) {
-                foreach (var error in fetched.Errors) Console.Error.WriteLine(error.Message);
+                foreach (var problem in fetched.Errors) Console.Error.WriteLine(problem.Message);
                 throw new InvalidOperationException("Registry loading failed; refusing to launch with incomplete metadata.");
             }
 
@@ -51,11 +52,11 @@ internal static class CliLauncher {
             var injector = new DllInjector(result.Dlls!, unmanagedDlls);
             if (options.Proton != null) {
                 return await ProtonGameLauncher.LaunchAsync(request, prepared,
-                    injector.GetProtonDlls(prepared.ServerLaunchOptions.IsSome), cancellationToken);
+                    injector.GetProtonDlls(prepared.ServerLaunchOptions.IsSome), cancellationToken, output, error);
             }
             return await NativeGameLauncher.LaunchAsync(executable, options.Chivalry2Path,
                 prepared, Chivalry2LaunchPreparer.Create<LaunchOptions>(options => options), injector,
-                forwardConsole: request is ServerOptions);
+                forwardConsole: request is ServerOptions, output, error);
         });
     }
 

@@ -18,6 +18,7 @@ internal static class CommandLineOptions {
     private static Either<string, LauncherCommand> ParseLaunch(string[] args) {
         var separator = Array.IndexOf(args, "--");
         var inputs = separator < 0 ? args : args[..separator];
+        if (YamlLaunchSelector.Load(inputs) is { } configured) return configured;
         var parsed = ReadVerbs(inputs, Root);
         if (parsed is Parsed<object> { Value: LaunchVerb launch })
             return launch.Build(inputs, separator < 0 ? [] : args[(separator + 1)..]);

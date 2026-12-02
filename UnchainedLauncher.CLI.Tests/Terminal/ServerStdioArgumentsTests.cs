@@ -21,4 +21,15 @@ public sealed class ServerStdioArgumentsTests {
         Assert.Contains("--attach-stdio", options.ToLaunchOptions().LaunchArgs);
         Assert.Contains("--no-spawn-console", options.ToLaunchOptions().LaunchArgs);
     }
+
+    [Fact]
+    public void YamlCanSuppressConsoleWithoutChangingStdio() {
+        var path = Path.Combine(Path.GetTempPath(), "no-spawn-console-" + Guid.NewGuid().ToString("N") + ".yaml");
+        try {
+            File.WriteAllText(path, "chiv2-path: .\nplatform: Steam\nserver:\n  no-spawn-console: true\n");
+            var options = Assert.IsType<ServerOptions>(YamlConfiguration.Load(path, client: false));
+            Assert.Contains("--attach-stdio", options.ToLaunchOptions().LaunchArgs);
+        }
+        finally { File.Delete(path); }
+    }
 }

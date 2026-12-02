@@ -11,6 +11,7 @@ public class CommandLineOptionsTests {
     public void GeneratedHelpIsSpecificToTheCommand(string command) {
         var options = Parsed.Help([command, "--help"]);
         Assert.Contains("--chivalry2-path", options);
+        Assert.Contains("--config-path", options);
         if (command == "server") {
             Assert.Contains("--starting-map", options);
             Assert.DoesNotContain("--map", options);
@@ -116,6 +117,16 @@ public class CommandLineOptionsTests {
         Assert.DoesNotContain("secret", error.Message);
     }
 
+    [Theory]
+    [InlineData("mod-query")]
+    [InlineData("dll-query")]
+    public void QueryHelpNeverLoadsARegistrySelector(string command) {
+        var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString(), "missing.yaml");
+        Assert.Contains("--config-path", Parsed.Help([command, "get", "--help"]));
+        Assert.Throws<ArgumentException>(() => Parsed.Command([command, "--config-path", path, "get", "--help"]));
+        Assert.Throws<ArgumentException>(() => Parsed.Command([command, "get", "org/id", "--config-path", path]));
+    }
+
     [Fact]
     public void GameArgumentsMustFollowSeparatorAndArePreservedExactly() {
         string[] prefix = ["server", "--chivalry2-path", ".", "--platform", "Steam"];
@@ -123,5 +134,18 @@ public class CommandLineOptionsTests {
         string[] forwarded = ["--help", "--config-path", "not-a-launcher-config", "-AUTH_PASSWORD=with spaces", "", "@game-file"];
         var options = Parsed.Launch([.. prefix, "--", .. forwarded]);
         Assert.Equal(forwarded, options.GameArguments);
+    }
+
+    [Theory]
+    [InlineData("Steam")]
+    [InlineData("steam")]
+    [InlineData("EGS")]
+    [InlineData("EpicGamesStore")]
+    public void PlatformAliasesDoNotRequireYamlParsing(string platform) {
+        foreach (var command in new[] { "client", "server" }) {
+            var options = Parsed.Launch([command, "--chivalry2-path", ".", "--platform", platform]);
+            Assert.Equal(platform.Equals("steam", StringComparison.OrdinalIgnoreCase)
+                ? Core.JsonModels.InstallationType.Steam : Core.JsonModels.InstallationType.EpicGamesStore, options.Shared.Platform);
+        }
     }
 }

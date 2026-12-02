@@ -22,7 +22,8 @@ public sealed class AtomicFileTests : IDisposable {
     [Fact]
     public void FailedPublicationCleansUpStagingFiles() {
         var destination = Directory.CreateDirectory(Path.Combine(_root.FullName, "blocked")).FullName;
-        Assert.ThrowsAny<IOException>(() => AtomicFile.WriteAllText(destination, "settings"));
+        var error = Record.Exception(() => AtomicFile.WriteAllText(destination, "settings"));
+        Assert.True(error is IOException or UnauthorizedAccessException, error?.ToString());
         Assert.True(Directory.Exists(destination));
         Assert.Empty(_root.GetFiles("*.tmp"));
     }

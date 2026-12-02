@@ -78,10 +78,17 @@ internal sealed class ClientOptions(SharedLaunchOptions shared) : CliLaunchOptio
 internal sealed class ServerOptions(SharedLaunchOptions shared, bool noSpawnConsole) : CliLaunchOptions(shared) {
     internal IniOverrides Ini { get; set; } = new();
     internal MapRotation? Rotation { get; set; }
+    internal bool RestoreSavedIndex { get; set; }
+    internal string? MapProfilePath { get; set; }
     internal string? PluginLoggingPath { get; set; }
+    internal IReadOnlyList<IniPreparationOptions> MapIniPreparations { get; set; } = [];
 
     public override LaunchOptions ToLaunchOptions() {
         var prefix = new List<string> { "TBL", "-server" };
+        if (MapProfilePath is { } mapProfilePath) {
+            prefix.Add("--unchained-profile-location");
+            prefix.Add(ArgumentEscaper.Escape(mapProfilePath));
+        }
         if (!GameArguments.Any(arg => arg is "--attach-stdio" or "-attach-stdio")) prefix.Add("--attach-stdio");
         if (!PluginLogging.HasOverride(GameArguments)) {
             prefix.Add("--log4rs-yaml");
@@ -94,10 +101,15 @@ internal sealed class ServerOptions(SharedLaunchOptions shared, bool noSpawnCons
             prefix.Add("-ini:Game:[/Script/TBL.TBLGameInstance]:FirstLoadCompleted=True");
         prefix.AddRange(Ini.RawArguments);
         var core = Shared.Core;
+        var server = core.ServerLaunchOptions.Single();
+        if (Rotation is { } rotation && rotation.Maps[rotation.StartIndex] != server.Map)
+            server = server with { Map = rotation.Maps[rotation.StartIndex] };
         return core with {
             LaunchArgs = string.Join(" ", prefix.Concat(GameArguments.Select(ArgumentEscaper.Escape))),
+            ServerLaunchOptions = server,
             IniPreparations = [Ini.ToServerPreparation(
-                Path.Combine(Path.GetDirectoryName(InstancePaths.Root)!, "Config", "WindowsNoEditor"), Rotation)]
+                Path.Combine(Path.GetDirectoryName(InstancePaths.Root)!, "Config", "WindowsNoEditor"), Rotation,
+                Path.Combine(InstancePaths.Root, "ini-cache"), RestoreSavedIndex), .. MapIniPreparations]
         };
     }
 }

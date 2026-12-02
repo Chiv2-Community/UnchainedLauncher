@@ -1,4 +1,4 @@
-﻿using System.Reflection;
+using System.Reflection;
 using System.Text;
 
 namespace StructuredINI {
@@ -9,15 +9,20 @@ namespace StructuredINI {
         private readonly Dictionary<string, List<string>> _bufferedSections = new(StringComparer.OrdinalIgnoreCase);
         private readonly List<ParsedIni> _documentTrivia = new();
 
+        // Import only document trivia; effective keys still come from the buffered patch.
         public void BufferDocumentTrivia(string content) => _documentTrivia.Add(ParseIni(SplitLines(content).ToArray()));
 
+        // Buffer only caller-selected keys; WriteOut preserves all other keys.
         public void BufferSection(string sectionName, IEnumerable<KeyValuePair<string, string>> entries) {
             if (!_bufferedSections.ContainsKey(sectionName)) _sectionOrder.Add(sectionName);
             _bufferedSections[sectionName] = entries.SelectMany(entry => SplitLines($"{entry.Key}={entry.Value}")).ToList();
         }
 
-        public void MergeSection(string sectionName, IEnumerable<KeyValuePair<string, string>> entries) =>
-            MergeSectionLines(sectionName, entries.Select(entry => $"{entry.Key}={entry.Value}").ToList());
+        // Merge caller-selected keys into a pending section; later values replace only those keys.
+        public void MergeSection(string sectionName, IEnumerable<KeyValuePair<string, string>> entries) {
+            var lines = entries.Select(entry => $"{entry.Key}={entry.Value}").ToList();
+            MergeSectionLines(sectionName, lines);
+        }
 
         private void MergeSectionLines(string sectionName, List<string> lines) {
             if (!_bufferedSections.TryGetValue(sectionName, out var buffered)) {
@@ -25,6 +30,7 @@ namespace StructuredINI {
                 _bufferedSections[sectionName] = lines.SelectMany(SplitLines).ToList();
                 return;
             }
+
             PatchSection(buffered, lines);
             _bufferedSections[sectionName] = buffered.SelectMany(SplitLines).ToList();
         }
@@ -62,7 +68,7 @@ namespace StructuredINI {
                 return BufferWriteFileObject(iniSection, merge);
             }
 
-            var ini = _parser.Serialize(iniSection);
+            var ini = _parser.Serialize(iniSection, isConfigRoot: false);
 
             // Extract the section name from the first line: [SectionName]
             // Serialize always writes the header first.
@@ -259,17 +265,12 @@ namespace StructuredINI {
 
                 if (trimmed.StartsWith("[") && trimmed.EndsWith("]") && trimmed.Length >= 3) {
                     var sectionName = trimmed.Substring(1, trimmed.Length - 2);
+                    // Repeated sections append to the first occurrence.
                     if (!parsed.Sections.TryGetValue(sectionName, out current)) {
                         current = new IniSection(sectionName, new List<string>());
                         parsed.Sections[sectionName] = current;
                         parsed.Order.Add(sectionName);
                     }
-                    else {
-                        // Duplicate sections: last one wins by continuing to append to the existing section.
-                        // This matches the reader semantics.
-                        // (We keep the first occurrence in order.)
-                    }
-
                     continue;
                 }
 

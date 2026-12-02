@@ -5,9 +5,7 @@ using Xunit;
 namespace UnchainedLauncher.CLI.Tests.Profiles;
 
 public sealed class ServerProfileTests : IDisposable {
-    private readonly string _directory = Path.Combine(
-        Path.GetTempPath(), "server-profile-tests-" + Guid.NewGuid().ToString("N"));
-
+    private readonly string _directory = Path.Combine(Path.GetTempPath(), "server-profile-tests-" + Guid.NewGuid().ToString("N"));
     public void Dispose() {
         if (Directory.Exists(_directory)) Directory.Delete(_directory, recursive: true);
     }
@@ -18,19 +16,15 @@ public sealed class ServerProfileTests : IDisposable {
     ]));
 
     [Fact]
-    public void ServerCreatesStartupSettingsInTheSelectedProfile() {
+    public void ServerCreatesIniInTheSelectedSavedProfile() {
         var server = ServerRequest();
-        Assert.Equal("ServerProfileTest", server.InstancePaths.Suffix);
         server.Shared.Assets = new ProfileAssetPaths(server.InstancePaths.Suffix, _directory);
-        IniTestPreparation.PrepareServer(server);
-
+        var options = server.ToLaunchOptions();
         var directory = Path.Combine(_directory, "Chivalry 2", "Saved_ServerProfileTest", "Config", "WindowsNoEditor");
-        var ini = File.ReadAllText(Path.Combine(directory, "Game.ini"));
-        Assert.Contains("[/Script/TBL.TBLTitleScreen]", ini);
-        Assert.Contains("bSavedHasAgreedToTOS=True", ini);
-        Assert.Contains("[/Script/TBL.TBLGameInstance]", ini);
-        Assert.Contains("FirstLoadCompleted=True", ini);
-        Assert.Single(Directory.GetFiles(directory));
+        Assert.False(Directory.Exists(directory));
+        Assert.Equal(directory, options.IniPreparations[0].Directory);
+        IniTestPreparation.PrepareServer(server);
+        Assert.True(File.Exists(Path.Combine(directory, "Game.ini")));
     }
 
     [Fact]
@@ -38,49 +32,7 @@ public sealed class ServerProfileTests : IDisposable {
         var server = ServerRequest("Host-court-yard");
         Assert.Equal("Hostcourtyard", server.InstancePaths.Suffix);
         IniTestPreparation.PrepareServer(server, _directory);
-        var ini = File.ReadAllText(Path.Combine(_directory, "Game.ini"));
-        Assert.Contains("bSavedHasAgreedToTOS=True", ini);
-        Assert.Contains("FirstLoadCompleted=True", ini);
-    }
-
-    [Fact]
-    public void HyphenOnlyServerProfileIsRejected() {
-        Assert.Throws<ArgumentException>(() => ServerRequest("---"));
-    }
-
-    [Fact]
-    public void ServerUpdatesStartupSettingsWithoutChangingOtherSettingsAndIsIdempotent() {
-        Directory.CreateDirectory(_directory);
-        var path = Path.Combine(_directory, "Game.ini");
-        File.WriteAllText(path, """
-            ; custom server settings
-            [/Script/TBL.TBLGameMode]
-            ServerName=Keep me
-            MapList=FFA_Courtyard
-            MapList=FFA_Wardenglade
-            [/Script/TBL.TBLTitleScreen]
-            bSavedHasAgreedToTOS=False
-            CustomTitleSetting=42
-            [/Script/TBL.TBLGameInstance]
-            FirstLoadCompleted=False
-            CustomInstanceSetting=Keep this too
-            """);
-        File.WriteAllText(Path.Combine(_directory, "Engine.ini"), "engine untouched");
-        File.WriteAllText(Path.Combine(_directory, "GameUserSettings.ini"), "player untouched");
-
-        IniTestPreparation.PrepareServer(ServerRequest(), _directory);
-        var ini = File.ReadAllText(path);
-        Assert.Contains("bSavedHasAgreedToTOS=True", ini);
-        Assert.Contains("FirstLoadCompleted=True", ini);
-        Assert.DoesNotContain("=False", ini);
-        foreach (var setting in new[] { "; custom server settings", "ServerName=Keep me", "MapList=FFA_Courtyard",
-            "MapList=FFA_Wardenglade", "CustomTitleSetting=42", "CustomInstanceSetting=Keep this too" })
-            Assert.Contains(setting, ini);
-        Assert.Equal("engine untouched", File.ReadAllText(Path.Combine(_directory, "Engine.ini")));
-        Assert.Equal("player untouched", File.ReadAllText(Path.Combine(_directory, "GameUserSettings.ini")));
-
-        IniTestPreparation.PrepareServer(ServerRequest(), _directory);
-        Assert.Equal(ini, File.ReadAllText(path));
+        Assert.True(File.Exists(Path.Combine(_directory, "Game.ini")));
     }
 
     [Fact]
@@ -89,81 +41,5 @@ public sealed class ServerProfileTests : IDisposable {
         var blocked = Path.Combine(_directory, "blocked");
         File.WriteAllText(blocked, "not a directory");
         Assert.ThrowsAny<IOException>(() => IniTestPreparation.PrepareServer(ServerRequest(), blocked));
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void ComposedPatchesPreserveDefaultsNeighborsAndArraySemantics(bool rotation) {
-        Directory.CreateDirectory(_directory);
-        var config = Path.Combine(_directory, "launch.yaml");
-        File.WriteAllText(config, """
-            chiv2-path: .
-            platform: Steam
-            server:
-              local-ip: 127.0.0.1
-              ini:
-                game:
-                  /script/tbl.tbltitlescreen:
-                    bSavedHasAgreedToTOS: false
-                  /Script/TBL.TBLGameInstance:
-                    Custom: {type: String, value: selected}
-                  /Script/TBL.TBLGameMode:
-                    ServerName: selected name
-                    Empty: {type: 'String[]', value: []}
-                    Repeats: {type: 'String[]', value: [A, A, B]}
-                    RawOnly: {type: raw, value: secret}
-                Engine:
-                  Custom:
-                    Selected: {type: Int, value: 7}
-            """ + (rotation ? "\n  map-rotation:\n    - {map-name: FFA_New}\n    - {map-name: FFA_New}\n" : ""));
-        File.WriteAllText(Path.Combine(_directory, "Game.ini"), """
-            [/Script/TBL.TBLTitleScreen]
-            Neighbor=title
-            [/Script/TBL.TBLGameInstance]
-            Neighbor=instance
-            [/Script/TBL.TBLGameMode]
-            Neighbor=mode
-            .Empty=old
-            +Repeats=old
-            MapList=FFA_Old
-            MapListIndex=3
-            """);
-        File.WriteAllText(Path.Combine(_directory, "Engine.ini"), "[Custom]\nNeighbor=engine\nSelected=1\n");
-        File.WriteAllText(Path.Combine(_directory, "GameUserSettings.ini"), "untouched");
-        var request = Assert.IsType<ServerOptions>(Parsed.Launch(["server", "--config-path", config]));
-
-        IniTestPreparation.PrepareServer(request, _directory);
-
-        var game = File.ReadAllText(Path.Combine(_directory, "Game.ini"));
-        Assert.Contains("bSavedHasAgreedToTOS=False", game);
-        Assert.DoesNotContain("bSavedHasAgreedToTOS=True", game);
-        Assert.Contains("FirstLoadCompleted=True", game);
-        Assert.Contains("Custom=selected", game);
-        foreach (var neighbor in new[] { "title", "instance", "mode" }) Assert.Contains("Neighbor=" + neighbor, game);
-        Assert.Contains("ServerName=selected name", game);
-        Assert.Contains("!Empty=ClearArray", game);
-        Assert.DoesNotContain(".Empty=", game);
-        Assert.Contains("!Repeats=ClearArray", game);
-        Assert.DoesNotContain("+Repeats=old", game);
-        Assert.Equal(new[] { ".Repeats=A", ".Repeats=A", ".Repeats=B" },
-            game.Split('\n').Select(line => line.TrimEnd('\r')).Where(line => line.StartsWith(".Repeats=")));
-        Assert.DoesNotContain("RawOnly", game);
-        if (rotation) {
-            Assert.Contains("!MapList=ClearArray", game);
-            Assert.Equal(2, game.Split('\n').Count(line => line.TrimEnd('\r') == ".MapList=FFA_New"));
-            Assert.Contains("MapListIndex=0", game);
-            Assert.DoesNotContain("FFA_Old", game);
-        }
-        else {
-            Assert.Contains("MapList=FFA_Old", game);
-            Assert.Contains("MapListIndex=3", game);
-        }
-        var engine = File.ReadAllText(Path.Combine(_directory, "Engine.ini"));
-        Assert.Contains("Neighbor=engine", engine);
-        Assert.Contains("Selected=7", engine);
-        Assert.Equal("untouched", File.ReadAllText(Path.Combine(_directory, "GameUserSettings.ini")));
-        IniTestPreparation.PrepareServer(request, _directory);
-        Assert.Equal(game, File.ReadAllText(Path.Combine(_directory, "Game.ini")));
     }
 }

@@ -14,6 +14,7 @@ using UnchainedLauncher.Core.Utilities;
 using UnchainedLauncher.UnrealModScanner.JsonModels;
 using Xunit;
 
+using UnchainedLauncher.CLI.Tests.Configuration.Yaml;
 namespace UnchainedLauncher.CLI.Tests.Registries;
 
 [Collection("Installation directory")]
@@ -107,16 +108,12 @@ public class RegistryAndReleaseTests : IDisposable {
         args.AddRange(["--mod", .. Enumerable.Range(0, 12).Select(i => $"org/mod{i}:v1.0.0"), "--server-mod", .. actors]);
         var options = Parsed.Launch(args.ToArray());
         if (useYaml) {
-            string Quote(string value) => "'" + value.Replace("'", "''") + "'";
-            var yaml = new List<string> { "chiv2-path: " + Quote(install), "platform: Steam", "server:", "  mod-setup:", "    registries:" };
-            yaml.AddRange(options.Shared.RegistryOptions.Registries.Select(r => "      - " + Quote(r.Kind + ":" + r.Location)));
-            yaml.Add("    mods:");
-            yaml.AddRange(options.Shared.Core.EnabledReleases.Select(m => "      - " + Quote($"{m.Org}/{m.ModuleName}:{m.Version}")));
-            yaml.Add("  mod-actors:");
-            yaml.AddRange(actors.Select(actor => "    - " + Quote(actor)));
-            var config = Path.Combine(_directory, "launch.yaml");
-            File.WriteAllLines(config, yaml);
-            options = Parsed.Launch(["server", "--config-path", config]);
+            var config = YamlTestResources.Write(_directory, "registry/many-mods",
+                ("INSTALL", System.Text.Json.JsonSerializer.Serialize(install)),
+                ("REGISTRIES", System.Text.Json.JsonSerializer.Serialize(options.Shared.RegistryOptions.Registries.Select(r => r.Kind + ":" + r.Location))),
+                ("MODS", System.Text.Json.JsonSerializer.Serialize(options.Shared.Core.EnabledReleases.Select(m => $"{m.Org}/{m.ModuleName}:{m.Version}"))),
+                ("ACTORS", System.Text.Json.JsonSerializer.Serialize(actors)));
+            options = YamlTestResources.ParseLaunch(["server", "--config-path", config]);
         }
         var aggregate = options.Shared.RegistryOptions.CreateRegistry();
         var official = Assert.Single(aggregate.ModRegistries.OfType<GithubModRegistry>());

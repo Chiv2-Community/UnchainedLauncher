@@ -37,7 +37,7 @@ internal sealed class ServerVerb : LaunchVerb {
     internal ServerLaunchOptions BuildServerOptions() {
         var headless = Headless ?? true;
         if (!headless && !NoDesyncPatch)
-            throw new ArgumentException("Desync patch requires a headless server. To enable rendering, pass --no-desync-patch or set server.desync-patch: false in YAML.");
+            throw new ArgumentException("Desync patch requires a headless server. To enable rendering, pass --no-desync-patch or set servers.<name>.desync-patch: false in YAML.");
         var name = Name ?? "Unchained Server";
         var map = StartingMap.SingleOrDefault() ?? "FFA_Courtyard";
         ArgumentException.ThrowIfNullOrWhiteSpace(name);

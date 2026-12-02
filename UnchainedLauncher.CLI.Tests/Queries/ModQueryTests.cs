@@ -6,6 +6,7 @@ using UnchainedLauncher.Core.Utilities;
 using UnchainedLauncher.UnrealModScanner.JsonModels;
 using Xunit;
 
+using UnchainedLauncher.CLI.Tests.Configuration.Yaml;
 namespace UnchainedLauncher.CLI.Tests.Queries;
 
 public sealed class ModQueryTests : IDisposable {
@@ -35,23 +36,13 @@ public sealed class ModQueryTests : IDisposable {
     public void RegistryYamlUsesRelativePathsAndIgnoresNonQuerySettings() {
         var local = Path.Combine(_directory, "local");
         Directory.CreateDirectory(local);
-        var path = Path.Combine(_directory, "launch.yaml");
-        File.WriteAllText(path, """
-            platform: invalid
-            chiv2-path: null
-            mod-setup:
-              registries: ['local:local']
-              mods: {ignored: invalid-selection}
-              dlls: not-a-list
-            server: {name: one, name: two}
-            client: not-a-mapping
-            """);
+        var path = YamlTestResources.Write(_directory, "registry/ignored-query-settings");
         var query = Parse("get", "org/mod", "--config-path", path, "--version", "v1.0.0");
         Assert.Throws<ArgumentException>(() => Parse("list", "--config-path", path, "--add-registry", "github:owner/repo"));
         Assert.Equal("v1.0.0", query.Version);
         Assert.Equal(local, Assert.Single(query.RegistryOptions.Registries).Location);
         Assert.Equal(2, query.RegistryOptions.CreateRegistry().ModRegistries.Count);
-        File.WriteAllText(path, "mod-setup: {registries: ['local:local']}\nmod-setup: {}\n");
+        YamlTestResources.Write(_directory, "registry/duplicate-mod-setup");
         Assert.Throws<ArgumentException>(() => Parse("list", "--config-path", path));
     }
 
@@ -64,6 +55,8 @@ public sealed class ModQueryTests : IDisposable {
     [InlineData("dll-query", "not-a-runtime-configuration")]
     [InlineData("mod-query", "{path: [invalid], unknown-setting: {secret: ignored}}")]
     [InlineData("dll-query", "{path: [invalid], unknown-setting: {secret: ignored}}")]
+    [InlineData("mod-query", "!load missing.yaml")]
+    [InlineData("dll-query", "!load missing.yaml")]
     public async Task QueriesIgnoreProtonWithoutChangingFiles(string command, string proton) {
         var local = Path.Combine(_directory, "local");
         Directory.CreateDirectory(local);

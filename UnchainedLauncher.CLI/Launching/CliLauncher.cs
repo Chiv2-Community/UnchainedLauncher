@@ -21,6 +21,7 @@ internal static class CliLauncher {
         if (!File.Exists(executable)) throw new FileNotFoundException("Chivalry 2 shipping executable was not found. Check --chivalry2-path.", executable);
         if (!Directory.Exists(basePakPath)) throw new DirectoryNotFoundException($"Chivalry 2 Paks directory was not found: {basePakPath}");
         await PluginLogging.PrepareAsync(request, cancellationToken);
+        if (request is ServerOptions server) await MapProfileIni.ConfigureAsync(server, cancellationToken);
 
         var registry = options.RegistryOptions.CreateRegistry();
 

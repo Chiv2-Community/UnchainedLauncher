@@ -156,6 +156,21 @@ public sealed class IniPreparationTests : IDisposable {
     }
 
     [Fact]
+    public void CorruptedCacheHitPreservesTheExistingProfile() {
+        var cache = Path.Combine(root.FullName, "cache");
+        var plan = new IniPreparationOptions(DirectoryPath, [new("Engine.ini", Content: [1, 2], CacheDirectory: cache)]);
+        IniPreparation.Apply(plan);
+        var cached = Assert.Single(Directory.GetFiles(cache));
+        File.WriteAllBytes(cached, [2, 1]);
+        var destination = Path.Combine(DirectoryPath, "Engine.ini");
+        File.WriteAllText(destination, "existing settings");
+        Assert.Throws<IOException>(() => IniPreparation.Apply(plan));
+        Assert.Equal("existing settings", File.ReadAllText(destination));
+        Assert.Equal(new byte[] { 2, 1 }, File.ReadAllBytes(cached));
+        Assert.Empty(Directory.GetFiles(DirectoryPath, "*.tmp"));
+    }
+
+    [Fact]
     public void RootArrayCommandsAndImportedTriviaSurviveDataRoundTripsWithoutDuplicatingComments() {
         var writer = new StructuredINIWriter();
         writer.BufferDocumentTrivia("; imported\n[Custom]\n; keep comment\nOld=not-imported\n");

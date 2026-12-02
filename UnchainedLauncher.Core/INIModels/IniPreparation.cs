@@ -132,21 +132,33 @@ public static class IniPreparation {
             File.WriteAllBytes(temporary, file.Content!);
             return false;
         }
-        Directory.CreateDirectory(file.CacheDirectory);
-        var cached = Path.Combine(file.CacheDirectory, Convert.ToHexStringLower(SHA256.HashData(file.Content!)));
-        var staged = Path.Combine(file.CacheDirectory, "." + Guid.NewGuid().ToString("N") + ".tmp");
-        try {
-            File.WriteAllBytes(staged, file.Content!);
-            using (var stream = new FileStream(staged, FileMode.Open, FileAccess.Write, FileShare.None)) stream.Flush(true);
-            try { AssetCacheFiles.MoveNew(staged, cached); }
-            catch (IOException) when (File.Exists(cached)) {
-                if (!File.ReadAllBytes(cached).SequenceEqual(file.Content!)) throw new IOException("INI cache content mismatch.");
-            }
-        }
-        finally { File.Delete(staged); }
+        var cached = EnsureCached(file.CacheDirectory, file.Content!);
         // Writable root configs must never share immutable cache bytes.
         if (!isConfigRoot && AssetCacheFiles.TryCreateHardLink(temporary, cached)) return true;
         File.WriteAllBytes(temporary, file.Content!);
         return false;
+    }
+
+    private static string EnsureCached(string directory, byte[] content) {
+        var cached = Path.Combine(directory, Convert.ToHexStringLower(SHA256.HashData(content)));
+        if (!File.Exists(cached)) {
+            Directory.CreateDirectory(directory);
+            var staged = Path.Combine(directory, "." + Guid.NewGuid().ToString("N") + ".tmp");
+            try {
+                using (var output = new FileStream(staged, FileMode.CreateNew, FileAccess.Write, FileShare.None)) {
+                    output.Write(content);
+                    output.Flush(flushToDisk: true);
+                }
+                try {
+                    AssetCacheFiles.MoveNew(staged, cached);
+                    return cached;
+                }
+                catch (IOException) when (File.Exists(cached)) { /* Validate the concurrent winner below. */ }
+            }
+            finally { File.Delete(staged); }
+        }
+        if (!File.ReadAllBytes(cached).AsSpan().SequenceEqual(content))
+            throw new IOException("INI cache content mismatch.");
+        return cached;
     }
 }

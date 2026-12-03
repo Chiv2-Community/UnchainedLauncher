@@ -48,10 +48,10 @@ internal static class ProtonGameLauncher {
                 await runtime.WinePathAsync(requestPath, true, token)]);
             info.WorkingDirectory = options.Shared.Chivalry2Path;
             info.Environment["UNCHAINED_LAUNCH_ID"] = id;
-            var redirect = output != null || error != null;
-            info.RedirectStandardOutput = info.RedirectStandardError = redirect;
+            // Give Wine pipes even when the CLI itself is attached to a Unix terminal.
+            info.RedirectStandardOutput = info.RedirectStandardError = true;
             supervisor = Process.Start(info) ?? throw new InvalidOperationException("Could not start Proton.");
-            if (redirect) streams = new ServerOutput(supervisor.StandardOutput.BaseStream, supervisor.StandardError.BaseStream, output, error);
+            streams = new ServerOutput(supervisor.StandardOutput.BaseStream, supervisor.StandardError.BaseStream, output, error);
             if (server) pulse = PulseAsync();
             using var startup = CancellationTokenSource.CreateLinkedTokenSource(token);
             startup.CancelAfter(TimeSpan.FromMinutes(3));

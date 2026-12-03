@@ -55,7 +55,7 @@ internal static class CliLauncher {
             }
             return await NativeGameLauncher.LaunchAsync(executable, options.Chivalry2Path,
                 prepared, Chivalry2LaunchPreparer.Create<LaunchOptions>(options => options), injector,
-                forwardConsole: request is ServerOptions);
+                forwardConsole: true);
         });
     }
 

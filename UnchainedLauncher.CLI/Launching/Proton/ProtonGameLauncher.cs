@@ -42,22 +42,14 @@ internal static class ProtonGameLauncher {
                 UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite
             })) await JsonSerializer.SerializeAsync(stream, request, cancellationToken: token);
             await File.WriteAllTextAsync(heartbeat, "", token);
-            // The Steam.exe wrapper used by `run` discards inherited output handles (detached clients).
-            // `runinprefix` keeps the native pipes connected to the helper for raw server output.
-            var info = runtime.StartInfo([server ? "runinprefix" : "run", runtime.HelperPath, "launch",
+            // The Steam.exe wrapper used by `run` discards inherited output handles.
+            // `runinprefix` keeps the native pipes connected to the helper for game output.
+            var info = runtime.StartInfo(["runinprefix", runtime.HelperPath, "launch",
                 await runtime.WinePathAsync(requestPath, true, token)]);
             info.WorkingDirectory = options.Shared.Chivalry2Path;
             info.Environment["UNCHAINED_LAUNCH_ID"] = id;
-            var redirect = server && (output != null || error != null);
+            var redirect = output != null || error != null;
             info.RedirectStandardOutput = info.RedirectStandardError = redirect;
-            if (!server) {
-                // A detached client must not keep the invoking pipeline open. No shell interpolation.
-                info.ArgumentList.Insert(0, info.FileName);
-                info.ArgumentList.Insert(0, "sh");
-                info.ArgumentList.Insert(0, "exec \"$@\" >/dev/null 2>&1");
-                info.ArgumentList.Insert(0, "-c");
-                info.FileName = "/bin/sh";
-            }
             supervisor = Process.Start(info) ?? throw new InvalidOperationException("Could not start Proton.");
             if (redirect) streams = new ServerOutput(supervisor.StandardOutput.BaseStream, supervisor.StandardError.BaseStream, output, error);
             if (server) pulse = PulseAsync();
@@ -72,13 +64,8 @@ internal static class ProtonGameLauncher {
                 await Task.Delay(100, startup.Token);
             }
             startup.Token.ThrowIfCancellationRequested();
-            if (game == null && !(server && File.Exists(resultPath))) throw new InvalidOperationException("Proton game startup or DLL injection failed.");
+            if (game == null && !File.Exists(resultPath)) throw new InvalidOperationException($"Proton exited with status {supervisor.ExitCode} before reporting a game exit code; exiting.");
             var owned = supervisor;
-            if (!server) {
-                // The helper owns its private request files until the detached game exits.
-                pulseStop.Dispose();
-                return new LaunchedGame(owned, game);
-            }
             var launched = new LaunchedGame(owned, game, async () => {
                 RequestStop(stopFile);
                 try { await owned.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10)); }

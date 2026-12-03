@@ -201,8 +201,10 @@ public sealed class ProtonRuntimeTests : IDisposable {
         Assert.True(game.HasExited);
     }
 
-    [Fact]
-    public async Task ProtonForwardsSeparateStreamsAndReturnsFullWindowsExitAfterShortLivedGame() {
+    [Theory]
+    [InlineData("client")]
+    [InlineData("server")]
+    public async Task ProtonForwardsSeparateStreamsAndReturnsFullWindowsExitAfterShortLivedGame(string role) {
         if (!OperatingSystem.IsLinux()) return;
         var script = Path.Combine(_root, "proton-test");
         Write(script, """
@@ -216,7 +218,7 @@ public sealed class ProtonRuntimeTests : IDisposable {
             exit 5
             """.ReplaceLineEndings("\n"));
         File.SetUnixFileMode(script, UnixFileMode.UserRead | UnixFileMode.UserExecute);
-        var options = Options();
+        var options = Parsed.Launch([role, "--chivalry2-path", Game, "--platform", "Steam"]);
         options.Shared.Proton = new ProtonRuntime(script, _root, null, Helper);
         using var output = new MemoryStream();
         using var error = new MemoryStream();

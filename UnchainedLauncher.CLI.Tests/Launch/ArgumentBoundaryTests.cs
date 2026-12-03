@@ -35,6 +35,7 @@ public sealed class ArgumentBoundaryTests : IDisposable {
         var options = Parse(command, [argument, argument, "sentinel-after-forwarded"]);
         var expected = new List<string> { "TBL" };
         if (command == "server") expected.AddRange(["-server", "--attach-stdio", "--log4rs-yaml", options.InstancePaths.Logging]);
+        else expected.Add("--attach-stdio");
         if (command == "server") expected.AddRange(FirstRunArguments);
         expected.AddRange([argument, argument, "sentinel-after-forwarded", "-saveddirsuffix=" + options.Shared.SavedDirSuffix, "-unchained"]);
         if (command == "server") expected.AddRange(DefaultServerArguments());

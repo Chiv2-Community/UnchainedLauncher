@@ -57,7 +57,7 @@ internal abstract class LaunchVerb : RegistryVerb {
         var server = this as ServerVerb;
         var suffix = SavedDirSuffix ?? (server == null ? ProfileAssetPaths.SharedSuffix : "UnchainedCLI");
         // Server argument rendering waits for the profile's native or Wine logging path.
-        var args = server == null ? string.Join(" ", new[] { "TBL" }.Concat(gameArgs.Select(ArgumentEscaper.Escape))) : "";
+        var args = server == null ? string.Join(" ", new[] { "TBL" }.Concat(gameArgs.Any(arg => arg is "--attach-stdio" or "-attach-stdio") ? [] : new[] { "--attach-stdio" }).Concat(gameArgs.Select(ArgumentEscaper.Escape))) : "";
         var core = new LaunchOptions(mods, Some(backend), args, CheckForDependencyUpdates: !NoPluginUpdate,
             AllowUnstablePlugin, Some(suffix), Optional(server?.BuildServerOptions())) {
             EnabledDlls = Dlls.Select(ParseCoordinates).ToArray()

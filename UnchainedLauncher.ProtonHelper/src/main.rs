@@ -104,14 +104,20 @@ fn run() -> Result<u32> {
     fs::remove_file(path)?;
     let _files = verified_files(&request.dlls)?;
     let directory = path.parent().ok_or("Missing request directory")?;
-    launch_with_retry(
+    let code = launch_with_retry(
         request.server,
         || windows::launch(&request, directory),
         || {
             fs::remove_file(directory.join("ready"))?;
-            Ok(!directory.join("stop").try_exists()?)
+            let retry = !directory.join("stop").try_exists()?;
+            if retry {
+                eprintln!("Client exited with code -67; restarting once.");
+            }
+            Ok(retry)
         },
-    )
+    )?;
+    fs::write(directory.join("exit-code"), code.to_string())?;
+    Ok(code)
 }
 
 fn main() {

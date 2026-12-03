@@ -57,8 +57,9 @@ Response-file expansion is disabled.
   syntax applies to `--dll`, `--server-mod`, and `--add-registry`.
 - `--no-plugin-update` disables downloads; required registered DLLs must already
   be installed or cached. `--allow-unstable-plugin` permits prerelease updates.
-- The CLI detaches after launching a client. It owns a server until that server
-  exits or the CLI stops it.
+- The CLI stays attached for clients and servers. Game stdout and stderr go to
+  their respective streams; launch, retry and exit messages go to stderr. Press
+  Ctrl+C to stop the game. Proton clients retry once on game exit code `-67`.
 
 ### Linux and Proton
 

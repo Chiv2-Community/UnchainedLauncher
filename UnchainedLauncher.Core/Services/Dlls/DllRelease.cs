@@ -4,7 +4,6 @@ using System.Text.RegularExpressions;
 using UnchainedLauncher.Core.JsonModels.ModMetadata;
 
 namespace UnchainedLauncher.Core.Services.Dlls {
-    [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
     public sealed record DllRelease(
         [property: JsonPropertyName("organization")] string Organization,
         [property: JsonPropertyName("name")] string Name,
@@ -49,7 +48,6 @@ namespace UnchainedLauncher.Core.Services.Dlls {
         }
     }
 
-    [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
     public sealed record PluginInfo(
         [property: JsonPropertyName("name")] string Name,
         [property: JsonPropertyName("description")] string Description,
@@ -124,12 +122,10 @@ namespace UnchainedLauncher.Core.Services.Dlls {
         }
     }
 
-    [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
     public sealed record PluginPackage(
         [property: JsonPropertyName("latest_release_info"), JsonRequired] PluginInfo LatestReleaseInfo,
         [property: JsonPropertyName("releases"), JsonRequired] IReadOnlyList<PluginRelease> Releases);
 
-    [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
     public sealed record PluginRelease(
         [property: JsonPropertyName("tag"), JsonRequired] string Tag,
         [property: JsonPropertyName("hash"), JsonRequired] string Hash,

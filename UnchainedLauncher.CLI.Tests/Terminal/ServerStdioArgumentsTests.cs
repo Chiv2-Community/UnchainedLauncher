@@ -8,18 +8,18 @@ public sealed class ServerStdioArgumentsTests {
     [InlineData(false, false, null, true)]
     [InlineData(false, false, "1", false)]
     [InlineData(false, true, null, false)]
-    [InlineData(true, true, "1", true)]
-    public void ColorFollowsTerminalAndEnvironmentUnlessForced(bool force, bool redirected, string? noColor, bool expected) =>
-        Assert.Equal(expected, UnchainedLauncher.CLI.Commands.LaunchVerb.UseColoredStdout(force, redirected, noColor));
+    [InlineData(true, false, null, false)]
+    public void ColorRequiresTerminalWithoutOptOut(bool disabled, bool redirected, string? noColor, bool expected) =>
+        Assert.Equal(expected, UnchainedLauncher.CLI.Commands.LaunchVerb.UseColoredStdout(disabled, redirected, noColor));
 
     [Theory]
     [InlineData("client")]
     [InlineData("server")]
-    public void ExplicitColorReachesPluginOnceEvenWithPassthrough(string role) {
-        foreach (string[] tail in new[] { Array.Empty<string>(), new[] { "--", "--force-colored-stdout" } }) {
-            var request = Parsed.Launch([role, "--chivalry2-path", ".", "--platform", "Steam", "--force-colored-stdout", .. tail]);
-            Assert.Single(request.ToLaunchOptions().LaunchArgs.Split(' ').Where(arg => arg == "--force-colored-stdout"));
-        }
+    public void NoColorIsConsumedByTheLauncher(string role) {
+        var request = Parsed.Launch([role, "--chivalry2-path", ".", "--platform", "Steam", "--no-color"]);
+        var args = request.ToLaunchOptions().LaunchArgs.Split(' ');
+        Assert.DoesNotContain("--force-colored-stdout", args);
+        Assert.DoesNotContain("--no-color", args);
     }
 
     [Theory]

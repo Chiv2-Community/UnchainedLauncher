@@ -107,9 +107,9 @@ explicit forwarded `--log4rs-yaml` settings are preserved.
 CLI clients and servers suppress the separate plugin console by default while retaining output.
 
 With a plugin build containing UnchainedPlugin #59, an interactive CLI requests
-ANSI colors for styled stdout logs. Set `NO_COLOR` to disable that default.
-Pass `--force-colored-stdout` before `--` to request color even in a pipe or
-with `NO_COLOR` set. Existing logging profiles keep their configured patterns.
+ANSI colors for styled stdout logs. Redirected stdout stays plain by default.
+Pass `--no-color` or set `NO_COLOR` to disable automatic color.
+Existing logging profiles keep their configured patterns.
 
 Server stdout streams directly to stdout, including when piped. Child stderr and launcher diagnostics go to stderr. Ctrl+C stops the owned server; a normal exit returns its exit code.
 

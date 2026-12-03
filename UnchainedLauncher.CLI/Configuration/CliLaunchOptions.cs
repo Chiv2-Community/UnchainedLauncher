@@ -41,7 +41,7 @@ internal abstract class CliLaunchOptions(SharedLaunchOptions shared) : LauncherC
 
 internal sealed class ClientOptions(SharedLaunchOptions shared) : CliLaunchOptions(shared);
 
-internal sealed class ServerOptions(SharedLaunchOptions shared, bool noSpawnConsole) : CliLaunchOptions(shared) {
+internal sealed class ServerOptions(SharedLaunchOptions shared) : CliLaunchOptions(shared) {
     internal string? PluginLoggingPath { get; set; }
 
     public override LaunchOptions ToLaunchOptions() {
@@ -51,7 +51,7 @@ internal sealed class ServerOptions(SharedLaunchOptions shared, bool noSpawnCons
             prefix.Add("--log4rs-yaml");
             prefix.Add(ArgumentEscaper.Escape(PluginLoggingPath ?? InstancePaths.Logging));
         }
-        if (noSpawnConsole && !GameArguments.Any(arg => arg is "--no-spawn-console" or "-no-spawn-console")) prefix.Add("--no-spawn-console");
+        if (!GameArguments.Any(arg => arg is "--no-spawn-console" or "-no-spawn-console")) prefix.Add("--no-spawn-console");
         prefix.Add("-ini:Game:[/Script/TBL.TBLTitleScreen]:bSavedHasAgreedToTOS=True");
         prefix.Add("-ini:Game:[/Script/TBL.TBLGameInstance]:FirstLoadCompleted=True");
         return Shared.Core with {

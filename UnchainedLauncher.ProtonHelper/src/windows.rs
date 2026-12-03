@@ -12,7 +12,7 @@ use windows::{
         Foundation::*,
         Security::SECURITY_ATTRIBUTES,
         System::{
-            Com::CoTaskMemFree, Console::*, Diagnostics::Debug::WriteProcessMemory, JobObjects::*,
+            Com::CoTaskMemFree, Diagnostics::Debug::WriteProcessMemory, JobObjects::*,
             LibraryLoader::*, Memory::*, Pipes::CreatePipe, Threading::*,
         },
         UI::Shell::{FOLDERID_LocalAppData, SHGetKnownFolderPath, KF_FLAG_DEFAULT},
@@ -52,14 +52,16 @@ struct Stdio {
 }
 
 impl Stdio {
-    unsafe fn new() -> Result<Self> {
-        fn duplicate(kind: STD_HANDLE) -> Result<Handle> {
+    unsafe fn new(directory: &Path) -> Result<Self> {
+        fn pipe(path: &Path) -> Result<Handle> {
+            use std::os::windows::io::AsRawHandle;
+            let file = fs::OpenOptions::new().write(true).open(path)?;
             unsafe {
                 let mut handle = HANDLE::default();
                 let process = GetCurrentProcess();
                 DuplicateHandle(
                     process,
-                    GetStdHandle(kind)?,
+                    HANDLE(file.as_raw_handle() as isize),
                     process,
                     &mut handle,
                     0,
@@ -80,8 +82,8 @@ impl Stdio {
         drop(Handle(write)); // Captured stdin is EOF, never the TUI keyboard.
         Ok(Self {
             input,
-            output: duplicate(STD_OUTPUT_HANDLE)?,
-            error: duplicate(STD_ERROR_HANDLE)?,
+            output: pipe(&directory.join("stdout"))?,
+            error: pipe(&directory.join("stderr"))?,
         })
     }
 }
@@ -228,7 +230,7 @@ pub(super) fn launch(request: &Request, directory: &Path) -> Result<u32> {
     let mut command = wide(&format!("\"{}\" {}", request.executable, request.arguments))?;
     unsafe {
         let job = Handle(CreateJobObjectW(None, None)?);
-        let stdio = Stdio::new()?;
+        let stdio = Stdio::new(directory)?;
         let handles = [stdio.input.0, stdio.output.0, stdio.error.0];
         let mut attributes = Attributes::new(&handles)?;
         let mut startup = STARTUPINFOEXW::default();

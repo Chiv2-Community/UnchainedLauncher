@@ -210,10 +210,10 @@ public sealed class ProtonRuntimeTests : IDisposable {
         Write(script, """
             #!/bin/sh
             if [ "$2" = winepath ]; then printf 'Z:%s\n' "$4"; exit; fi
-            [ "$1" = runinprefix ] || exit 2
+            [ "$1" = run ] || exit 2
             dir=${4#Z:}; dir=${dir%/*}
-            printf 'one\n\n世界'
-            printf '{"message":"raw"}' >&2
+            printf 'one\n\n世界' > "$dir/stdout"
+            printf '{"message":"raw"}' > "$dir/stderr"
             printf '3221225477' > "$dir/exit-code"
             exit 5
             """.ReplaceLineEndings("\n"));

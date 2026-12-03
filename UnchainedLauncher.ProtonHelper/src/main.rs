@@ -111,7 +111,11 @@ fn run() -> Result<u32> {
             fs::remove_file(directory.join("ready"))?;
             let retry = !directory.join("stop").try_exists()?;
             if retry {
-                eprintln!("Client exited with code -67; restarting once.");
+                use std::io::Write;
+                let mut stderr = OpenOptions::new()
+                    .write(true)
+                    .open(directory.join("stderr"))?;
+                writeln!(stderr, "Client exited with code -67; restarting once.")?;
             }
             Ok(retry)
         },

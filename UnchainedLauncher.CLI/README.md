@@ -104,7 +104,7 @@ Servers attach stdout/stderr with `--attach-stdio`. The launcher generates
 profile-local `logging.yaml` for the plugin's log4rs protocol when missing.
 That logging file is not a launcher configuration. Existing logging edits and
 explicit forwarded `--log4rs-yaml` settings are preserved.
-`--no-spawn-console` suppresses the plugin console without disabling output.
+CLI clients and servers suppress the separate plugin console by default while retaining output.
 
 Server stdout streams directly to stdout, including when piped. Child stderr and launcher diagnostics go to stderr. Ctrl+C stops the owned server; a normal exit returns its exit code.
 

@@ -34,8 +34,8 @@ public sealed class ArgumentBoundaryTests : IDisposable {
     public async Task ForwardingPreservesExactProcessArguments(string command, string argument) {
         var options = Parse(command, [argument, argument, "sentinel-after-forwarded"]);
         var expected = new List<string> { "TBL" };
-        if (command == "server") expected.AddRange(["-server", "--attach-stdio", "--log4rs-yaml", options.InstancePaths.Logging]);
-        else expected.Add("--attach-stdio");
+        if (command == "server") expected.AddRange(["-server", "--attach-stdio", "--log4rs-yaml", options.InstancePaths.Logging, "--no-spawn-console"]);
+        else expected.AddRange(["--attach-stdio", "--no-spawn-console"]);
         if (command == "server") expected.AddRange(FirstRunArguments);
         expected.AddRange([argument, argument, "sentinel-after-forwarded", "-saveddirsuffix=" + options.Shared.SavedDirSuffix, "-unchained"]);
         if (command == "server") expected.AddRange(DefaultServerArguments());
@@ -50,7 +50,7 @@ public sealed class ArgumentBoundaryTests : IDisposable {
     public async Task GeneratedServerValuesAlsoPreserveBoundaries() {
         const string value = "quoted \"name\"\\\tline\nend\\";
         var options = Assert.IsType<ServerOptions>(Parse("server", [], value));
-        var expected = new List<string> { "TBL", "-server", "--attach-stdio", "--log4rs-yaml", options.InstancePaths.Logging };
+        var expected = new List<string> { "TBL", "-server", "--attach-stdio", "--log4rs-yaml", options.InstancePaths.Logging, "--no-spawn-console" };
         expected.AddRange(FirstRunArguments);
         expected.AddRange(["-saveddirsuffix=UnchainedCLI", "-unchained"]);
         expected.AddRange(DefaultServerArguments(value, value, value));
@@ -65,7 +65,7 @@ public sealed class ArgumentBoundaryTests : IDisposable {
     public async Task NativePakDirectoryDoesNotRequireAProcessArgument() {
         var installation = Path.Combine(_directory, "Game With Spaces");
         var options = Parsed.Launch(["server", "--chivalry2-path", installation, "--platform", "Steam", "--local-ip", "127.0.0.1"]);
-        var expected = new List<string> { "TBL", "-server", "--attach-stdio", "--log4rs-yaml", options.InstancePaths.Logging };
+        var expected = new List<string> { "TBL", "-server", "--attach-stdio", "--log4rs-yaml", options.InstancePaths.Logging, "--no-spawn-console" };
         expected.AddRange(FirstRunArguments);
         expected.AddRange(["-saveddirsuffix=UnchainedCLI", "-unchained"]);
         expected.AddRange(DefaultServerArguments());

@@ -170,7 +170,7 @@ public class ServerOptionsTests {
         ]));
         var launch = options.ToLaunchOptions();
         Assert.True(launch.ServerLaunchOptions.IsNone);
-        Assert.Equal("TBL --attach-stdio", launch.LaunchArgs);
+        Assert.Equal("TBL --attach-stdio --no-spawn-console", launch.LaunchArgs);
     }
 
     [Theory]

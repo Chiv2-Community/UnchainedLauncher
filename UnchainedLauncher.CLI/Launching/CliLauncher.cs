@@ -35,6 +35,12 @@ internal static class CliLauncher {
             }
 
             var launch = request.ToLaunchOptions();
+            if (request is ClientOptions && !await InstallationPakPreparer.PrepareAsync(options.Chivalry2Path,
+                manager.Mods.SelectMany(mod => mod.Releases), new ConsoleDialogue(),
+                path => options.Proton is { } proton && (path is [_, ':', '\\' or '/', ..] || path.StartsWith(@"\\"))
+                    ? proton.WinePathAsync(path, false, cancellationToken)
+                    : Task.FromResult(path.Replace('\\', Path.DirectorySeparatorChar)), cancellationToken))
+                throw new InvalidOperationException("Installation pak preparation was cancelled.");
             var inputs = await LaunchInputs.FromRequestAsync(manager, launch, request.InstancePaths.Plugins,
                 cancellationToken, cacheDirectory: request.InstancePaths.DllCache);
             var unmanagedDlls = new UnmanagedDllConsent(request.InstancePaths.Plugins,

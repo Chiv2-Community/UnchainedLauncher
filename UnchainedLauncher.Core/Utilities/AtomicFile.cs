@@ -9,6 +9,9 @@ public static class AtomicFile {
     public static bool TryCreateAllText(string path, string contents) =>
         Publish(path, Encoding.UTF8.GetBytes(contents), overwrite: false);
 
+    public static bool TryCreateAllBytes(string path, ReadOnlySpan<byte> contents) =>
+        Publish(path, contents, overwrite: false);
+
     public static void WriteAllBytes(string path, ReadOnlySpan<byte> contents) =>
         Publish(path, contents, overwrite: true);
 

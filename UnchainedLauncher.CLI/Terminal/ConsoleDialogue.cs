@@ -27,32 +27,40 @@ public sealed class ConsoleDialogue : IUserDialogueSpawner {
 
     public UserDialogueChoice? DisplayUpdateMessage(string titleText, string messageText,
         string yesButtonText, string noButtonText, string? cancelButtonText, IEnumerable<DependencyUpdate> updates) {
-        if (yesButtonText == "Keep" && noButtonText == "Remove") {
-            return RecoverFiles(titleText, messageText, updates);
+        if (yesButtonText == "Keep" && noButtonText is "Remove" or "Ignore") {
+            return RecoverFiles(titleText, messageText, updates, noButtonText);
         }
         foreach (var update in updates) DisplayMessage($"Updating {update.Name} to {update.LatestVersion}.");
         return UserDialogueChoice.Yes;
     }
 
-    private UserDialogueChoice RecoverFiles(string title, string message, IEnumerable<DependencyUpdate> updates) {
+    private UserDialogueChoice RecoverFiles(string title, string message, IEnumerable<DependencyUpdate> updates, string alternative) {
+        var installation = alternative == "Ignore";
         DisplayMessage($"{title}: {message}");
-        DisplayMessage("Affected files in the command-selected profile's Paks directory (filenames relative to that directory):");
+        DisplayMessage(installation ? "Affected files in the installation Paks directory:" :
+            "Affected files in the command-selected profile's Paks directory (filenames relative to that directory):");
         foreach (var update in updates)
             DisplayMessage($"  {update.Name} | version: {update.LatestVersion} | {update.Reason}"
                 + (string.IsNullOrEmpty(update.ReleaseUrl) ? "" : $" | {update.ReleaseUrl}"));
-        DisplayMessage("Keep: remember approval for these bytes. Unrequested files remain unmanaged;"
+        if (installation) {
+            DisplayMessage("Keep: remember these filenames and bytes and create missing signatures.");
+            DisplayMessage("Ignore: skip signing these files this launch. Existing signatures stay in place; signed files may still load.");
+        }
+        else {
+            DisplayMessage("Keep: remember approval for these bytes. Unrequested files remain unmanaged;"
             + " recognized releases in this command's resolved mod set can be adopted as managed files.");
         DisplayMessage("Adopted files may later be replaced or removed to match this command's requested mods; Keep does not add CLI --mod selections.");
-        DisplayMessage("Remove: authorize deletion of the listed pak files and their matching .sig files.");
+            DisplayMessage("Remove: authorize deletion of the listed pak files and their matching .sig files.");
+        }
         DisplayMessage("Cancel: stop preparation without authorizing recovery.");
         if (!_isInteractive()) {
             DisplayMessage("Recovery cancelled; no recovery was authorized. Rerun the same launch command with the same profile"
                 + " (--saved-dir-suffix, if supplied) in an interactive terminal, without redirecting stdin, stdout or stderr,"
-                + " then choose Keep, Remove or Cancel for the files above.");
+                + $" then choose Keep, {alternative} or Cancel for the files above.");
             return UserDialogueChoice.Cancel;
         }
         while (true) {
-            _output.Write("Choose Keep / Remove / Cancel: ");
+            _output.Write($"Choose Keep / {alternative} / Cancel: ");
             _output.Flush();
             var answer = _input.ReadLine();
             if (answer == null) {
@@ -61,9 +69,10 @@ public sealed class ConsoleDialogue : IUserDialogueSpawner {
             }
             switch (answer.Trim().ToLowerInvariant()) {
                 case "keep": return UserDialogueChoice.Yes;
-                case "remove": return UserDialogueChoice.No;
+                case "remove" when !installation:
+                case "ignore" when installation: return UserDialogueChoice.No;
                 case "cancel": return UserDialogueChoice.Cancel;
-                default: DisplayMessage("Enter Keep, Remove or Cancel. No default choice."); break;
+                default: DisplayMessage($"Enter Keep, {alternative} or Cancel. No default choice."); break;
             }
         }
     }

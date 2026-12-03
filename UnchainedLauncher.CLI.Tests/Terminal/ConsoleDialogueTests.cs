@@ -81,4 +81,35 @@ public class ConsoleDialogueTests {
     private sealed class UnreadableInput : TextReader {
         public override string? ReadLine() => throw new InvalidOperationException("Must not read redirected input.");
     }
+
+    [Fact]
+    public async Task ClientInstallationConsentIsBoundToTheFilenameAndBytes() {
+        var root = Directory.CreateTempSubdirectory();
+        try {
+            var dir = Directory.CreateDirectory(Path.Combine(root.FullName, "TBL/Content/Paks")).FullName;
+            var pak = Path.Combine(dir, "manual.pak");
+            var sig = Path.ChangeExtension(pak, ".sig");
+            File.WriteAllText(pak, "manual");
+            File.WriteAllText(Path.Combine(dir, "pakchunk0-WindowsNoEditor.sig"), "template");
+            Task<bool> Prepare(string input, bool interactive = true) =>
+                UnchainedLauncher.Core.Services.Processes.Chivalry.LaunchPreparers.InstallationPakPreparer.PrepareAsync(
+                    root.FullName, [], new ConsoleDialogue(new StringReader(input), TextWriter.Null, () => interactive),
+                    Task.FromResult, CancellationToken.None);
+            Assert.False(await Prepare("Keep", false));
+            Assert.True(await Prepare("Ignore"));
+            Assert.False(File.Exists(sig));
+            Assert.True(await Prepare("Keep"));
+            Assert.Equal("template", File.ReadAllText(sig));
+            File.Delete(sig);
+            Assert.True(await Prepare("", false));
+            Assert.Equal("template", File.ReadAllText(sig));
+            File.WriteAllText(pak, "edited");
+            Assert.False(await Prepare("Cancel"));
+            File.WriteAllText(sig, "existing");
+            Assert.True(await Prepare("Ignore"));
+            Assert.Equal("existing", File.ReadAllText(sig));
+            Assert.Equal("edited", File.ReadAllText(pak));
+        }
+        finally { root.Delete(true); }
+    }
 }

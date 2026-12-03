@@ -161,7 +161,7 @@ public sealed class PakInventory {
         return Build(directory, releases, ownedFiles ?? ManagedRecords, PendingRecords, this, hashes).Files;
     }
 
-    private static PakInventorySnapshot Build(string directory, Release[] releases, IEnumerable<ManagedPak> ownedRecords,
+    internal static PakInventorySnapshot Build(string directory, Release[] releases, IEnumerable<ManagedPak> ownedRecords,
         IEnumerable<ManagedPak> pendingRecords, PakInventory? inventory, IReadOnlyDictionary<string, string?> hashes,
         IReadOnlyDictionary<string, AssetCollections>? scanned = null) {
         var lookup = new PakReleaseLookup(releases);

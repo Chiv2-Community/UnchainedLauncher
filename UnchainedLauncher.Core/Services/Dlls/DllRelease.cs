@@ -31,6 +31,8 @@ namespace UnchainedLauncher.Core.Services.Dlls {
 
         public void Validate() {
             Info?.Validate();
+            if (Info?.Version is { } metadataVersion && !string.Equals(metadataVersion, Version, StringComparison.Ordinal))
+                throw new InvalidDataException("Plugin metadata version does not match the release version.");
             if (Info?.RepoUrl != null && !Info.RepoUrl.Equals($"https://github.com/{Id}", StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("Plugin repository mismatch.");
             if (Tag != null && SemVersion.Parse(Tag, SemVersionStyles.AllowV).ToString() != Version)
@@ -63,6 +65,9 @@ namespace UnchainedLauncher.Core.Services.Dlls {
         [property: JsonPropertyName("$schema"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Schema = null) {
         [JsonIgnore]
         public IReadOnlyList<Dependency> RequiredMods => ModDependencies ?? Dependencies ?? [];
+
+        [JsonPropertyName("version"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? Version { get; init; }
 
         // A modern list, including an empty list, overrides deprecated dependencies.
         [JsonPropertyName("dependencies"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

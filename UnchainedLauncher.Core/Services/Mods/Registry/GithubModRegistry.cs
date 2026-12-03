@@ -9,11 +9,13 @@ using static LanguageExt.Prelude;
 namespace UnchainedLauncher.Core.Services.Mods.Registry {
     public class GithubModRegistry : JsonRegistry, IModRegistry {
         private static new readonly ILog Logger = LogManager.GetLogger(typeof(GithubModRegistry));
+        private static readonly HttpClient SizeClient = new() { Timeout = TimeSpan.FromSeconds(15) };
 
         public override string Name => $"Github mod registry at {Organization}/{RepoName}";
         public string Organization { get; set; }
         public string RepoName { get; set; }
         private readonly string _revisionPath = "refs/heads/main";
+        internal bool UsesDefaultRevision => _revisionPath == "refs/heads/main";
         public string RegistryBaseUrl => $"https://raw.githubusercontent.com/{Organization}/{RepoName}/{_revisionPath}";
         public string PackageDBBaseUrl => $"{RegistryBaseUrl}/package_db";
         public string DllDatabaseUrl => $"{RegistryBaseUrl}/dll_db";
@@ -44,7 +46,7 @@ namespace UnchainedLauncher.Core.Services.Mods.Registry {
 
         public override Task<GetAllModsResult> GetAllMods() {
             return Prelude
-                .TryAsync(HttpHelpers.GetStringContentsAsync(PackageDBPackageListUrl).Task)
+                .TryAsync(HttpHelpers.GetStringContentsAsync(PackageDBPackageListUrl))
                 .Select(RegistryUtils.ParseLineSeparatedPackageList)
                 .Select(packages => packages.Select(GetMod))
                 .Select(results => results.Partition())
@@ -58,7 +60,7 @@ namespace UnchainedLauncher.Core.Services.Mods.Registry {
 
         protected override EitherAsync<RegistryMetadataException, string> GetModMetadataString(ModIdentifier modIdentifier) {
             return Prelude
-                .TryAsync(HttpHelpers.GetStringContentsAsync($"{PackageDBBaseUrl}/packages/{modIdentifier.Org}/{modIdentifier.ModuleName}.json").Task)
+                .TryAsync(HttpHelpers.GetStringContentsAsync($"{PackageDBBaseUrl}/packages/{modIdentifier.Org}/{modIdentifier.ModuleName}.json"))
                 .ToEither()
                 .MapLeft(e => RegistryMetadataException.NotFound(modIdentifier, e));
         }
@@ -74,7 +76,7 @@ namespace UnchainedLauncher.Core.Services.Mods.Registry {
         private EitherAsync<ModPakStreamAcquisitionFailure, SizedStream> GetGithubPakStream(Release target) {
             var url = GetGithubPakDownloadUrl(target);
             var length = HttpHelpers.GetContentLengthAsync(url);
-            var streamDownloadTask = HttpHelpers.GetByteContentsAsync(url).Task;
+            var streamDownloadTask = HttpHelpers.GetByteContentsAsync(url);
             return
                 Prelude.TryAsync(length)
                     .Bind(length => Prelude.TryAsync(streamDownloadTask)
@@ -86,5 +88,15 @@ namespace UnchainedLauncher.Core.Services.Mods.Registry {
 
         private string GetGithubPakDownloadUrl(Release release) =>
             $"https://github.com/{release.Info.Organization}/{release.Info.RepoName}/releases/download/{release.Tag}/{release.PakFileName}";
+
+        public override async Task<long?> GetPakSize(Release release, CancellationToken cancellationToken = default) {
+            try {
+                using var request = new HttpRequestMessage(HttpMethod.Head, GetGithubPakDownloadUrl(release));
+                using var response = await SizeClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+                return response.IsSuccessStatusCode ? response.Content.Headers.ContentLength : null;
+            }
+            catch (HttpRequestException) { return null; }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { return null; }
+        }
     }
 }

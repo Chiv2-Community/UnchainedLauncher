@@ -10,14 +10,14 @@ namespace UnchainedLauncher.Core.Services.Mods {
     /// </summary>
     /// <param name="Coordinates">The coordinates identifying the specific release to install</param>
     /// <param name="Writer">A factory function that creates a FileWriter for the given output path</param>
-    public record ModInstallRequest(ReleaseCoordinates Coordinates, IPakDir.MakeFileWriter Writer);
+    public record ModInstallRequest(ReleaseCoordinates Coordinates, IPakDir.MakeFileWriter Writer, string? Hash = null);
 
     /// <summary>
     /// Represents a pak file that is managed by the PakDir system.
     /// </summary>
     /// <param name="Coordinates">The release coordinates identifying this pak</param>
     /// <param name="PakFileName">The filename of the pak file within the pak directory</param>
-    /// <param name="Priority">The load priority of this pak (lower values load first)</param>
+    /// <param name="Priority">The patch priority of this pak (higher values override lower values)</param>
     public record ManagedPak(ReleaseCoordinates Coordinates, string PakFileName, int Priority) {
         public override string ToString() => $"{Coordinates} @ {PakFileName} (priority {Priority})";
     }
@@ -26,17 +26,20 @@ namespace UnchainedLauncher.Core.Services.Mods {
     /// Manages the pak directory for Chivalry 2 mods, handling installation, signing, and cleanup of pak files.
     /// </summary>
     public interface IPakDir {
-        /// <summary>Reloads and snapshots managed pak ownership under the shared directory lock.</summary>
+        /// <summary>Snapshots managed pak ownership.</summary>
         Task<ManagedPak[]> GetManagedPaks();
 
+        /// <summary>Whether an owned or cached release has verified bytes available locally.</summary>
+        bool IsAvailableLocally(Release release) => false;
+
         /// <summary>Verifies existing release files and confirms ownership or file changes before installation.</summary>
-        /// <param name="resolvePlan">Resolves merged explicit and adopted roots under the inventory lock, before validation.</param>
+        /// <param name="resolvePlan">Resolves merged explicit and adopted roots before validation.</param>
         Task<bool> RecoverReleases(IReadOnlyList<Release> requested, IEnumerable<Release> known, IUserDialogueSpawner dialogue,
             ICollection<Release>? adopted = null, bool alwaysKeepUnmanagedPaks = false,
             Func<IReadOnlyList<Release>, IReadOnlyList<Release>>? resolvePlan = null);
 
         /// <summary>
-        /// A delegate that creates a FileWriter for writing pak data to the specified file path.
+        /// Creates a FileWriter for the specified path, transferring input-stream ownership to PakDir.
         /// </summary>
         /// <param name="filePath">The destination file path to write to</param>
         /// <returns>An async either containing the FileWriter on success, or an Error on failure</returns>
@@ -59,24 +62,17 @@ namespace UnchainedLauncher.Core.Services.Mods {
         IAsyncEnumerable<Either<Error, ManagedPak>> InstallModSet(IEnumerable<ModInstallRequest> installs, Option<AccumulatedMemoryProgress> progress);
 
         /// <summary>
-        /// Signs all managed pak files by copying the base signature file to create corresponding .sig files.
+        /// Signs non-vanilla pak files by copying the base signature file to create corresponding .sig files.
         /// This is required for the game to load modded pak files.
         /// </summary>
         /// <returns>Right(Unit) if all files were signed successfully, Left with errors otherwise</returns>
         Task<Either<IEnumerable<Error>, Unit>> SignAll();
 
         /// <summary>
-        /// Removes signature files for all managed pak files, effectively preventing them from loading.
+        /// Removes signature files for non-vanilla pak files, effectively preventing them from loading.
         /// </summary>
         /// <returns>Right(Unit) if all signature files were removed successfully, Left with errors otherwise</returns>
         Task<Either<IEnumerable<Error>, Unit>> UnSignAll();
-
-        /// <summary>
-        /// Deletes any .sig files that don't have a corresponding .pak file.
-        /// Useful for cleaning up after manual pak file deletions.
-        /// </summary>
-        /// <returns>Right(Unit) if cleanup succeeded, Left with errors otherwise</returns>
-        Task<Either<IEnumerable<Error>, Unit>> DeleteOrphanedSigs();
 
         /// <summary>
         /// Removes all mod pak and sig files from the directory, restoring it to a clean state.

@@ -57,20 +57,51 @@ namespace UnchainedLauncher.Core.Services.Processes {
 
         const uint PageReadwrite = 4;
 
-        private readonly DllManager _dllManager;
-
-        public DllInjector(DllManager dllManager) {
+        private readonly DllManager? _dllManager;
+        private readonly UnmanagedDllConsent? _unmanagedDlls;
+        public DllInjector(DllManager? dllManager = null, UnmanagedDllConsent? unmanagedDlls = null) {
             _dllManager = dllManager;
+            _unmanagedDlls = unmanagedDlls;
+        }
+
+        public IEnumerable<string> GetDllPaths(bool server = false) {
+            var files = OpenForInjection(server);
+            try { return files.Select(file => file.Path).ToArray(); }
+            finally { foreach (var file in files) file.Dispose(); }
+        }
+
+        private IReadOnlyList<ValidatedDll> OpenForInjection(bool server) {
+            var files = new List<ValidatedDll>();
+            try {
+                files.AddRange(_dllManager?.OpenForInjection(server) ?? []);
+                files.AddRange(_unmanagedDlls?.OpenForInjection() ?? []);
+                return files;
+            }
+            catch {
+                foreach (var file in files) file.Dispose();
+                throw;
+            }
         }
 
         public bool Inject(Process p) => Inject(p, server: false);
+
+        public IReadOnlyList<ProtonDll> GetProtonDlls(bool server = false) {
+            if (_dllManager == null && _unmanagedDlls == null)
+                throw new InvalidOperationException("No approved DLL selection.");
+            var files = OpenForInjection(server);
+            try {
+                return files.Select(file => new ProtonDll(file.Path, file.Size, file.Sha256)).ToArray();
+            }
+            finally { foreach (var file in files) file.Dispose(); }
+        }
 
         public bool Inject(Process p, bool server) {
             IReadOnlyList<ValidatedDll> files = Array.Empty<ValidatedDll>();
             var procHandle = IntPtr.Zero;
             var allocMemAddress = IntPtr.Zero;
             try {
-                files = _dllManager.OpenForInjection(server);
+                if (_dllManager == null && _unmanagedDlls == null) return false;
+                files = OpenForInjection(server);
                 var paths = files.Select(file => file.Path).ToArray();
 
                 if (paths.Length == 0) {

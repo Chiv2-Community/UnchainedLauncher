@@ -6,10 +6,8 @@ using static LanguageExt.Prelude;
 namespace UnchainedLauncher.Core.Services.Processes.Chivalry.LaunchPreparers {
 
     /// <summary>
-    /// Removes all non-vanilla sig files.
-    /// Ignores the input parameters, returning them unmodified.
+    /// Ensures pak signatures exist without deleting unrelated signatures.
     /// </summary>
-    /// <typeparam name="T"></typeparam>
     public class SigPreparer : IChivalry2LaunchPreparer<Unit> {
         public IPakDir PakDir { get; private set; }
         private readonly ILog _logger = LogManager.GetLogger(nameof(SigPreparer));
@@ -27,8 +25,7 @@ namespace UnchainedLauncher.Core.Services.Processes.Chivalry.LaunchPreparers {
         public async Task<Option<Unit>> PrepareLaunch(Unit input) {
             _logger.Info("Ensuring sigs are set up for all pak files.");
             var signed = await PakDir.SignAll();
-            var result = signed.IsRight ? await PakDir.DeleteOrphanedSigs() : signed;
-            return result.Match(
+            return signed.Match(
                     _ => Some(input),
                     errors => {
                         errors.ToList().ForEach(e => _logger.Error($"Failed to sign file: {e.Message}"));

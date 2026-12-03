@@ -22,7 +22,7 @@ namespace UnchainedLauncher.Core.Tests.Unit.Services.Server {
     [Collection("Home launch UI")]
     public class ServerSelectionMigrationTests(HomeLaunchUi ui) {
         private static BlueprintDto Blueprint(string name) => new($"{name}.uasset", "hash", $"/Game/{name}.{name}_C", null,
-            name, "1", null, null, null, false, false, true, false, false, true, false, false);
+            name, "1", null, null, null, false, false, true, false, false, true, false);
 
         private static Mod Mod(string name, params BlueprintDto[] blueprints) {
             var release = new Release("v1.0.0", "hash", "mod.pak", DateTime.UtcNow,
@@ -86,10 +86,50 @@ namespace UnchainedLauncher.Core.Tests.Unit.Services.Server {
         }
 
         [Fact]
-        public void OfflineV3UpgradeRefreshRestoresCatalogsAndSelectionsInPlace() {
+        public void IniEditsRoundTripWithoutPublishingGameFiles() {
             RunSta(() => {
+                var name = "IniOptions" + Guid.NewGuid().ToString("N");
+                var manager = new ModManager(Mock.Of<IModRegistry>(), Mock.Of<IPakDir>(), []);
+                var codec = Codec(manager);
+                var configurations = Decode(codec, $"[{{\"Name\":\"{name}\"}}]");
+                configurations[0].GameSession.MaxPlayers = 37;
+                var saved = codec.Serialize(configurations);
+                var restored = Decode(codec, saved);
+                Assert.Equal(37, restored[0].GameSession.MaxPlayers);
+                Assert.NotNull(restored[0].ToServerConfiguration().IniSettings);
+                Assert.False(Directory.Exists(UnchainedLauncher.Core.Utilities.FilePaths.Chiv2ConfigPath(name)));
+            });
+        }
+
+        [Fact]
+        public void ExternalIniEditsOverridePersistedGuiSnapshotsOnRestart() {
+            RunSta(() => {
+                var name = "IniExternal" + Guid.NewGuid().ToString("N");
+                var directory = UnchainedLauncher.Core.Utilities.FilePaths.Chiv2ConfigPath(name);
+                var manager = new ModManager(Mock.Of<IModRegistry>(), Mock.Of<IPakDir>(), []);
+                var codec = Codec(manager);
+                var configurations = Decode(codec, $"[{{\"Name\":\"{name}\"}}]");
+                configurations[0].GameSession.MaxPlayers = 37;
+                var saved = codec.Serialize(configurations);
+                try {
+                    Directory.CreateDirectory(directory);
+                    File.WriteAllText(Path.Combine(directory, "Game.ini"), "[/Script/Engine.GameSession]\nMaxPlayers=42\n");
+                    var restored = Decode(codec, saved);
+                    Assert.Equal(42, restored[0].GameSession.MaxPlayers);
+                    Assert.Contains("MaxPlayers=42", File.ReadAllText(Path.Combine(directory, "Game.ini")));
+                }
+                finally {
+                    if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
+                }
+            });
+        }
+
+        [Fact]
+        public Task OfflineV3UpgradeRefreshRestoresCatalogsAndSelectionsInPlace() {
+            return ui.RunAsync(async () => {
                 var pakDir = Path.Combine(Path.GetTempPath(), "offline-upgrade-" + Guid.NewGuid());
                 Directory.CreateDirectory(pakDir);
+                AvailableModsAndMapsService? catalog = null;
                 try {
                     File.WriteAllBytes(Path.Combine(pakDir, "ExampleMod.pak"), []);
                     var json = JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "TestData", "ModManagerV3.json"))
@@ -98,7 +138,11 @@ namespace UnchainedLauncher.Core.Tests.Unit.Services.Server {
                     var actor = Blueprint("UpgradeActor");
                     var map = new MapDto("TBL/Content/Maps/Upgrade.umap", "hash", null, null, null, "Upgrade", null, null, null, "FFA", null);
                     var mod = Mod("ExampleMod", actor);
-                    var release = mod.Releases.First() with { Tag = "v0.0.2", Manifest = new([], [actor], [map], [], []) };
+                    var release = mod.Releases.First() with {
+                        Tag = "v0.0.2",
+                        ReleaseHash = Convert.ToHexString(System.Security.Cryptography.SHA512.HashData([])),
+                        Manifest = new([], [actor], [map], [], [])
+                    };
                     mod = mod with { Releases = [release] };
                     var coordinates = ReleaseCoordinates.FromRelease(release);
                     var registry = new Mock<IModRegistry>();
@@ -113,10 +157,10 @@ namespace UnchainedLauncher.Core.Tests.Unit.Services.Server {
                     Assert.Single(installed);
 
                     // App startup awaits this refresh before constructing the catalog and saved servers.
-                    Assert.True(manager.UpdateModsList().GetAwaiter().GetResult().HasErrors);
+                    Assert.True((await manager.UpdateModsList()).HasErrors);
                     Assert.True(manager.NeedsMetadataRefresh);
                     var scan = new ModScanTabVM();
-                    var catalog = new AvailableModsAndMapsService(manager, scan);
+                    catalog = new AvailableModsAndMapsService(manager, scan);
                     var codec = new ServerConfigurationCodec(manager, scan, catalog);
                     var savedSelections = Fixture().Replace("v1.0.0", "v0.0.2");
                     var configs = Decode(codec, savedSelections);
@@ -132,7 +176,8 @@ namespace UnchainedLauncher.Core.Tests.Unit.Services.Server {
                     // Reconnect through the production refresh boundary, without a toggle, scan, or restart.
                     registry.Setup(r => r.GetAllMods()).ReturnsAsync(new GetAllModsResult([], [mod]));
                     for (var i = 0; i < 3; i++) {
-                        Assert.False(manager.UpdateModsList().GetAwaiter().GetResult().HasErrors);
+                        Assert.False((await manager.UpdateModsList()).HasErrors);
+                        await catalog.WaitForCatalogAsync();
                         Assert.False(manager.NeedsMetadataRefresh);
                         Assert.Same(actors, catalog.AvailableServerModBlueprints);
                         Assert.Same(maps, catalog.AvailableMaps);
@@ -147,13 +192,21 @@ namespace UnchainedLauncher.Core.Tests.Unit.Services.Server {
                     }
                     // The restored actor is available to deselect, and refresh does not reselect it.
                     configs[0].DisableServerBlueprintMod(actor);
-                    manager.UpdateModsList().GetAwaiter().GetResult();
+                    await manager.UpdateModsList();
+                    await catalog.WaitForCatalogAsync();
                     Assert.Empty(selected);
                     Assert.Equal(actor, Assert.Single(actors));
                     Assert.Contains(map, maps);
                     Assert.Single(SavedEntries(codec.Serialize(configs)).Where(e => e.TryGetProperty("Org", out _)));
                 }
-                finally { Directory.Delete(pakDir, recursive: true); }
+                finally {
+                    if (catalog != null) {
+                        await catalog.LocalModScan.RefreshAsync();
+                        await catalog.WaitForCatalogAsync();
+                        catalog.Dispose();
+                    }
+                    Directory.Delete(pakDir, recursive: true);
+                }
             });
         }
 

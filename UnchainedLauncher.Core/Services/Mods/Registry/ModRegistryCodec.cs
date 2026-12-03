@@ -8,12 +8,14 @@ namespace UnchainedLauncher.Core.Services.Mods.Registry {
 
         public ModRegistryCodec() : base(ToJsonType, ToClassType) { }
 
-        public static IModRegistry ToClassType(ModRegistryMetadata metadata) =>
+        public static IModRegistry ToClassType(ModRegistryMetadata metadata) => ToClassType(metadata, path => path);
+
+        public static IModRegistry ToClassType(ModRegistryMetadata metadata, Func<string, string> resolveLocalPath) =>
             metadata switch {
-                LocalModRegistryMetadata m => new LocalModRegistry(m.PakReleaseDir),
+                LocalModRegistryMetadata m => new LocalModRegistry(resolveLocalPath(m.PakReleaseDir)),
                 GithubModRegistryMetadata { BaseUrl: not null } m => new GithubModRegistry(m.BaseUrl),
                 GithubModRegistryMetadata { Org: not null, RepoName: not null } m => new GithubModRegistry(m.Org, m.RepoName),
-                AggregateModRegistryMetadata m => new AggregateModRegistry(m.Registries.Select(ToClassType).ToArray()),
+                AggregateModRegistryMetadata m => new AggregateModRegistry(m.Registries.Select(r => ToClassType(r, resolveLocalPath)).ToArray()),
 
                 _ => throw new ArgumentOutOfRangeException(nameof(metadata), metadata,
                     $"Attempt to initialize unknown IModRegistry implementation: {metadata}")
@@ -22,6 +24,7 @@ namespace UnchainedLauncher.Core.Services.Mods.Registry {
         public static ModRegistryMetadata ToJsonType(IModRegistry registry) =>
             registry switch {
                 LocalModRegistry d => new LocalModRegistryMetadata(d.RegistryPath),
+                GithubModRegistry d when d.UsesDefaultRevision => new GithubModRegistryMetadata(d.Organization, d.RepoName),
                 GithubModRegistry d => new GithubModRegistryMetadata(BaseUrl: d.RegistryBaseUrl),
                 AggregateModRegistry d => new AggregateModRegistryMetadata(d.ModRegistries.Select(ToJsonType).ToArray()),
 

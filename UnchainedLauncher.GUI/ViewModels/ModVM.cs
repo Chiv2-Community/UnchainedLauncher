@@ -49,7 +49,7 @@ namespace UnchainedLauncher.GUI.ViewModels {
                 var depenencies =
                     (SelectedRelease ?? Mod.LatestRelease)
                         .ToList()
-                        .Bind(r => ModManager.GetAllDependenciesForRelease(r));
+                         .Bind(r => ModManager.PreviewPakDependencies(r));
 
                 var depMessage =
                     !depenencies.Any()
@@ -82,13 +82,13 @@ namespace UnchainedLauncher.GUI.ViewModels {
             ((EnabledRelease ?? Mod.LatestRelease.FirstOrDefault())?.Info.EffectivePluginDependencies.Count ?? 0) > 0 ||
             (SelectedRelease ?? Mod.LatestRelease)
                 .ToList()
-                .Bind(r => ModManager.GetAllDependenciesForRelease(r))
+                .Bind(r => ModManager.PreviewPakDependencies(r))
                 .Any();
 
         public List<Release> Dependencies =>
             (SelectedRelease ?? Mod.LatestRelease)
                 .ToList()
-                .Bind(r => ModManager.GetAllDependenciesForRelease(r))
+                .Bind(r => ModManager.PreviewPakDependencies(r))
                 .ToList();
 
         public List<Dependency> PluginDependencies =>

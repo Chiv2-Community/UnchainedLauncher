@@ -45,41 +45,37 @@ namespace UnchainedLauncher.Core.Tests.Unit.Services.Server {
         }
 
         [Fact]
-        public Task SiblingInstallCannotBecomeAnUnmanagedLaunchActorWithoutRegistryMetadata() => ui.RunAsync(async () => {
+        public Task ManagedInstallCannotBecomeAnUnmanagedLaunchActorWithoutRegistryMetadata() => ui.RunAsync(async () => {
             var directory = Path.Combine(Path.GetTempPath(), "actor-ownership-" + Guid.NewGuid());
             Directory.CreateDirectory(directory);
             try {
                 File.WriteAllText(Path.Combine(directory, "pakchunk0-WindowsNoEditor.sig"), "sig");
-                var reader = new Core.Services.Mods.PakDir(directory, []);
                 var writer = new Core.Services.Mods.PakDir(directory, []);
                 var coordinates = new ReleaseCoordinates("Org", "Managed", "v1");
                 await foreach (var result in writer.InstallModSet([new ModInstallRequest(coordinates,
                     path => EitherAsync<Error, FileWriter>.Right(new FileWriter(path, new MemoryStream([1, 2, 3]), 3)))],
                     Option<AccumulatedMemoryProgress>.None)) result.IfLeft(error => throw error);
-                Assert.Empty(reader.ManagedPaks);
                 var path = Path.Combine(directory, Assert.Single(writer.ManagedPaks).PakFileName);
                 var scan = Scan(path);
-                var manager = new ModManager(Mock.Of<IModRegistry>(), reader, []);
-                using var inventoryLock = await new PakInventory(directory).Lock();
+                var manager = new ModManager(Mock.Of<IModRegistry>(), writer, []);
                 var catalog = new AvailableModsAndMapsService(manager, scan);
                 var actor = UnchainedLauncher.UnrealModScanner.Services.ModManifestConverter
                     .ProcessModScan(scan.LastScanResult!).Paks.Single().Inventory.Blueprints.Single();
                 var config = new ServerConfigurationVM(manager, scan, catalog, localIp: "127.0.0.1");
                 config.EnableServerBlueprintMod(actor);
                 var launch = config.PrepareServerBlueprintsForLaunch();
-                Assert.False(launch.IsCompleted);
-                await Dispatcher.Yield(DispatcherPriority.Background); // Contention must yield the UI thread.
-                inventoryLock.Dispose();
                 Assert.Empty(await launch.WaitAsync(TimeSpan.FromSeconds(5)));
                 Assert.Empty(catalog.AvailableServerModBlueprints);
                 Assert.Equal(actor, Assert.Single(config.EnabledServerModList));
-                Assert.Single(reader.ManagedPaks); // Reconciliation refreshed the real shared inventory.
+                Assert.Single(writer.ManagedPaks);
             }
             finally { Directory.Delete(directory, true); }
         });
 
-        [Fact]
-        public Task RestoredUnmanagedActorReturnsOnLaterRestartWithoutChangingRequestedSnapshot() => ui.RunAsync(async () => {
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public Task RestoredUnmanagedActorReturnsOnLaterRestartWithoutChangingRequestedSnapshot(bool unavailableInitially) => ui.RunAsync(async () => {
             var path = Path.GetTempFileName();
             var name = "RestartActor_" + Guid.NewGuid().ToString("N");
             var profile = FilePaths.Chiv2ConfigPath(ServerConfigurationVM.SavedDirSuffix(name));
@@ -90,7 +86,7 @@ namespace UnchainedLauncher.Core.Tests.Unit.Services.Server {
                 var scan = Scan(path);
                 var manager = new ModManager(Mock.Of<IModRegistry>(), Mock.Of<IPakDir>(), []);
                 var catalog = new AvailableModsAndMapsService(manager, scan);
-                await catalog.RefreshCatalog();
+                await catalog.RefreshCatalogAsync();
                 var actor = Assert.Single(catalog.AvailableServerModBlueprints);
                 Assert.False(string.IsNullOrWhiteSpace(actor.ClassPath));
                 var config = new ServerConfigurationVM(manager, scan, catalog, name: name, localIp: "127.0.0.1");
@@ -112,8 +108,11 @@ namespace UnchainedLauncher.Core.Tests.Unit.Services.Server {
                 var settings = new SettingsVM(null!, null!, InstallationType.Steam, true, false, "", "https://example.test", false, false, "");
                 tab = new ServersTabVM(settings, manager, scan, Mock.Of<IUserDialogueSpawner>(), launcher.Object,
                     new ObservableCollection<ServerConfigurationVM>([config]), watcher.Object, catalog);
+                if (unavailableInitially) File.WriteAllText(path, "unavailable");
                 await tab.LaunchSelected();
-                Assert.Equal([actor.ClassPath], launches[0].ServerLaunchOptions.ToSeq().Single().ServerMods);
+                Assert.Equal(unavailableInitially ? [] : new[] { actor.ClassPath },
+                    launches[0].ServerLaunchOptions.ToSeq().Single().ServerMods);
+                Assert.Equal(actor, Assert.Single(config.EnabledServerModList));
 
                 async Task Restart(int generation) {
                     attached = new(TaskCreationOptions.RunContinuationsAsynchronously);

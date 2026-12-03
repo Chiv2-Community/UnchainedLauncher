@@ -4,34 +4,8 @@ using log4net;
 using UnchainedLauncher.Core.Extensions;
 using UnchainedLauncher.Core.JsonModels.ModMetadata;
 using UnchainedLauncher.Core.Services.Mods.Registry;
-using UnchainedLauncher.Core.Utilities;
 
 namespace UnchainedLauncher.Core.Services.Mods {
-
-    // TODO: Alot of these paths are old/duplicated elsewhere.
-    //       Remove paths not in use, and figure out which paths we'll need again soon.
-    internal static class CoreMods {
-        public const string GithubBaseURL = "https://github.com";
-
-        public const string EnabledModsCacheDir = $"{FilePaths.ModCachePath}\\enabled_mods";
-        public const string ModsCachePackageDBDir = $"{FilePaths.ModCachePath}\\package_db";
-        public const string ModsCachePackageDBPackagesDir = $"{ModsCachePackageDBDir}\\packages";
-        public const string ModsCachePackageDBListPath = $"{ModsCachePackageDBDir}\\mod_list_index.txt";
-
-        public const string AssetLoaderPluginPath = $"{FilePaths.PluginDir}\\C2AssetLoaderPlugin.dll";
-        public const string ServerPluginPath = $"{FilePaths.PluginDir}\\C2ServerPlugin.dll";
-        public const string BrowserPluginPath = $"{FilePaths.PluginDir}\\C2BrowserPlugin.dll";
-
-        //public const string AssetLoaderPluginURL = $"{GithubBaseURL}/Chiv2-Community/C2AssetLoaderPlugin/releases/latest/download/C2AssetLoaderPlugin.dll";
-        //public const string ServerPluginURL = $"{GithubBaseURL}/Chiv2-Community/C2ServerPlugin/releases/latest/download/C2ServerPlugin.dll";
-        //public const string BrowserPluginURL = $"{GithubBaseURL}/Chiv2-Community/C2BrowserPlugin/releases/latest/download/C2BrowserPlugin.dll";
-
-        public const string UnchainedPluginPath = $"{FilePaths.PluginDir}\\UnchainedPlugin.dll";
-        public const string UnchainedPluginURL = $"{GithubBaseURL}/Chiv2-Community/UnchainedPlugin/releases/latest/download/UnchainedPlugin.dll";
-
-        public const string PackageDBBaseUrl = "https://raw.githubusercontent.com/Chiv2-Community/C2ModRegistry/main/package_db";
-        public const string PackageDBPackageListUrl = $"{PackageDBBaseUrl}/mod_list_index.txt";
-    }
 
     public class ModManager : IModManager {
         private static readonly ILog Logger = LogManager.GetLogger(nameof(ModManager));
@@ -91,38 +65,11 @@ namespace UnchainedLauncher.Core.Services.Mods {
             return true;
         }
 
-        public bool EnableMod(ModIdentifier modId) {
-            return
-                this.GetLatestRelease(modId)
-                    .Match(
-                      Some: release => {
-                          var releaseCoords = ReleaseCoordinates.FromRelease(release);
-                          if (_enabledModReleases.Contains(releaseCoords)) return false;
+        public bool EnableMod(ModIdentifier modId) =>
+            this.GetLatestRelease(modId).Match(release => EnableModRelease(ReleaseCoordinates.FromRelease(release)), () => false);
 
-                          var otherVersion = this.GetCurrentlyEnabledReleaseForMod(modId);
-                          otherVersion.IfSome(other => _enabledModReleases.Remove(ReleaseCoordinates.FromRelease(other)));
-
-                          _enabledModReleases.Add(releaseCoords);
-
-                          ModEnabled?.Invoke(release, otherVersion.Map(x => x.Tag).SingleOrDefault());
-                          return true;
-                      },
-                      None: () => false
-                    );
-        }
-
-        public bool DisableMod(ModIdentifier modId) {
-            var maybeReleaseToDisable = this.GetCurrentlyEnabledReleaseForMod(modId);
-            if (maybeReleaseToDisable.IsNone) return false;
-
-            var releaseToDisable = maybeReleaseToDisable.ValueUnsafe();
-            var releaseToDisableCoords = ReleaseCoordinates.FromRelease(releaseToDisable);
-
-            _enabledModReleases.Remove(releaseToDisableCoords);
-
-            ModDisabled?.Invoke(releaseToDisable);
-            return true;
-        }
+        public bool DisableMod(ModIdentifier modId) =>
+            this.GetCurrentlyEnabledReleaseForMod(modId).Match(release => DisableModRelease(ReleaseCoordinates.FromRelease(release)), () => false);
 
 
         public async Task<GetAllModsResult> UpdateModsList() {
@@ -149,18 +96,6 @@ namespace UnchainedLauncher.Core.Services.Mods {
             MetadataRefreshed?.Invoke(this, EventArgs.Empty);
 
             return result;
-        }
-
-
-        private bool ReleaseExists(ReleaseCoordinates release) {
-            var releaseExists =
-                _mods
-                    .Find(release.Matches)?// Find the mod that matches these coords
-                    .Releases
-                    .Exists(release.Matches) // Find the release that matches these coords 
-                ?? false; // default to false if nothing was found
-
-            return releaseExists;
         }
     }
 }

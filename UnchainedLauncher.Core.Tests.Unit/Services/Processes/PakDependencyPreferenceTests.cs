@@ -154,7 +154,7 @@ public class PakDependencyPreferenceTests(HomeLaunchUi ui) {
         Assert.False(leafCard.IsEnabled);
         Assert.True(parentCard.IsEnabled);
         Assert.DoesNotContain(leaf.Manifest.Maps.Single(), catalog.AvailableMaps);
-        Assert.Equal([ReleaseCoordinates.FromRelease(parent)], manager.GetEnabledAndDependencies(false));
+        Assert.Equal([parent], manager.PreviewEnabledPakReleases(false));
 
         libraryCard.EnableOrDisableCommand.Execute(null);
         Assert.Equal("Disable", libraryCard.ButtonText);
@@ -195,7 +195,8 @@ public class PakDependencyPreferenceTests(HomeLaunchUi ui) {
             var dialogue = new Mock<IUserDialogueSpawner>(MockBehavior.Strict);
             dialogue.Setup(d => d.DisplayProgress(It.IsAny<MemoryProgress>())).Returns(() => { });
             var options = new LaunchOptions([], "", "", false, false, Prelude.None, Prelude.None);
-            Assert.True((await new Chivalry2ModsInstaller(manager, dialogue.Object, settings).PrepareLaunch(options)).IsSome);
+            Assert.True((await new Chivalry2ModsInstaller(manager, dialogue.Object)
+                .PrepareLaunch(LaunchInputs.WithPakSettings(options, settings))).IsSome);
             var managed = await paks.GetManagedPaks();
             Assert.Equal(automatic || libraryExplicit ? 2 : 1, managed.Count());
             Assert.Equal(automatic || libraryExplicit, managed.Any(pak => pak.Coordinates == ReleaseCoordinates.FromRelease(library)));

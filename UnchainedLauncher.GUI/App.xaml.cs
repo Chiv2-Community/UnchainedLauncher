@@ -1,6 +1,7 @@
 using LanguageExt;
 using log4net;
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
@@ -9,7 +10,6 @@ using System.Net.Http;
 using System.Reflection;
 using System.Threading.Tasks;
 using System.Windows;
-using UnchainedLauncher.Core.Extensions;
 using UnchainedLauncher.Core.Services;
 using UnchainedLauncher.Core.Services.Dlls;
 using UnchainedLauncher.Core.Services.Installer;
@@ -37,10 +37,31 @@ namespace UnchainedLauncher.GUI {
     /// </summary>
     public partial class App : Application {
         private static readonly ILog _log = LogManager.GetLogger(typeof(App));
+        private bool _unsafeLoadAllDlls;
+        private string[] _launchArguments = [];
+        // Retain until process termination, including all late shutdown saves. Never dispose on exit.
+        private static InstallationInstanceGuard? _installationGuard;
+        private readonly List<Action> _preferenceSaves = new();
+
+        private void SavePreferences() {
+            foreach (var save in _preferenceSaves) save();
+        }
+
+        private void RegisterPreferenceSave(Action save) {
+            _preferenceSaves.Add(save);
+            RegisterExitHandler(save);
+        }
 
         protected override async void OnStartup(StartupEventArgs e) {
+            if (!InstallationStartup.TryAcquire(out _installationGuard, out var error)) {
+                MessageBox.Show(error, "Unchained Launcher", MessageBoxButton.OK, MessageBoxImage.Warning);
+                Shutdown(1);
+                return;
+            }
+
             try {
                 base.OnStartup(e);
+                (_unsafeLoadAllDlls, _launchArguments) = UnsafeDllLoading.ParseGuiArguments(e.Args);
 
                 AppDomain.CurrentDomain.UnhandledException +=
                     (sender, args) => {
@@ -78,7 +99,7 @@ namespace UnchainedLauncher.GUI {
 
 
                 var installationFinder = new Chivalry2InstallationFinder();
-                var installer = new UnchainedLauncherInstaller(Shutdown);
+                var installer = new UnchainedLauncherInstaller(Shutdown, currentInstallation: _installationGuard);
 
                 // figure out if we need to install by checking our current working directory
                 var currentDirectory = new DirectoryInfo(Directory.GetCurrentDirectory());
@@ -139,14 +160,26 @@ namespace UnchainedLauncher.GUI {
             var registryWindowService = new RegistryWindowService();
 
             var modRegistry = InitializeModRegistry(FilePaths.RegistryConfigPath);
-            var modManager = InitializeModManager(FilePaths.ModManagerConfigPath, modRegistry);
+            ModManager modManager;
+            try {
+                modManager = InitializeModManager(FilePaths.ModManagerConfigPath, modRegistry);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) {
+                _log.Error("Could not load or migrate mod ownership.", ex);
+                userDialogueSpawner.DisplayMessage($"Could not load or migrate mod ownership. Files were preserved; resolve the evidence or file permissions before retrying.\n{ex.Message}");
+                Shutdown();
+                return null;
+            }
+            RegisterSaveToFileOnExit(modRegistry, ModRegistryCodec.Instance, FilePaths.RegistryConfigPath);
             var registryWindowViewModel = new RegistryWindowVM(modRegistry, registryWindowService);
             var settingsViewModel = InitializeSettingsViewModel(installationFinder, installer, launcherReleaseLocator, registryWindowViewModel, registryWindowService, modManager, userDialogueSpawner);
+            var assets = new ProfileAssetPaths(ProfileAssetPaths.SharedSuffix);
             var dllManager = new DllManager(
-                Path.Combine(Directory.GetCurrentDirectory(), FilePaths.PluginDir),
-                FilePaths.DllManagerConfigPath, new HttpClient(), () => modManager.GetEnabledAndDependencyReleases(settingsViewModel.AutomaticallyDownloadPakDependencies).ToArray(),
+                FilePaths.PluginDir,
+                FilePaths.DllManagerConfigPath, new HttpClient(), () => LaunchDependencies.SelectedPaks(modManager),
                 () => modRegistry.ModRegistries.OfType<GithubModRegistry>()
-                    .Select(registry => registry.DllDatabaseUrl).ToArray());
+                    .Select(registry => registry.DllDatabaseUrl).ToArray(), assets.DllCache,
+                () => !settingsViewModel.AutomaticallyDownloadPakDependencies);
 
             var dllManagerViewModel = new DllManagerVM(dllManager, settingsViewModel, userDialogueSpawner);
             await dllManagerViewModel.RefreshCommand.ExecuteAsync(null);
@@ -168,32 +201,39 @@ namespace UnchainedLauncher.GUI {
                 new ProcessLauncher(Path.Combine(Directory.GetCurrentDirectory(), FilePaths.GameBinPath));
 #endif
 
-            var noSigLaunchPreparer = NoSigPreparer.Create(modManager.PakDir, userDialogueSpawner);
-            var sigLaunchPreparer = SigPreparer.Create(modManager.PakDir, userDialogueSpawner);
+            var noSigLaunchPreparer = NoSigPreparer.CreateForInstallation(Directory.GetCurrentDirectory(), userDialogueSpawner);
+            IChivalry2LaunchPreparer<LaunchOptions> checkpoint = new SavePreferencesPreparer(SavePreferences, userDialogueSpawner);
+            var prepareSavedPaks = checkpoint.AndThen(new SavedPaksPreparer(modManager.PakDir, userDialogueSpawner));
 
-            IChivalry2LaunchPreparer<LaunchOptions> pluginInstaller = new DllLaunchPreparer(dllManager, userDialogueSpawner);
-
-            IChivalry2LaunchPreparer<LaunchOptions> modInstaller = new Chivalry2ModsInstaller(
-                modManager, userDialogueSpawner, settingsViewModel
-            );
+            var unmanagedDlls = new UnmanagedDllConsent(FilePaths.PluginDir, _unsafeLoadAllDlls,
+                userDialogueSpawner, dllManager);
+            IChivalry2LaunchPreparer<LaunchOptions> modInstaller =
+                Chivalry2LaunchPreparer.Create<LaunchOptions>(async options => {
+                    try {
+                        return LanguageExt.Prelude.Some(await LaunchInputs.FromSavedAsync(modManager, dllManager,
+                            settingsViewModel, userDialogueSpawner, options));
+                    }
+                    catch (Exception ex) {
+                        userDialogueSpawner.DisplayMessage($"Mod preparation failed: {ex.Message}");
+                        return LanguageExt.Option<LaunchOptions>.None;
+                    }
+                }).AndThen(new Chivalry2ModsInstaller(modManager, userDialogueSpawner, dllManager, unmanagedDlls));
 
             var vanillaLauncher = new Chivalry2Launcher(
-                noSigLaunchPreparer.IgnoreOptions<LaunchOptions>(),
+                prepareSavedPaks.AndThen(noSigLaunchPreparer.IgnoreOptions<LaunchOptions>()),
                 officialProcessLauncher,
                 Directory.GetCurrentDirectory()
             );
 
             var unchainedLauncher = new UnchainedChivalry2Launcher(
-                pluginInstaller
-                    .AndThen(modInstaller)
-                    .Sub(sigLaunchPreparer),
+                prepareSavedPaks.AndThen(modInstaller).AndThen(new Chivalry2IniPreparer(userDialogueSpawner)),
                 unchainedProcessLauncher,
                 Directory.GetCurrentDirectory(),
 #if DEBUG_FAKECHIVALRYLAUNCH
                 // don't shove dlls into processes that don't need them and cause crashes
                 new NullInjector(true)
 #else
-                new DllInjector(dllManager)
+                new DllInjector(dllManager, unmanagedDlls)
 #endif
             );
 
@@ -225,9 +265,11 @@ namespace UnchainedLauncher.GUI {
                 return null;
             }
 
-            var modScanTab = new ModScanTabVM();
+            var modScanTab = new ModScanTabVM { DefaultPakDirectory = Path.GetFullPath(FilePaths.PakDir) };
             var helpVM = new HelpVM(settingsViewModel, installer, launcherReleaseLocator, modManager.PakDir, userDialogueSpawner, Shutdown);
             var availableModsAndMaps = new AvailableModsAndMapsService(modManager, modScanTab, settingsViewModel);
+            availableModsAndMaps.StartWatchingLocalPaks();
+            Exit += (_, _) => availableModsAndMaps.Dispose();
 
             var serverConfigurationVMs =
                 InitializeServerConfigurations(FilePaths.ServerConfigurationsFilePath, modManager, modScanTab, availableModsAndMaps);
@@ -262,8 +304,7 @@ namespace UnchainedLauncher.GUI {
             RegistryWindowVM registryWindowViewModel, RegistryWindowService registryWindowService, ModManager modManager,
             MessageBoxSpawner userDialogueSpawner) {
             var cliArgs = string.Join(" ",
-                Environment.GetCommandLineArgs()
-                    .Skip(1)
+                _launchArguments
                     .ToList()
                     .Select(ArgumentEscaper.Escape)
             );
@@ -306,23 +347,14 @@ namespace UnchainedLauncher.GUI {
             // another AggregateModRegistry, so no worries there.
             var registry = new AggregateModRegistry(loadedResult);
 
-            RegisterSaveToFileOnExit(registry, ModRegistryCodec.Instance, jsonPath);
             return registry;
         }
 
         private ModManager InitializeModManager(string jsonPath, IModRegistry registry) {
-            Func<ModManager> initializeDefaultModManager = () =>
-                new ModManager(
-                    registry,
-                    new PakDir(FilePaths.PakDir, Enumerable.Empty<ManagedPak>()),
-                    Enumerable.Empty<ReleaseCoordinates>()
-                );
-
-            var codec = new ModManagerCodec(registry);
-            var modManager = InitializeFromFileWithCodec(codec, jsonPath, initializeDefaultModManager);
-
-            RegisterSaveToFileOnExit(modManager, codec, jsonPath);
-            return modManager;
+            var (manager, persistence) = LegacyOwnershipMigration.Load(jsonPath, registry,
+                ex => MessageBox.Show($"Could not save mod selection. Retry before exiting.\n{ex.Message}"));
+            RegisterPreferenceSave(persistence.Save);
+            return manager;
         }
 
         private ObservableCollection<ServerConfigurationVM> InitializeServerConfigurations(string jsonPath,
@@ -334,7 +366,6 @@ namespace UnchainedLauncher.GUI {
             var serverConfigurations = InitializeFromFileWithCodec(codec, jsonPath, initializeDefault);
 
             RegisterSaveToFileOnExit(serverConfigurations, codec, jsonPath);
-            Exit += (_, _) => serverConfigurations.ForEach(x => x.SaveINI());
 
             return serverConfigurations;
         }
@@ -380,17 +411,7 @@ namespace UnchainedLauncher.GUI {
         }
 
         private void RegisterSaveToFileOnExit<T>(T t, ICodec<T> codec, string filePath) {
-            RegisterExitHandler(() => {
-                try {
-                    _log.Info($"Saving {typeof(T).Name} to {filePath} using {codec.GetType().Name}({codec})...");
-                    codec.SerializeFile(filePath, t);
-                }
-                catch (Exception ex) {
-                    _log.Error(
-                        $"Failed to save configuration for {typeof(T).Name} to {filePath} using {codec.GetType().Name}({codec}).",
-                        ex);
-                }
-            });
+            RegisterPreferenceSave(() => codec.SerializeFile(filePath, t));
         }
 
         /// <summary>

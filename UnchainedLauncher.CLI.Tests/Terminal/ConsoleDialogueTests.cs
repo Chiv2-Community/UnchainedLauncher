@@ -96,15 +96,15 @@ public class ConsoleDialogueTests {
                     root.FullName, [], new ConsoleDialogue(new StringReader(input), TextWriter.Null, () => interactive),
                     Task.FromResult, CancellationToken.None);
             Assert.False(await Prepare("Keep", false));
-            Assert.True(await Prepare("Ignore"));
+            Assert.True(await Prepare("i"));
             Assert.False(File.Exists(sig));
-            Assert.True(await Prepare("Keep"));
+            Assert.True(await Prepare("K"));
             Assert.Equal("template", File.ReadAllText(sig));
             File.Delete(sig);
             Assert.True(await Prepare("", false));
             Assert.Equal("template", File.ReadAllText(sig));
             File.WriteAllText(pak, "edited");
-            Assert.False(await Prepare("Cancel"));
+            Assert.False(await Prepare("C"));
             File.WriteAllText(sig, "existing");
             Assert.True(await Prepare("Ignore"));
             Assert.Equal("existing", File.ReadAllText(sig));

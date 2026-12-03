@@ -37,14 +37,17 @@ public sealed class ConsoleDialogue : IUserDialogueSpawner {
     private UserDialogueChoice RecoverFiles(string title, string message, IEnumerable<DependencyUpdate> updates, string alternative) {
         var installation = alternative == "Ignore";
         DisplayMessage($"{title}: {message}");
+        DisplayMessage("----------------------------------------");
+        _output.WriteLine();
         DisplayMessage(installation ? "Affected files in the installation Paks directory:" :
             "Affected files in the command-selected profile's Paks directory (filenames relative to that directory):");
         foreach (var update in updates)
             DisplayMessage($"  {update.Name} | version: {update.LatestVersion} | {update.Reason}"
                 + (string.IsNullOrEmpty(update.ReleaseUrl) ? "" : $" | {update.ReleaseUrl}"));
+        _output.WriteLine();
         if (installation) {
-            DisplayMessage("Keep: remember these filenames and bytes and create missing signatures.");
-            DisplayMessage("Ignore: skip signing these files this launch. Existing signatures stay in place; signed files may still load.");
+            DisplayMessage("[K]eep: remember these filenames and bytes and create missing signatures.");
+            DisplayMessage("[I]gnore: skip signing these files this launch. Existing signatures stay in place; signed files may still load.");
         }
         else {
             DisplayMessage("Keep: remember approval for these bytes. Unrequested files remain unmanaged;"
@@ -52,7 +55,8 @@ public sealed class ConsoleDialogue : IUserDialogueSpawner {
         DisplayMessage("Adopted files may later be replaced or removed to match this command's requested mods; Keep does not add CLI --mod selections.");
             DisplayMessage("Remove: authorize deletion of the listed pak files and their matching .sig files.");
         }
-        DisplayMessage("Cancel: stop preparation without authorizing recovery.");
+        DisplayMessage((installation ? "[C]ancel" : "Cancel") + ": stop preparation without authorizing recovery.");
+        _output.WriteLine();
         if (!_isInteractive()) {
             DisplayMessage("Recovery cancelled; no recovery was authorized. Rerun the same launch command with the same profile"
                 + " (--saved-dir-suffix, if supplied) in an interactive terminal, without redirecting stdin, stdout or stderr,"
@@ -60,7 +64,7 @@ public sealed class ConsoleDialogue : IUserDialogueSpawner {
             return UserDialogueChoice.Cancel;
         }
         while (true) {
-            _output.Write($"Choose Keep / {alternative} / Cancel: ");
+            _output.Write(installation ? "[K]eep, [I]gnore, [C]ancel: " : "Choose Keep / Remove / Cancel: ");
             _output.Flush();
             var answer = _input.ReadLine();
             if (answer == null) {
@@ -68,9 +72,12 @@ public sealed class ConsoleDialogue : IUserDialogueSpawner {
                 return UserDialogueChoice.Cancel;
             }
             switch (answer.Trim().ToLowerInvariant()) {
+                case "k" when installation:
                 case "keep": return UserDialogueChoice.Yes;
                 case "remove" when !installation:
+                case "i" when installation:
                 case "ignore" when installation: return UserDialogueChoice.No;
+                case "c" when installation:
                 case "cancel": return UserDialogueChoice.Cancel;
                 default: DisplayMessage($"Enter Keep, {alternative} or Cancel. No default choice."); break;
             }

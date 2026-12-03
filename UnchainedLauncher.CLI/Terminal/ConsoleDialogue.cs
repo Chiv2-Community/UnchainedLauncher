@@ -64,7 +64,7 @@ public sealed class ConsoleDialogue : IUserDialogueSpawner {
             return UserDialogueChoice.Cancel;
         }
         while (true) {
-            _output.Write(installation ? "[K]eep, [I]gnore, [C]ancel: " : "Choose Keep / Remove / Cancel: ");
+            _output.Write(installation ? "[K]eep/[I]gnore/[C]ancel: " : "Choose Keep / Remove / Cancel: ");
             _output.Flush();
             var answer = _input.ReadLine();
             if (answer == null) {

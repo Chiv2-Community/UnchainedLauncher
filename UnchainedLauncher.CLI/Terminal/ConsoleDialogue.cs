@@ -46,8 +46,8 @@ public sealed class ConsoleDialogue : IUserDialogueSpawner {
                 + (string.IsNullOrEmpty(update.ReleaseUrl) ? "" : $" | {update.ReleaseUrl}"));
         _output.WriteLine();
         if (installation) {
-            DisplayMessage("[K]eep: remember these filenames and bytes and create missing signatures.");
-            DisplayMessage("[I]gnore: skip signing these files this launch. Existing signatures stay in place; signed files may still load.");
+            DisplayMessage("[K]eep: Keep track of these paks and create .sig files for them.");
+            DisplayMessage("[I]gnore: Leave these files unmanaged and launch the game.");
         }
         else {
             DisplayMessage("Keep: remember approval for these bytes. Unrequested files remain unmanaged;"
@@ -55,7 +55,7 @@ public sealed class ConsoleDialogue : IUserDialogueSpawner {
         DisplayMessage("Adopted files may later be replaced or removed to match this command's requested mods; Keep does not add CLI --mod selections.");
             DisplayMessage("Remove: authorize deletion of the listed pak files and their matching .sig files.");
         }
-        DisplayMessage((installation ? "[C]ancel" : "Cancel") + ": stop preparation without authorizing recovery.");
+        DisplayMessage((installation ? "[C]ancel" : "Cancel") + ": Stop the launch and exit");
         _output.WriteLine();
         if (!_isInteractive()) {
             DisplayMessage("Recovery cancelled; no recovery was authorized. Rerun the same launch command with the same profile"

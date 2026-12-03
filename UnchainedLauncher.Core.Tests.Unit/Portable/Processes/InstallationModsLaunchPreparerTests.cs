@@ -1,8 +1,6 @@
 using LanguageExt;
 using Moq;
 using System.Net;
-using System.Security.Cryptography;
-using System.Text.Json;
 using UnchainedLauncher.Core.JsonModels.ModMetadata;
 using UnchainedLauncher.Core.Services;
 using UnchainedLauncher.Core.Services.Dlls;
@@ -10,6 +8,7 @@ using UnchainedLauncher.Core.Services.Mods;
 using UnchainedLauncher.Core.Services.Mods.Registry;
 using UnchainedLauncher.Core.Services.Processes.Chivalry;
 using UnchainedLauncher.Core.Services.Processes.Chivalry.LaunchPreparers;
+using UnchainedLauncher.Core.Tests.Unit.Portable.Dlls;
 using UnchainedLauncher.Core.Utilities;
 
 namespace UnchainedLauncher.Core.Tests.Unit.Portable.Processes;
@@ -85,8 +84,7 @@ public sealed class InstallationModsLaunchPreparerTests : IDisposable {
         var assets = new ProfileAssetPaths(suffix ?? "unchained", _root);
         using var profileLease = assets.AcquireLease();
         var plugins = Path.GetFullPath(Path.Combine(_root, FilePaths.PluginDir));
-        var release = new DllRelease("Chiv2-Community", "UnchainedPlugin", "1.0.0",
-            "https://example.test/plugin.dll", Convert.ToHexString(SHA256.HashData([1, 2, 3])).ToLowerInvariant(), 3);
+        var release = DllTestData.Release(DllManager.DefaultPluginId);
         var handler = new GatedDllHandler(release, outcome);
         using var http = new HttpClient(handler);
         DllManager dll = null!;
@@ -138,11 +136,11 @@ public sealed class InstallationModsLaunchPreparerTests : IDisposable {
         public TaskCompletionSource Finish { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) {
             if (request.RequestUri!.AbsolutePath.EndsWith("/plugin_list_index.txt"))
-                return new HttpResponseMessage(HttpStatusCode.NotFound) { RequestMessage = request };
-            if (request.RequestUri.AbsolutePath.EndsWith("/index.json"))
+                return new HttpResponseMessage(HttpStatusCode.OK) { RequestMessage = request, Content = new StringContent(release.Id) };
+            if (request.RequestUri.AbsolutePath == $"/dll_db/packages/{release.Id}.json")
                 return new HttpResponseMessage(HttpStatusCode.OK) {
                     RequestMessage = request,
-                    Content = new StringContent(JsonSerializer.Serialize(new[] { release }))
+                    Content = new StringContent(DllTestData.SerializePackage(release))
                 };
             Entered.SetResult();
             await Finish.Task.WaitAsync(cancellationToken);

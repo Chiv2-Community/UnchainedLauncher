@@ -3,7 +3,6 @@ using Moq;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.Json;
 using UnchainedLauncher.Core.JsonModels.ModMetadata;
 using UnchainedLauncher.Core.Services;
 using UnchainedLauncher.Core.Services.Dlls;
@@ -202,11 +201,11 @@ public sealed class SharedLaunchPreparationTests {
     private sealed class CatalogAndDownloadHandler(IReadOnlyList<DllRelease> catalog, Action beforeDownload, bool corruptDll) : HttpMessageHandler {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) {
             if (request.RequestUri!.AbsolutePath.EndsWith("/plugin_list_index.txt"))
-                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound) { RequestMessage = request });
-            if (request.RequestUri.AbsolutePath.EndsWith("/index.json"))
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { RequestMessage = request, Content = new StringContent(string.Join("\n", catalog.Select(release => release.Id))) });
+            if (catalog.FirstOrDefault(release => request.RequestUri.AbsolutePath == $"/dll_db/packages/{release.Id}.json") is { } package)
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) {
                     RequestMessage = request,
-                    Content = new StringContent(JsonSerializer.Serialize(catalog), Encoding.UTF8, "application/json")
+                    Content = new StringContent(SerializePackage(package), Encoding.UTF8, "application/json")
                 });
             beforeDownload();
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) {

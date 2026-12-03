@@ -1,7 +1,6 @@
 using System.Text.Json;
 using UnchainedLauncher.Core.Services.Dlls;
 using UnchainedLauncher.GUI.ViewModels;
-using Xunit;
 
 namespace UnchainedLauncher.GUI.Tests.Unit {
     public sealed class DllManagerVMTests {
@@ -10,7 +9,7 @@ namespace UnchainedLauncher.GUI.Tests.Unit {
             var directory = Path.Combine(Path.GetTempPath(), "plugin-expansion-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(directory);
             try {
-                var handler = new MutableIndexHandler { Json = JsonSerializer.Serialize(new[] { Release("Alpha"), Release("Beta") }) };
+                var handler = new PackageRegistryFixture { Releases = [Release("Alpha"), Release("Beta")] };
                 using var http = new HttpClient(handler);
                 var manager = new DllManager(Path.Combine(directory, "Plugins"), Path.Combine(directory, "state.json"), http);
                 var vm = new DllManagerVM(manager);
@@ -31,7 +30,7 @@ namespace UnchainedLauncher.GUI.Tests.Unit {
                 Assert.All(vm.Plugins, plugin => Assert.True(plugin.IsExpanded));
                 vm.Plugins.Single(plugin => plugin.RepositoryName == "Alpha").IsExpanded = false;
                 vm.SelectedSortMode = ModSortMode.Alphabetical;
-                handler.Json = JsonSerializer.Serialize(new[] { Release("Alpha", "2.0.0"), Release("Beta") });
+                handler.Releases = [Release("Alpha", "2.0.0"), Release("Beta")];
                 await vm.Refresh();
                 Assert.False(vm.Plugins.Single(plugin => plugin.RepositoryName == "Alpha").IsExpanded);
                 Assert.True(vm.Plugins.Single(plugin => plugin.RepositoryName == "Beta").IsExpanded);
@@ -47,7 +46,7 @@ namespace UnchainedLauncher.GUI.Tests.Unit {
             var directory = Path.Combine(Environment.GetEnvironmentVariable("TMPDIR") ?? (OperatingSystem.IsLinux() ? "/tmp/opencode" : Path.GetTempPath()), "removed-version-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(directory);
             try {
-                var handler = new MutableIndexHandler { Json = JsonSerializer.Serialize(new[] { Release("Plugin") }) };
+                var handler = new PackageRegistryFixture { Releases = [Release("Plugin")] };
                 using var http = new HttpClient(handler);
                 var state = Path.Combine(directory, "state.json");
                 File.WriteAllText(state, "{}");
@@ -55,7 +54,7 @@ namespace UnchainedLauncher.GUI.Tests.Unit {
                 var vm = new DllManagerVM(manager);
                 await vm.Refresh();
                 manager.SetEnabled(Assert.Single(manager.Releases), true);
-                handler.Json = JsonSerializer.Serialize(new[] { Release("Plugin", "2.0.0") });
+                handler.Releases = [Release("Plugin", "2.0.0")];
                 await vm.Refresh();
                 var plugin = Assert.Single(vm.Plugins);
                 Assert.True(plugin.IsUnavailable);
@@ -150,7 +149,7 @@ namespace UnchainedLauncher.GUI.Tests.Unit {
                 var versions = new[] { "1.9.0", "1.0.0-RC1", "1.10.0", "1.0.0-rc0", "1.0.0-RC2", "1.0.0", "1.0.0-rc.2", "1.0.0-rc.10" };
                 var releases = versions.Select(version => new DllRelease("Chiv2-Community", "UnchainedPlugin", version,
                     "https://example.com/UnchainedPlugin.dll", new string('a', 64), 1)).ToArray();
-                using var http = new HttpClient(new IndexHandler(JsonSerializer.Serialize(releases)));
+                using var http = new HttpClient(new PackageRegistryFixture { Releases = releases });
                 var manager = new DllManager(Path.Combine(directory, "Plugins"), Path.Combine(directory, "state.json"), http);
                 var vm = new DllManagerVM(manager);
                 await vm.Refresh();
@@ -192,9 +191,11 @@ namespace UnchainedLauncher.GUI.Tests.Unit {
                     "https://example.com/" + name + ".dll", new string('a', 64), 1);
                 var releases = new[] { Release("Org", "Plugin", "1.0.0"), Release("Org", "Plugin", "2.0.0"),
                     Release("OtherOrg", "Plugin", "1.0.0"), Release("Org", "OnlyRC", "1.0.0-RC1") };
-                releases[1] = releases[1] with { Info = new PluginInfo("Display name", "Description", ["Author"], [],
-                    "https://example.com/icon.png", ["https://example.com/screenshot.png"]) };
-                using var http = new HttpClient(new IndexHandler(JsonSerializer.Serialize(releases)));
+                releases[1] = releases[1] with {
+                    Info = new PluginInfo("Display name", "Description", ["Author"], [],
+                    "https://example.com/icon.png", ["https://example.com/screenshot.png"])
+                };
+                using var http = new HttpClient(new PackageRegistryFixture { Releases = releases });
                 var state = Path.Combine(directory, "state.json");
                 File.WriteAllText(state, "{}"); // Do not request the default plugin.
                 var manager = new DllManager(Path.Combine(directory, "Plugins"), state, http);
@@ -304,7 +305,7 @@ namespace UnchainedLauncher.GUI.Tests.Unit {
             try {
                 var releases = new[] { "1.0.0", "2.0.0-RC1" }.Select(version => new DllRelease("Chiv2-Community", "UnchainedPlugin", version,
                     "https://example.com/UnchainedPlugin.dll", new string('a', 64), 1)).ToArray();
-                using var http = new HttpClient(new IndexHandler(JsonSerializer.Serialize(releases)));
+                using var http = new HttpClient(new PackageRegistryFixture { Releases = releases });
                 var manager = new DllManager(Path.Combine(directory, "Plugins"), Path.Combine(directory, "state.json"), http);
                 var settings = new PluginSettings { EnablePluginAutomaticUpdates = false, AllowUnstablePluginReleases = true };
                 var vm = new DllManagerVM(manager, settings);
@@ -374,26 +375,13 @@ namespace UnchainedLauncher.GUI.Tests.Unit {
             Assert.Contains(tab.Descendants(xaml + "Button"), element => (string?)element.Attribute("Command") == "{Binding OpenGithubReleaseCommand}");
         }
 
-        private sealed class MutableIndexHandler : HttpMessageHandler {
-            public string Json { get; set; } = "[]";
-            public bool Fail { get; set; }
-            public List<string> Requests { get; } = [];
-            protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) {
-                Requests.Add(request.RequestUri!.AbsoluteUri);
-                if (Fail) throw new HttpRequestException("Offline fixture");
-                return Task.FromResult(new HttpResponseMessage(request.RequestUri.AbsoluteUri == DllManager.DefaultPackageListUrl
-                    ? System.Net.HttpStatusCode.NotFound : System.Net.HttpStatusCode.OK) { RequestMessage = request, Content = new StringContent(Json) });
-            }
-        }
 
         [Fact]
         public async Task PluginLinksOpenRepositoryAndOriginalDisplayedTagWithoutChangingSelection() {
             var directory = Path.Combine(Environment.GetEnvironmentVariable("TMPDIR") ?? (OperatingSystem.IsLinux() ? "/tmp/opencode" : Path.GetTempPath()), "plugin-links-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(directory);
             try {
-                var handler = new MutableIndexHandler { Json = JsonSerializer.Serialize(new[] {
-                    Release("Plugin"), Release("Plugin", "2.0.0-RC1+build.abc")
-                }) };
+                var handler = new PackageRegistryFixture { Releases = [Release("Plugin"), Release("Plugin", "2.0.0-RC1+build.abc")] };
                 using var http = new HttpClient(handler);
                 var state = Path.Combine(directory, "state.json");
                 File.WriteAllText(state, "{}");
@@ -436,11 +424,11 @@ namespace UnchainedLauncher.GUI.Tests.Unit {
             var directory = Path.Combine(Environment.GetEnvironmentVariable("TMPDIR") ?? (OperatingSystem.IsLinux() ? "/tmp/opencode" : Path.GetTempPath()), "plugin-sort-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(directory);
             try {
-                var handler = new MutableIndexHandler { Json = JsonSerializer.Serialize(new[] {
-                    Release("Alpha", date: "2020-01-01T00:00:00Z"), Release("Alpha", "2.0.0", "2026-04-01T00:00:00Z"),
+                var handler = new PackageRegistryFixture {
+                    Releases = [Release("Alpha", date: "2020-01-01T00:00:00Z"), Release("Alpha", "2.0.0", "2026-04-01T00:00:00Z"),
                     Release("Beta", date: "2025-01-01T00:00:00Z"), Release("Beta", "2.0.0", "2026-02-01T00:00:00Z"),
-                    Release("Gamma", date: "2024-01-01T00:00:00Z"), Release("OnlyRC", "1.0.0-RC1")
-                }) };
+                    Release("Gamma", date: "2024-01-01T00:00:00Z"), Release("OnlyRC", "1.0.0-RC1")]
+                };
                 using var http = new HttpClient(handler);
                 var state = Path.Combine(directory, "state.json");
                 File.WriteAllText(state, "{}");
@@ -492,9 +480,7 @@ namespace UnchainedLauncher.GUI.Tests.Unit {
             var directory = Path.Combine(Environment.GetEnvironmentVariable("TMPDIR") ?? (OperatingSystem.IsLinux() ? "/tmp/opencode" : Path.GetTempPath()), "plugin-update-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(directory);
             try {
-                var handler = new MutableIndexHandler { Json = JsonSerializer.Serialize(new[] {
-                    Release("UnchainedPlugin"), Release("ServerPlugin", target: "server"), Release("DisabledPlugin")
-                }) };
+                var handler = new PackageRegistryFixture { Releases = [Release("UnchainedPlugin"), Release("ServerPlugin", target: "server"), Release("DisabledPlugin")] };
                 using var http = new HttpClient(handler);
                 var manager = new DllManager(Path.Combine(directory, "Plugins"), Path.Combine(directory, "state.json"), http);
                 var dialogue = new RecordingDialogue(approve);
@@ -502,11 +488,9 @@ namespace UnchainedLauncher.GUI.Tests.Unit {
                 var vm = new DllManagerVM(manager, settings, dialogue);
                 await vm.Refresh();
                 manager.SetEnabled(manager.Releases.Single(release => release.Name == "ServerPlugin"), true);
-                handler.Json = JsonSerializer.Serialize(new[] {
-                    Release("UnchainedPlugin"), Release("UnchainedPlugin", "2.0.0+build.abc"), Release("UnchainedPlugin", "3.0.0-RC1+build.abc"),
+                handler.Releases = [Release("UnchainedPlugin"), Release("UnchainedPlugin", "2.0.0+build.abc"), Release("UnchainedPlugin", "3.0.0-RC1+build.abc"),
                     Release("ServerPlugin", target: "server"), Release("ServerPlugin", "2.0.0", target: "server"),
-                    Release("DisabledPlugin"), Release("DisabledPlugin", "2.0.0")
-                });
+                    Release("DisabledPlugin"), Release("DisabledPlugin", "2.0.0")];
                 await vm.UpdatePlugins();
                 Assert.Equal(2, dialogue.Updates.Count);
                 var newest = unstable ? "3.0.0-RC1+build.abc" : "2.0.0+build.abc";
@@ -531,10 +515,5 @@ namespace UnchainedLauncher.GUI.Tests.Unit {
             finally { Directory.Delete(directory, true); }
         }
 
-        private sealed class IndexHandler(string json) : HttpMessageHandler {
-            protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-                Task.FromResult(new HttpResponseMessage(request.RequestUri!.AbsoluteUri == DllManager.DefaultPackageListUrl
-                    ? System.Net.HttpStatusCode.NotFound : System.Net.HttpStatusCode.OK) { RequestMessage = request, Content = new StringContent(json) });
-        }
     }
 }

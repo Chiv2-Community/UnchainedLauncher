@@ -12,7 +12,7 @@ use windows::{
         Foundation::*,
         Security::SECURITY_ATTRIBUTES,
         System::{
-            Com::CoTaskMemFree, Console::*, Diagnostics::Debug::WriteProcessMemory, JobObjects::*,
+            Com::CoTaskMemFree, Diagnostics::Debug::WriteProcessMemory, JobObjects::*,
             LibraryLoader::*, Memory::*, Pipes::CreatePipe, Threading::*,
         },
         UI::Shell::{FOLDERID_LocalAppData, SHGetKnownFolderPath, KF_FLAG_DEFAULT},
@@ -52,14 +52,16 @@ struct Stdio {
 }
 
 impl Stdio {
-    unsafe fn new() -> Result<Self> {
-        fn duplicate(kind: STD_HANDLE) -> Result<Handle> {
+    unsafe fn new(directory: &Path) -> Result<Self> {
+        fn pipe(path: &Path) -> Result<Handle> {
+            use std::os::windows::io::AsRawHandle;
+            let file = fs::OpenOptions::new().write(true).open(path)?;
             unsafe {
                 let mut handle = HANDLE::default();
                 let process = GetCurrentProcess();
                 DuplicateHandle(
                     process,
-                    GetStdHandle(kind)?,
+                    HANDLE(file.as_raw_handle() as isize),
                     process,
                     &mut handle,
                     0,
@@ -80,8 +82,8 @@ impl Stdio {
         drop(Handle(write)); // Captured stdin is EOF, never the TUI keyboard.
         Ok(Self {
             input,
-            output: duplicate(STD_OUTPUT_HANDLE)?,
-            error: duplicate(STD_ERROR_HANDLE)?,
+            output: pipe(&directory.join("stdout"))?,
+            error: pipe(&directory.join("stderr"))?,
         })
     }
 }
@@ -228,41 +230,24 @@ pub(super) fn launch(request: &Request, directory: &Path) -> Result<u32> {
     let mut command = wide(&format!("\"{}\" {}", request.executable, request.arguments))?;
     unsafe {
         let job = Handle(CreateJobObjectW(None, None)?);
-        let stdio = if request.server {
-            Some(Stdio::new()?)
-        } else {
-            None
-        };
-        let handles = stdio
-            .as_ref()
-            .map(|io| [io.input.0, io.output.0, io.error.0]);
-        let mut attributes = handles
-            .as_ref()
-            .map(|handles| Attributes::new(handles))
-            .transpose()?;
+        let stdio = Stdio::new(directory)?;
+        let handles = [stdio.input.0, stdio.output.0, stdio.error.0];
+        let mut attributes = Attributes::new(&handles)?;
         let mut startup = STARTUPINFOEXW::default();
-        startup.StartupInfo.cb = size_of::<STARTUPINFOW>() as u32;
-        if let (Some(io), Some(attributes)) = (&stdio, &mut attributes) {
-            startup.StartupInfo.cb = size_of::<STARTUPINFOEXW>() as u32;
-            startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
-            startup.StartupInfo.hStdInput = io.input.0;
-            startup.StartupInfo.hStdOutput = io.output.0;
-            startup.StartupInfo.hStdError = io.error.0;
-            startup.lpAttributeList = attributes.pointer();
-        }
+        startup.StartupInfo.cb = size_of::<STARTUPINFOEXW>() as u32;
+        startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+        startup.StartupInfo.hStdInput = stdio.input.0;
+        startup.StartupInfo.hStdOutput = stdio.output.0;
+        startup.StartupInfo.hStdError = stdio.error.0;
+        startup.lpAttributeList = attributes.pointer();
         let mut native = PROCESS_INFORMATION::default();
         CreateProcessW(
             PCWSTR(executable.as_ptr()),
             PWSTR(command.as_mut_ptr()),
             None,
             None,
-            request.server,
-            CREATE_SUSPENDED
-                | if request.server {
-                    CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT
-                } else {
-                    PROCESS_CREATION_FLAGS(0)
-                },
+            true,
+            CREATE_SUSPENDED | CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT,
             None,
             PCWSTR(working_directory.as_ptr()),
             &startup.StartupInfo,
@@ -291,9 +276,6 @@ pub(super) fn launch(request: &Request, directory: &Path) -> Result<u32> {
                     let mut code = 0;
                     GetExitCodeProcess(game.process.0, &mut code)?;
                     game.finished = true;
-                    if request.server {
-                        fs::write(directory.join("exit-code"), code.to_string())?;
-                    }
                     return Ok(code);
                 }
                 WAIT_TIMEOUT => {}

@@ -57,7 +57,10 @@ internal abstract class LaunchVerb : RegistryVerb {
         var server = this as ServerVerb;
         var suffix = SavedDirSuffix ?? (server == null ? ProfileAssetPaths.SharedSuffix : "UnchainedCLI");
         // Server argument rendering waits for the profile's native or Wine logging path.
-        var args = server == null ? string.Join(" ", new[] { "TBL" }.Concat(gameArgs.Select(ArgumentEscaper.Escape))) : "";
+        var clientArgs = new List<string> { "TBL" };
+        if (!gameArgs.Any(arg => arg is "--attach-stdio" or "-attach-stdio")) clientArgs.Add("--attach-stdio");
+        if (!gameArgs.Any(arg => arg is "--no-spawn-console" or "-no-spawn-console")) clientArgs.Add("--no-spawn-console");
+        var args = server == null ? string.Join(" ", clientArgs.Concat(gameArgs.Select(ArgumentEscaper.Escape))) : "";
         var core = new LaunchOptions(mods, Some(backend), args, CheckForDependencyUpdates: !NoPluginUpdate,
             AllowUnstablePlugin, Some(suffix), Optional(server?.BuildServerOptions())) {
             EnabledDlls = Dlls.Select(ParseCoordinates).ToArray()
@@ -65,7 +68,7 @@ internal abstract class LaunchVerb : RegistryVerb {
         var host = new SharedLaunchOptions(Path.GetFullPath(GamePath, directory), platform,
             new ProtonConfiguration(Absolute(ProtonPath), Absolute(CompatDataPath), Absolute(SteamPath), Absolute(HelperPath)),
             new RegistryOptions(Registries, directory), UnsafeLoadAllDlls, core, gameArgs);
-        return server == null ? new ClientOptions(host) : new ServerOptions(host, server.NoSpawnConsole);
+        return server == null ? new ClientOptions(host) : new ServerOptions(host);
     }
 
     private static ReleaseCoordinates ParseCoordinates(string value) {

@@ -21,6 +21,7 @@ internal static class ProtonGameLauncher {
         Process? supervisor = null;
         var pulseStop = new CancellationTokenSource();
         Task pulse = Task.CompletedTask;
+        ProtonOutputPipe? stdout = null, stderr = null;
         ServerOutput? streams = null;
         try {
             var files = new List<ProtonDll>();
@@ -42,24 +43,17 @@ internal static class ProtonGameLauncher {
                 UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite
             })) await JsonSerializer.SerializeAsync(stream, request, cancellationToken: token);
             await File.WriteAllTextAsync(heartbeat, "", token);
-            // The Steam.exe wrapper used by `run` discards inherited output handles (detached clients).
-            // `runinprefix` keeps the native pipes connected to the helper for raw server output.
-            var info = runtime.StartInfo([server ? "runinprefix" : "run", runtime.HelperPath, "launch",
+            stdout = new(Path.Combine(directory, "stdout"));
+            stderr = new(Path.Combine(directory, "stderr"));
+            // Proton configures DXVK/VKD3D for game launches, not for runinprefix tools.
+            var info = runtime.StartInfo(["run", runtime.HelperPath, "launch",
                 await runtime.WinePathAsync(requestPath, true, token)]);
             info.WorkingDirectory = options.Shared.Chivalry2Path;
             info.Environment["UNCHAINED_LAUNCH_ID"] = id;
-            var redirect = server && (output != null || error != null);
-            info.RedirectStandardOutput = info.RedirectStandardError = redirect;
-            if (!server) {
-                // A detached client must not keep the invoking pipeline open. No shell interpolation.
-                info.ArgumentList.Insert(0, info.FileName);
-                info.ArgumentList.Insert(0, "sh");
-                info.ArgumentList.Insert(0, "exec \"$@\" >/dev/null 2>&1");
-                info.ArgumentList.Insert(0, "-c");
-                info.FileName = "/bin/sh";
-            }
+            info.Environment["STEAM_COMPAT_INSTALL_PATH"] = options.Shared.Chivalry2Path;
+            info.RedirectStandardOutput = info.RedirectStandardError = false;
             supervisor = Process.Start(info) ?? throw new InvalidOperationException("Could not start Proton.");
-            if (redirect) streams = new ServerOutput(supervisor.StandardOutput.BaseStream, supervisor.StandardError.BaseStream, output, error);
+            streams = new ServerOutput(stdout.Reader, stderr.Reader, output, error);
             if (server) pulse = PulseAsync();
             using var startup = CancellationTokenSource.CreateLinkedTokenSource(token);
             startup.CancelAfter(TimeSpan.FromMinutes(3));
@@ -72,13 +66,8 @@ internal static class ProtonGameLauncher {
                 await Task.Delay(100, startup.Token);
             }
             startup.Token.ThrowIfCancellationRequested();
-            if (game == null && !(server && File.Exists(resultPath))) throw new InvalidOperationException("Proton game startup or DLL injection failed.");
+            if (game == null && !File.Exists(resultPath)) throw new InvalidOperationException($"Proton exited with status {supervisor.ExitCode} before reporting a game exit code; exiting.");
             var owned = supervisor;
-            if (!server) {
-                // The helper owns its private request files until the detached game exits.
-                pulseStop.Dispose();
-                return new LaunchedGame(owned, game);
-            }
             var launched = new LaunchedGame(owned, game, async () => {
                 RequestStop(stopFile);
                 try { await owned.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10)); }
@@ -93,7 +82,7 @@ internal static class ProtonGameLauncher {
             async Task FinishAsync() {
                 try {
                     await owned.WaitForExitAsync();
-                    if (streams != null) await streams.FinishAsync();
+                    await DrainAsync();
                     // Unix process status alone truncates the Windows DWORD to eight bits.
                     if (File.Exists(resultPath)) launched.GameExitCode = unchecked((int)uint.Parse(await File.ReadAllTextAsync(resultPath)));
                 }
@@ -122,12 +111,20 @@ internal static class ProtonGameLauncher {
                     await supervisor.WaitForExitAsync();
                 }
             }
-            try { if (streams != null) await streams.FinishAsync(); }
+            try { await DrainAsync(); }
             finally { await CleanupAsync(); supervisor?.Dispose(); }
             throw;
         }
 
+        async Task DrainAsync() {
+            stdout?.CloseWriter();
+            stderr?.CloseWriter();
+            if (streams != null) await streams.FinishAsync();
+        }
+
         async Task CleanupAsync() {
+            stdout?.Dispose();
+            stderr?.Dispose();
             pulseStop.Cancel();
             await pulse;
             pulseStop.Dispose();

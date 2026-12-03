@@ -60,6 +60,19 @@ fn verified_files(dlls: &[Dll]) -> Result<Vec<File>> {
 
 struct Cleanup(PathBuf);
 
+#[cfg(any(windows, test))]
+fn launch_with_retry(
+    server: bool,
+    mut launch: impl FnMut() -> Result<u32>,
+    prepare_retry: impl FnOnce() -> Result<bool>,
+) -> Result<u32> {
+    let code = launch()?;
+    if !server && code as i32 == -67 && prepare_retry()? {
+        return launch();
+    }
+    Ok(code)
+}
+
 impl Drop for Cleanup {
     fn drop(&mut self) {
         let _ = fs::remove_file(&self.0);
@@ -90,7 +103,25 @@ fn run() -> Result<u32> {
     let request: Request = serde_json::from_slice(&fs::read(path)?)?;
     fs::remove_file(path)?;
     let _files = verified_files(&request.dlls)?;
-    windows::launch(&request, path.parent().ok_or("Missing request directory")?)
+    let directory = path.parent().ok_or("Missing request directory")?;
+    let code = launch_with_retry(
+        request.server,
+        || windows::launch(&request, directory),
+        || {
+            fs::remove_file(directory.join("ready"))?;
+            let retry = !directory.join("stop").try_exists()?;
+            if retry {
+                use std::io::Write;
+                let mut stderr = OpenOptions::new()
+                    .write(true)
+                    .open(directory.join("stderr"))?;
+                writeln!(stderr, "Client exited with code -67; restarting once.")?;
+            }
+            Ok(retry)
+        },
+    )?;
+    fs::write(directory.join("exit-code"), code.to_string())?;
+    Ok(code)
 }
 
 fn main() {
@@ -105,6 +136,38 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn retries_only_the_exact_client_exit_once() {
+        let patch_failure = (-67_i32) as u32;
+        for (server, first, allow, second, attempts) in [
+            (false, patch_failure, true, 0, 2),
+            (false, patch_failure, true, patch_failure, 2),
+            (false, patch_failure, false, 0, 1),
+            (false, 189, true, 0, 1), // Same low byte as -67.
+            (false, 0, true, 0, 1),
+            (true, patch_failure, true, 0, 1),
+        ] {
+            let mut calls = 0;
+            let code = launch_with_retry(
+                server,
+                || {
+                    calls += 1;
+                    Ok(if calls == 1 { first } else { second })
+                },
+                || Ok(allow),
+            )
+            .unwrap();
+            assert_eq!(calls, attempts);
+            assert_eq!(code, if attempts == 2 { second } else { first });
+        }
+        assert!(launch_with_retry(
+            false,
+            || Err("startup failed".into()),
+            || panic!("unexpected retry")
+        )
+        .is_err());
+    }
 
     #[test]
     fn reads_the_launchers_pascal_case_request() {

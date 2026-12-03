@@ -44,20 +44,16 @@ public static class Program {
     }
 
     internal static async Task<int> SuperviseAsync(CliLaunchOptions options, LaunchedGame process, CancellationTokenSource stop) {
-        if (options is ClientOptions) {
-            // Match the GUI's client lifecycle: launch the game, then leave it
-            // running independently. Only servers are owned by this console.
-            Console.Error.WriteLine($"Client launched (PID {process.Id}).");
-            return 0;
-        }
-        if (options is not ServerOptions) throw new ArgumentException("Expected a launch request.");
+        var role = options is ClientOptions ? "Client" : "Server";
+        Console.Error.WriteLine($"{role} launched (PID {process.Id}).");
         try {
             await process.WaitForExitAsync(stop.Token);
+            Console.Error.WriteLine($"{role} exited with code {process.ExitCode}; exiting.");
             return stop.IsCancellationRequested ? 0 : process.ExitCode;
         }
         catch (OperationCanceledException) when (stop.IsCancellationRequested) { return 0; }
         finally {
-            if (!process.HasExited) Console.Error.WriteLine("Stopping server...");
+            if (!process.HasExited) Console.Error.WriteLine($"Stopping {role.ToLowerInvariant()}...");
             await process.StopAsync();
         }
     }

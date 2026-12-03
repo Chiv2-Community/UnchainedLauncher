@@ -57,8 +57,9 @@ Response-file expansion is disabled.
   syntax applies to `--dll`, `--server-mod`, and `--add-registry`.
 - `--no-plugin-update` disables downloads; required registered DLLs must already
   be installed or cached. `--allow-unstable-plugin` permits prerelease updates.
-- The CLI detaches after launching a client. It owns a server until that server
-  exits or the CLI stops it.
+- The CLI stays attached for clients and servers. Game stdout and stderr go to
+  their respective streams; launch, retry and exit messages go to stderr. Press
+  Ctrl+C to stop the game. Proton clients retry once on game exit code `-67`.
 
 ### Linux and Proton
 
@@ -103,7 +104,7 @@ Servers attach stdout/stderr with `--attach-stdio`. The launcher generates
 profile-local `logging.yaml` for the plugin's log4rs protocol when missing.
 That logging file is not a launcher configuration. Existing logging edits and
 explicit forwarded `--log4rs-yaml` settings are preserved.
-`--no-spawn-console` suppresses the plugin console without disabling output.
+CLI clients and servers suppress the separate plugin console by default while retaining output.
 
 Server stdout streams directly to stdout, including when piped. Child stderr and launcher diagnostics go to stderr. Ctrl+C stops the owned server; a normal exit returns its exit code.
 

@@ -55,7 +55,7 @@ public sealed class ConsoleDialogue : IUserDialogueSpawner {
         else {
             DisplayMessage("Keep: remember approval for these bytes. Unrequested files remain unmanaged;"
             + " recognized releases in this command's resolved mod set can be adopted as managed files.");
-        DisplayMessage("Adopted files may later be replaced or removed to match this command's requested mods; Keep does not add CLI --mod selections.");
+            DisplayMessage("Adopted files may later be replaced or removed to match this command's requested mods; Keep does not add CLI --mod selections.");
             DisplayMessage("Remove: authorize deletion of the listed pak files and their matching .sig files.");
         }
         DisplayMessage((installation ? "[C]ancel" : "Cancel") + ": Stop the launch and exit");

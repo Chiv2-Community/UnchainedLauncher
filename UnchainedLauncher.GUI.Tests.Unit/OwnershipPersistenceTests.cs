@@ -48,6 +48,48 @@ public sealed class OwnershipPersistenceTests : IDisposable {
         path => new FileWriter(path, new MemoryStream([1, 2, 3]), 3), PayloadHash);
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task OldCliSavedInventoryMergesConfigBeforeInstallationTransferAndRetriesBackupFailure(bool failBackup) {
+        var source = Path.Combine(_root, "TBL", "Saved_Unchained", "Paks");
+        Directory.CreateDirectory(source);
+        var records = new[] { new ManagedPak(Coordinates("A"), "a.pak", 0), new ManagedPak(Coordinates("B"), "b.pak", 1) };
+        foreach (var record in records) {
+            File.WriteAllText(Path.Combine(source, record.PakFileName), record.PakFileName);
+            File.WriteAllText(Path.Combine(source, Path.ChangeExtension(record.PakFileName, ".sig")), "signed");
+        }
+        var inventory = Path.Combine(source, FilePaths.ManagedPakInventoryFileName);
+        File.WriteAllText(inventory, JsonHelpers.Serialize(new PakDirMetadata(source, [records[0]])));
+        Save(new ModManager(_registry, new PakDir(source, records), [Coordinates("B")]));
+        File.WriteAllText(Path.Combine(Paks, "unknown.pak"), "preserved");
+        var before = File.ReadAllBytes(Config);
+        var inventoryBefore = File.ReadAllBytes(inventory);
+        if (failBackup) {
+            File.WriteAllText(LegacyOwnershipMigration.BackupRoot(Config), "blocked");
+            Assert.ThrowsAny<IOException>(Startup);
+            Assert.Equal(before, File.ReadAllBytes(Config));
+            Assert.Equal(inventoryBefore, File.ReadAllBytes(inventory));
+            foreach (var record in records) Assert.True(File.Exists(Path.Combine(source, record.PakFileName)));
+            File.Delete(LegacyOwnershipMigration.BackupRoot(Config));
+        }
+        var manager = Startup();
+        Assert.Equal(Paks, manager.PakDir.DirPath);
+        Assert.Equal(records, ((PakDir)manager.PakDir).ManagedPaks);
+        Assert.Equal(records, ((PakDir)Reload().PakDir).ManagedPaks);
+        foreach (var record in records) {
+            Assert.False(File.Exists(Path.Combine(source, record.PakFileName)));
+            Assert.False(File.Exists(Path.Combine(source, Path.ChangeExtension(record.PakFileName, ".sig"))));
+            Assert.Equal(record.PakFileName, File.ReadAllText(Path.Combine(Paks, record.PakFileName)));
+            Assert.Equal("signed", File.ReadAllText(Path.Combine(Paks, Path.ChangeExtension(record.PakFileName, ".sig"))));
+        }
+        Assert.False(File.Exists(inventory));
+        Assert.Equal(records, ((PakDir)Startup().PakDir).ManagedPaks);
+        Assert.True((await manager.PakDir.Uninstall(Coordinates("B"))).IsRight);
+        Assert.Equal(records[0], Assert.Single(((PakDir)Startup().PakDir).ManagedPaks));
+        Assert.Equal("preserved", File.ReadAllText(Path.Combine(Paks, "unknown.pak")));
+    }
+
+    [Theory]
     [InlineData("Local#Team", "Mod", false)]
     [InlineData("LocalTeam", "Mod#1", false)]
     [InlineData("Local#Team", "Mod", true)]
@@ -418,7 +460,8 @@ public sealed class OwnershipPersistenceTests : IDisposable {
         Assert.Equal(bytes, File.ReadAllBytes(destination));
         var owned = Assert.Single(paks.ManagedPaks);
         Assert.Equal(owned, Assert.Single(((PakDir)Reload().PakDir).ManagedPaks));
-        var restarted = Startup();
+        var restarted = LegacyOwnershipMigration.LoadProfile(Config, _registry,
+            new PakDir(Paks, [], cachePath: cache), []).Manager;
         Assert.Equal(owned, Assert.Single(((PakDir)restarted.PakDir).ManagedPaks));
         await foreach (var result in restarted.PakDir.InstallModSet([], Prelude.None))
             Assert.True(result.IsRight);

@@ -287,5 +287,19 @@ public sealed class InstallationModsLaunchPreparerTests : IDisposable {
         AssertUnknown();
     }
 
+    [Fact]
+    public async Task VanillaUnsignsInstallationWithoutTouchingCliProfileOrPayloads() {
+        var profile = new ProfileAssetPaths("unchained", _root);
+        Directory.CreateDirectory(profile.Paks);
+        var unknown = Path.Combine(profile.Paks, "unknown.sig");
+        File.WriteAllText(unknown, "profile signature");
+        using var held = profile.AcquireLease();
+        Assert.True((await NoSigPreparer.CreateForInstallation(_root, _dialogue.Object)
+            .PrepareLaunch(LanguageExt.Unit.Default)).IsSome);
+        Assert.False(File.Exists(Path.Combine(Paks, "user.sig")));
+        Assert.Equal("unknown payload", File.ReadAllText(Path.Combine(Paks, "user.pak")));
+        Assert.Equal("profile signature", File.ReadAllText(unknown));
+    }
+
     public void Dispose() => Directory.Delete(_root, true);
 }

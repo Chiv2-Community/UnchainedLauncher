@@ -37,6 +37,8 @@ namespace UnchainedLauncher.GUI {
     /// </summary>
     public partial class App : Application {
         private static readonly ILog _log = LogManager.GetLogger(typeof(App));
+        private bool _unsafeLoadAllDlls;
+        private string[] _launchArguments = [];
         // Retain until process termination, including all late shutdown saves. Never dispose on exit.
         private static InstallationInstanceGuard? _installationGuard;
         private readonly List<Action> _preferenceSaves = new();
@@ -59,6 +61,7 @@ namespace UnchainedLauncher.GUI {
 
             try {
                 base.OnStartup(e);
+                (_unsafeLoadAllDlls, _launchArguments) = UnsafeDllLoading.ParseGuiArguments(e.Args);
 
                 AppDomain.CurrentDomain.UnhandledException +=
                     (sender, args) => {
@@ -198,10 +201,12 @@ namespace UnchainedLauncher.GUI {
                 new ProcessLauncher(Path.Combine(Directory.GetCurrentDirectory(), FilePaths.GameBinPath));
 #endif
 
-            var noSigLaunchPreparer = NoSigPreparer.Create(modManager.PakDir, userDialogueSpawner);
+            var noSigLaunchPreparer = NoSigPreparer.CreateForInstallation(Directory.GetCurrentDirectory(), userDialogueSpawner);
             IChivalry2LaunchPreparer<LaunchOptions> checkpoint = new SavePreferencesPreparer(SavePreferences, userDialogueSpawner);
             var prepareSavedPaks = checkpoint.AndThen(new SavedPaksPreparer(modManager.PakDir, userDialogueSpawner));
 
+            var unmanagedDlls = new UnmanagedDllConsent(FilePaths.PluginDir, _unsafeLoadAllDlls,
+                userDialogueSpawner, dllManager);
             IChivalry2LaunchPreparer<LaunchOptions> modInstaller =
                 Chivalry2LaunchPreparer.Create<LaunchOptions>(async options => {
                     try {
@@ -212,7 +217,7 @@ namespace UnchainedLauncher.GUI {
                         userDialogueSpawner.DisplayMessage($"Mod preparation failed: {ex.Message}");
                         return LanguageExt.Option<LaunchOptions>.None;
                     }
-                }).AndThen(new Chivalry2ModsInstaller(modManager, userDialogueSpawner, dllManager));
+                }).AndThen(new Chivalry2ModsInstaller(modManager, userDialogueSpawner, dllManager, unmanagedDlls));
 
             var vanillaLauncher = new Chivalry2Launcher(
                 prepareSavedPaks.AndThen(noSigLaunchPreparer.IgnoreOptions<LaunchOptions>()),
@@ -228,7 +233,7 @@ namespace UnchainedLauncher.GUI {
                 // don't shove dlls into processes that don't need them and cause crashes
                 new NullInjector(true)
 #else
-                new DllInjector(dllManager)
+                new DllInjector(dllManager, unmanagedDlls)
 #endif
             );
 
@@ -299,8 +304,7 @@ namespace UnchainedLauncher.GUI {
             RegistryWindowVM registryWindowViewModel, RegistryWindowService registryWindowService, ModManager modManager,
             MessageBoxSpawner userDialogueSpawner) {
             var cliArgs = string.Join(" ",
-                Environment.GetCommandLineArgs()
-                    .Skip(1)
+                _launchArguments
                     .ToList()
                     .Select(ArgumentEscaper.Escape)
             );

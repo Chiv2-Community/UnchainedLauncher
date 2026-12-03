@@ -34,11 +34,14 @@ public static class Program {
         using var stop = new CancellationTokenSource();
         ConsoleCancelEventHandler handler = (_, e) => { e.Cancel = true; stop.Cancel(); };
         Console.CancelKeyPress += handler;
-        try { return await command.RunAsync(stop); }
-        catch (OperationCanceledException) when (stop.IsCancellationRequested) { return 0; }
+        try {
+            var result = await command.RunAsync(stop);
+            return stop.IsCancellationRequested ? 130 : result;
+        }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested) { return 130; }
         catch (Exception ex) {
             Console.Error.WriteLine(ex.Message);
-            return 1;
+            return stop.IsCancellationRequested ? 130 : 1;
         }
         finally { Console.CancelKeyPress -= handler; }
     }

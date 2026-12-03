@@ -9,8 +9,11 @@ public sealed class ConsoleDialogue : IUserDialogueSpawner {
     private readonly TextWriter _output;
     private readonly Func<bool> _isInteractive;
 
-    public ConsoleDialogue() : this(Console.In, Console.Error,
-        () => !Console.IsInputRedirected && !Console.IsOutputRedirected && !Console.IsErrorRedirected) { }
+    private readonly CancellationToken _token;
+    public ConsoleDialogue(CancellationToken token = default) : this(Console.In, Console.Error,
+        () => !Console.IsInputRedirected && !Console.IsOutputRedirected && !Console.IsErrorRedirected) {
+        _token = token;
+    }
 
     internal ConsoleDialogue(TextReader input, TextWriter output, Func<bool> isInteractive) {
         _input = input;
@@ -66,7 +69,12 @@ public sealed class ConsoleDialogue : IUserDialogueSpawner {
         while (true) {
             _output.Write(installation ? "[K]eep/[I]gnore/[C]ancel: " : "Choose Keep / Remove / Cancel: ");
             _output.Flush();
-            var answer = _input.ReadLine();
+            // Console.In.ReadLineAsync can block synchronously. Let SIGINT unwind
+            // preparation without waiting for Enter on the terminal reader.
+            var answer = _token.CanBeCanceled
+                ? Task.Run(_input.ReadLine, _token).WaitAsync(_token).GetAwaiter().GetResult()
+                : _input.ReadLine();
+            _token.ThrowIfCancellationRequested();
             if (answer == null) {
                 DisplayMessage("End of input; recovery cancelled.");
                 return UserDialogueChoice.Cancel;

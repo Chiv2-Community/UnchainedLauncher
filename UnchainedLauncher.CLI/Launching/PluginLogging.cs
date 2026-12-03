@@ -24,7 +24,7 @@ internal static class PluginLogging {
               - kind: threshold
                 level: debug
             encoder:
-              pattern: "[{d(%H:%M:%S)} {l:5}] [{M}] {m}{n}"
+              pattern: "[{d(%H:%M:%S)} {h({l:5})}] [{M}] {m}{n}"
           file:
             kind: file
             path: "__UNCHAINED_LOG_PATH__"

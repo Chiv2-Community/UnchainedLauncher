@@ -5,6 +5,24 @@ namespace UnchainedLauncher.CLI.Tests.Terminal;
 
 public sealed class ServerStdioArgumentsTests {
     [Theory]
+    [InlineData(false, false, null, true)]
+    [InlineData(false, false, "1", false)]
+    [InlineData(false, true, null, false)]
+    [InlineData(true, false, null, false)]
+    public void ColorRequiresTerminalWithoutOptOut(bool disabled, bool redirected, string? noColor, bool expected) =>
+        Assert.Equal(expected, UnchainedLauncher.CLI.Commands.LaunchVerb.UseColoredStdout(disabled, redirected, noColor));
+
+    [Theory]
+    [InlineData("client")]
+    [InlineData("server")]
+    public void NoColorIsConsumedByTheLauncher(string role) {
+        var request = Parsed.Launch([role, "--chivalry2-path", ".", "--platform", "Steam", "--no-color"]);
+        var args = request.ToLaunchOptions().LaunchArgs.Split(' ');
+        Assert.DoesNotContain("--force-colored-stdout", args);
+        Assert.DoesNotContain("--no-color", args);
+    }
+
+    [Theory]
     [InlineData("--attach-stdio")]
     [InlineData("-attach-stdio")]
     public void ServerLaunchAlwaysAttachesStdioWithoutDuplicatingExplicitArguments(string flag) {

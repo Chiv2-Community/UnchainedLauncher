@@ -24,8 +24,9 @@ public static class InstallationPakPreparer {
         if (metadata != null) {
             if (string.IsNullOrWhiteSpace(metadata.DirPath) || metadata.ManagedPaks == null)
                 throw new InvalidDataException($"Invalid installation pak inventory: {config}");
-            var configured = Path.GetFullPath(await nativePath(metadata.DirPath), Path.GetFullPath(installation));
-            if (!SavedPakMigration.SameDirectory(configured, directory)) metadata = null;
+            var configured = await nativePath(metadata.DirPath);
+            if (configured.Length == 0 || !SavedPakMigration.SameDirectory(
+                Path.GetFullPath(configured, Path.GetFullPath(installation)), directory)) metadata = null;
         }
         var managed = metadata?.ManagedPaks.ToArray() ?? [];
         var pending = metadata?.PendingPublications?.ToArray() ?? [];

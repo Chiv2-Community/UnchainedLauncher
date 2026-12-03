@@ -36,8 +36,8 @@ internal static class CliLauncher {
 
             var launch = request.ToLaunchOptions();
             var dialogue = new ConsoleDialogue(cancellationToken);
-            if (request is ClientOptions && !await InstallationPakPreparer.PrepareAsync(options.Chivalry2Path,
-                manager.Mods.SelectMany(mod => mod.Releases), dialogue,
+            if (request is ClientOptions && !await Chivalry2ModsInstaller.RecoverInstallationAsync(options.Chivalry2Path,
+                manager.Mods.SelectMany(mod => mod.Releases), new ConsoleDialogue(cancellationToken, basePakPath),
                 path => options.Proton is { } proton && (path is [_, ':', '\\' or '/', ..] || path.StartsWith(@"\\"))
                     ? proton.InventoryPathAsync(path, cancellationToken)
                     : Task.FromResult(path.Replace('\\', Path.DirectorySeparatorChar)), cancellationToken))

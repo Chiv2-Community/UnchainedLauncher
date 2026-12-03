@@ -40,6 +40,16 @@ namespace UnchainedLauncher.Core.Services.Processes.Chivalry.LaunchPreparers {
             }
         }
 
+        public static async Task<bool> RecoverInstallationAsync(string installation, IEnumerable<Release> releases,
+            IUserDialogueSpawner dialogue, Func<string, Task<string>> nativePath, CancellationToken token) {
+            var (paks, save) = await ModManagerPersistence.OpenInstallationInventory(installation, nativePath);
+            token.ThrowIfCancellationRequested();
+            if (!await paks.RecoverReleases([], releases, dialogue, resolvePlan: _ => [])) return false;
+            token.ThrowIfCancellationRequested();
+            save();
+            return (await SigPreparer.Create(paks, dialogue).PrepareLaunch(Unit.Default)).IsSome;
+        }
+
         public async Task<PreparedLaunch?> PrepareAsync(LaunchOptions options, CancellationToken cancellationToken = default) {
             cancellationToken.ThrowIfCancellationRequested();
             ResolvedDependencies? resolved = null;

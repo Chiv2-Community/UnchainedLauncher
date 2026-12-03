@@ -51,7 +51,7 @@ public class ProfileInventoryTests : IDisposable {
             var dialogue = new ConsoleDialogue(new StringReader(choice), output, () => true);
             var installer = new Chivalry2ModsInstaller(manager, dialogue);
             Assert.Equal(choice != "cancel", (await installer.PrepareLaunch(request.ToLaunchOptions())).IsSome);
-            Assert.Contains("Choose Keep / Remove / Cancel", output.ToString());
+            Assert.Contains("[K]eep/[R]emove/[C]ancel", output.ToString());
             Assert.Equal(choice != "remove", File.Exists(path));
             Assert.Equal(choice != "remove", File.Exists(signature));
             if (choice != "cancel") {
@@ -66,7 +66,7 @@ public class ProfileInventoryTests : IDisposable {
                 using var repeatOutput = new StringWriter();
                 var headless = new ConsoleDialogue(new StringReader(""), repeatOutput, () => false);
                 Assert.True((await new Chivalry2ModsInstaller(restarted, headless).PrepareLaunch(request.ToLaunchOptions())).IsSome);
-                Assert.DoesNotContain("Choose Keep", repeatOutput.ToString());
+                Assert.DoesNotContain("[K]eep/[R]emove/[C]ancel", repeatOutput.ToString());
                 Assert.DoesNotContain("Recovery cancelled", repeatOutput.ToString());
                 Assert.Equal(choice == "keep", File.Exists(path));
             }

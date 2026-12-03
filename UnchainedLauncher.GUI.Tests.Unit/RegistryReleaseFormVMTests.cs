@@ -36,7 +36,8 @@ namespace UnchainedLauncher.GUI.Tests.Unit {
                 var persisted = JsonSerializer.Deserialize<Release>(JsonSerializer.Serialize(edited))!;
                 Assert.Equal(new[] { pak }, persisted.Info.EffectiveModDependencies);
                 Assert.Equal(new[] { plugin }, persisted.Info.EffectivePluginDependencies);
-                Assert.Throws<InvalidOperationException>(() => DependencyValidator.Validate([persisted], []));
+                Assert.Throws<InvalidOperationException>(() =>
+                    UnchainedLauncher.Core.Services.Dependencies.DependencyResolver.ResolveSelected([persisted], []));
                 Assert.Equal("Original", original.Info.Description);
             }
             finally { File.Delete(path); }

@@ -45,7 +45,7 @@ namespace UnchainedLauncher.Core.Services.Mods.Registry {
 
         public override Task<GetAllModsResult> GetAllMods() {
             return Prelude
-                .TryAsync(HttpHelpers.GetStringContentsAsync(PackageDBPackageListUrl).Task)
+                .TryAsync(HttpHelpers.GetStringContentsAsync(PackageDBPackageListUrl))
                 .Select(RegistryUtils.ParseLineSeparatedPackageList)
                 .Select(packages => packages.Select(GetMod))
                 .Select(results => results.Partition())
@@ -59,7 +59,7 @@ namespace UnchainedLauncher.Core.Services.Mods.Registry {
 
         protected override EitherAsync<RegistryMetadataException, string> GetModMetadataString(ModIdentifier modIdentifier) {
             return Prelude
-                .TryAsync(HttpHelpers.GetStringContentsAsync($"{PackageDBBaseUrl}/packages/{modIdentifier.Org}/{modIdentifier.ModuleName}.json").Task)
+                .TryAsync(HttpHelpers.GetStringContentsAsync($"{PackageDBBaseUrl}/packages/{modIdentifier.Org}/{modIdentifier.ModuleName}.json"))
                 .ToEither()
                 .MapLeft(e => RegistryMetadataException.NotFound(modIdentifier, e));
         }
@@ -75,7 +75,7 @@ namespace UnchainedLauncher.Core.Services.Mods.Registry {
         private EitherAsync<ModPakStreamAcquisitionFailure, SizedStream> GetGithubPakStream(Release target) {
             var url = GetGithubPakDownloadUrl(target);
             var length = HttpHelpers.GetContentLengthAsync(url);
-            var streamDownloadTask = HttpHelpers.GetByteContentsAsync(url).Task;
+            var streamDownloadTask = HttpHelpers.GetByteContentsAsync(url);
             return
                 Prelude.TryAsync(length)
                     .Bind(length => Prelude.TryAsync(streamDownloadTask)

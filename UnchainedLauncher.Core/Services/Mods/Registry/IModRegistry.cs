@@ -3,6 +3,7 @@ using LanguageExt.Common;
 using log4net;
 using Semver;
 using UnchainedLauncher.Core.JsonModels.ModMetadata;
+using UnchainedLauncher.Core.Services.Dlls;
 using UnchainedLauncher.Core.Utilities;
 using static LanguageExt.Prelude;
 
@@ -32,6 +33,9 @@ namespace UnchainedLauncher.Core.Services.Mods.Registry {
     public record ReleaseCoordinates(string Org, string ModuleName, string Version) : ModIdentifier(Org, ModuleName), IComparable<ReleaseCoordinates> {
         public static new ReleaseCoordinates FromRelease(Release release) =>
             new ReleaseCoordinates(release.Info.Organization, release.Info.RepoName, release.Tag);
+
+        public static ReleaseCoordinates FromRelease(DllRelease release) =>
+            new(release.Organization, release.Name, release.Tag ?? release.Version);
 
         public bool Matches(Release release) => Org == release.Info.Organization && ModuleName == release.Info.RepoName && Version == release.Tag;
         public int CompareTo(ReleaseCoordinates? other) {

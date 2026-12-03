@@ -7,7 +7,6 @@
     <IsPackable>false</IsPackable>
     <!-- Reuse Core's existing friend assembly without referencing the Windows GUI. -->
     <AssemblyName>UnchainedLauncher.Core.Tests.Unit</AssemblyName>
-    <DefineConstants>$(DefineConstants);PORTABLE_SCANNER_TESTS</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../UnchainedLauncher.Core/UnchainedLauncher.Core.csproj" />
@@ -24,12 +23,12 @@
     <Compile Include="../UnchainedLauncher.Core.Tests.Unit/Services/PakDir/PakReadCacheTests.cs" Link="PakReadCacheTests.cs" />
     <Compile Include="../UnchainedLauncher.Core.Tests.Unit/Services/PakDir/PakScanCacheTests.cs" Link="PakScanCacheTests.cs" />
     <Compile Include="../UnchainedLauncher.Core.Tests.Unit/Services/PakDir/UnmanagedPakScanProgressTests.cs" Link="UnmanagedPakScanProgressTests.cs" />
-    <Compile Include="../UnchainedLauncher.Core.Tests.Unit/Services/PakDir/PakReleaseRecoveryTests.cs" Link="PakReleaseRecoveryTests.cs" />
+    <Compile Include="../UnchainedLauncher.Core.Tests.Unit/Portable/Paks/PakReleaseRecoveryTests.cs" Link="PakReleaseRecoveryTests.cs" />
     <Compile Include="../UnchainedLauncher.Core.Tests.Unit/Services/PakDir/PakMutationSafetyTests.cs" Link="PakMutationSafetyTests.cs" />
     <Compile Include="../UnchainedLauncher.GUI.Tests.Unit/OwnershipPersistenceTests.cs" Link="OwnershipPersistenceTests.cs" />
     <Compile Include="../UnchainedLauncher.GUI/ViewModels/Registry/RegistryReleaseFormVM.cs" Link="RegistryReleaseFormVM.cs" />
     <None Include="../UnchainedLauncher.Core.Tests.Unit/TestData/ModManagerV3.json" Link="TestData/ModManagerV3.json" CopyToOutputDirectory="PreserveNewest" />
-    <Compile Include="../UnchainedLauncher.Core.Tests.Unit/Services/PakDir/KeptUnmanagedPakTests.cs" Link="KeptUnmanagedPakTests.cs" />
+    <Compile Include="../UnchainedLauncher.Core.Tests.Unit/Portable/Paks/KeptUnmanagedPakTests.cs" Link="KeptUnmanagedPakTests.cs" />
     <Compile Include="../UnchainedLauncher.Core.Tests.Unit/Services/PakDir/PakSignatureCollisionTests.cs" Link="PakSignatureCollisionTests.cs" />
   </ItemGroup>
 </Project>

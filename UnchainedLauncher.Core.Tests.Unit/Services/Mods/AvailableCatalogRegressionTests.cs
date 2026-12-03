@@ -15,6 +15,43 @@ using UnrealModScanner.Models;
 
 namespace UnchainedLauncher.Core.Tests.Unit.Services.Mods {
     public class AvailableCatalogRegressionTests {
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void HashMatchedLocalPaksUseRegistryAssetsWithoutScanningOrImplicitAdoption(bool managed) {
+            RunOnUiContext(async () => {
+                var directory = Directory.CreateTempSubdirectory("registry-catalog-");
+                try {
+                    var path = Path.Combine(directory.FullName, "dropped.pak");
+                    File.WriteAllText(path, "approved bytes, not a parseable pak");
+                    var hash = Convert.ToHexString(System.Security.Cryptography.SHA512.HashData(File.ReadAllBytes(path)));
+                    var release = Release("Registry", Assets("Registry")) with { ReleaseHash = hash };
+                    var other = Release("Other", Assets("Other")) with { ReleaseHash = hash, Tag = "v2.0.0" };
+                    var coordinates = ReleaseCoordinates.FromRelease(release);
+                    var paks = new Core.Services.Mods.PakDir(directory.FullName,
+                        managed ? [new ManagedPak(coordinates, Path.GetFileName(path), 0)] : []);
+                    var manager = new ModManager(new AggregateModRegistry(), paks, managed ? [coordinates] : [],
+                        [new Mod(release.Info, [release]), new Mod(other.Info, [other])]);
+                    var expected = managed ? release : other;
+                    var scanner = new ModScanTabVM { DefaultPakDirectory = directory.FullName };
+                    using var catalog = new AvailableModsAndMapsService(manager, scanner);
+                    await catalog.RefreshCatalogAsync();
+                    AssertAssets(catalog, expected.Manifest, true);
+                    AssertAssets(catalog, managed ? other.Manifest : release.Manifest, false);
+                    await catalog.LocalModScan.RefreshAsync();
+                    Assert.False(catalog.LocalModScan.CanScan);
+                    Assert.Equal(!managed, catalog.LocalModScan.HasUnmanagedPaks);
+                    await scanner.ScanAsync(directory.FullName); // Parsing these bytes would fail.
+                    Assert.Empty(scanner.LastScanResult!.Paks);
+                    await catalog.RefreshCatalogAsync();
+                    AssertAssets(catalog, expected.Manifest, true);
+                    Assert.Equal(managed ? 1 : 0, manager.EnabledModReleaseCoordinates.Count());
+                    Assert.Equal(managed ? 1 : 0, paks.ManagedPaks.Count());
+                }
+                finally { directory.Delete(recursive: true); }
+            });
+        }
+
         [Fact]
         public void LaunchWaitsForLocalWorkStartedDuringCatalogValidation() {
             RunOnUiContext(async () => {
@@ -238,7 +275,7 @@ namespace UnchainedLauncher.Core.Tests.Unit.Services.Mods {
         }
 
         [Fact]
-        public async Task CatalogWithoutScanDoesNotReadPakInventory() {
+        public async Task EmptyRegistryWithoutScanDoesNotReadPakInventory() {
             var manager = new Mock<IModManager>();
             manager.SetupGet(m => m.PakDir).Throws(new InvalidOperationException("No scan needs a pak inventory"));
             var catalog = new AvailableModsAndMapsService(manager.Object, new ModScanTabVM());
@@ -562,7 +599,7 @@ namespace UnchainedLauncher.Core.Tests.Unit.Services.Mods {
             var manager = dependencyAvailable ? Manager(owner, parent, latestParent, middle) : Manager(owner, parent, latestParent);
             manager.EnableModRelease(ReleaseCoordinates.FromRelease(parent));
             var catalog = new AvailableModsAndMapsService(manager, new ModScanTabVM());
-            Assert.Equal(dependencyAvailable, manager.GetEnabledAndDependencyReleases().Contains(middle));
+            Assert.Equal(dependencyAvailable, manager.PreviewEnabledPakReleases().Contains(middle));
             Assert.Equal(dependencyAvailable, catalog.GetConfirmedInactiveSelections(owner.Manifest.Blueprints).Length == 1);
         }
 

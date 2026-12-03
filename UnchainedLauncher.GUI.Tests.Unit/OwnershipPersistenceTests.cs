@@ -20,7 +20,8 @@ public sealed class OwnershipPersistenceTests : IDisposable {
     private string Config => Path.Combine(_root, ".mod_cache", "mod_manager_config.json");
     private string Inventory => Path.Combine(Paks, ".unchained", "inventory.json");
     private static ReleaseCoordinates Coordinates(string name = "Mod") => new("Org", name, "v1");
-    private static Release Release(string name) => new("v1", "hash", name + ".pak", DateTime.UtcNow,
+    private static string PayloadHash => Convert.ToHexString(System.Security.Cryptography.SHA512.HashData(new byte[] { 1, 2, 3 }));
+    private static Release Release(string name) => new("v1", PayloadHash, name + ".pak", DateTime.UtcNow,
         new("https://github.com/Org/" + name, name, "", null, null, [], [], []),
         new([], [], [], [], []), "");
 
@@ -44,7 +45,7 @@ public sealed class OwnershipPersistenceTests : IDisposable {
     }
     private void Save(ModManager manager) => new ModManagerCodec(_registry).SerializeFile(Config, manager);
     private static ModInstallRequest Install(string name) => new(Coordinates(name),
-        path => new FileWriter(path, new MemoryStream([1, 2, 3]), 3));
+        path => new FileWriter(path, new MemoryStream([1, 2, 3]), 3), PayloadHash);
 
     [Theory]
     [InlineData("Local#Team", "Mod", false)]
@@ -77,7 +78,7 @@ public sealed class OwnershipPersistenceTests : IDisposable {
         Assert.Equal(1, results);
         var owned = Assert.Single(((PakDir)manager.PakDir).ManagedPaks);
         Assert.Equal(coordinates, owned.Coordinates);
-        Assert.Equal("q__-__" + module + ".pak", owned.PakFileName);
+        Assert.Equal(module + "_0_P.pak", owned.PakFileName);
         Assert.Equal(0, owned.Priority);
         var codec = new ModManagerCodec(registry);
         Assert.Equal(owned, Assert.Single(((PakDir)codec.Deserialize(File.ReadAllText(Config)).Result!.PakDir).ManagedPaks));
@@ -144,7 +145,7 @@ public sealed class OwnershipPersistenceTests : IDisposable {
         persistence.Save();
         var coordinates = Coordinates() with { Version = tag };
         var request = new ModInstallRequest(coordinates,
-            path => new FileWriter(path, new MemoryStream([1, 2, 3]), 3));
+            path => new FileWriter(path, new MemoryStream([1, 2, 3]), 3), PayloadHash);
         var results = 0;
         await foreach (var result in manager.PakDir.InstallModSet([request], Option<AccumulatedMemoryProgress>.None)) {
             Assert.True(result.IsRight);
@@ -307,7 +308,9 @@ public sealed class OwnershipPersistenceTests : IDisposable {
         File.WriteAllText(Path.Combine(Paks, ".unchained", "inventory.tmp"), "stale-temporary");
         Assert.Single(((PakDir)Startup().PakDir).ManagedPaks);
         Assert.Equal(cacheBytes, File.ReadAllBytes(cache));
-        Assert.Equal("consent-evidence", File.ReadAllText(consent));
+        Assert.False(File.Exists(consent));
+        Assert.Contains(Directory.GetFiles(LegacyOwnershipMigration.BackupRoot(Config), "kept-unmanaged-paks.json", SearchOption.AllDirectories),
+            path => File.ReadAllText(path) == "consent-evidence");
         Assert.False(File.Exists(Path.Combine(Paks, ".unchained", "inventory.tmp")));
     }
 
@@ -328,7 +331,7 @@ public sealed class OwnershipPersistenceTests : IDisposable {
         Directory.CreateDirectory(Config);
         Assert.True(Record.Exception(() => Startup()) is IOException or UnauthorizedAccessException);
         Assert.True(File.Exists(Inventory));
-        Assert.NotEmpty(Directory.GetFiles(LegacyOwnershipMigration.BackupRoot(Config), "inventory.json", SearchOption.AllDirectories));
+        Assert.False(Directory.Exists(LegacyOwnershipMigration.BackupRoot(Config)));
     }
 
     [Fact]
@@ -377,8 +380,55 @@ public sealed class OwnershipPersistenceTests : IDisposable {
         Assert.False(File.Exists(Path.Combine(custom, ".unchained", "inventory.json")));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CachedCompletionObserverFailureRetainsPublishedOwnershipAcrossRestartAndDeselect(bool cacheHit) {
+        var bytes = new byte[] { 1, 2, 3 };
+        var cache = Path.Combine(_root, "cache");
+        var destination = Path.Combine(Paks, "Mod_0_P.pak");
+        var paks = new PakDir(Paks, [], cachePath: cache);
+        var manager = new ModManager(_registry, paks, []);
+        new ModManagerPersistence(manager, Config).Save();
+        var progress = new AccumulatedMemoryProgress(synchronizationContext: new InlineSynchronizationContext());
+        var notifications = 0;
+        progress.Progresses.CollectionChanged += (_, e) => {
+            if (e.NewItems == null) return;
+            foreach (MemoryProgress item in e.NewItems)
+                item.PropertyChanged += (_, _) => {
+                    if (!File.Exists(destination)) return;
+                    notifications++;
+                    throw new IOException("Completion observer failed after publication");
+                };
+        };
+        // Zero-size discovery suppresses download progress, exercising the real
+        // cache's post-publication notification rather than a writer failure.
+        var request = new ModInstallRequest(Coordinates(),
+            path => new FileWriter(path, new MemoryStream(bytes), 0),
+            Convert.ToHexString(System.Security.Cryptography.SHA512.HashData(bytes)));
+        if (cacheHit) {
+            var warm = Path.Combine(_root, "warm.pak");
+            Assert.True((await new PakCache(cache).Install(request, warm, Prelude.None)).IsRight);
+            File.Delete(warm);
+            request = request with { Writer = _ => throw new InvalidOperationException("Cache hit must not download") };
+        }
+        await foreach (var result in paks.InstallModSet([request], progress))
+            Assert.True(result.IsRight);
+        Assert.True(notifications > 0);
+        Assert.Equal(bytes, File.ReadAllBytes(destination));
+        var owned = Assert.Single(paks.ManagedPaks);
+        Assert.Equal(owned, Assert.Single(((PakDir)Reload().PakDir).ManagedPaks));
+        var restarted = Startup();
+        Assert.Equal(owned, Assert.Single(((PakDir)restarted.PakDir).ManagedPaks));
+        await foreach (var result in restarted.PakDir.InstallModSet([], Prelude.None))
+            Assert.True(result.IsRight);
+        Assert.False(File.Exists(destination));
+        Assert.Empty(((PakDir)Reload().PakDir).ManagedPaks);
+        Assert.Equal(bytes, File.ReadAllBytes(Path.Combine(cache, request.Hash!.ToLowerInvariant(), "mod.pak")));
+    }
+
     [Fact]
-    public async Task BatchPartialFailureAndEarlyDisposalSaveOwnershipOnce() {
+    public async Task BatchPartialFailureAndEarlyDisposalPreserveWriteAheadOwnership() {
         var manager = Manager();
         new ModManagerPersistence(manager, Config).Save();
         var paks = (PakDir)manager.PakDir;
@@ -388,6 +438,7 @@ public sealed class OwnershipPersistenceTests : IDisposable {
             Assert.True(await results.MoveNextAsync());
             Assert.True(results.Current.IsRight);
             Assert.Empty(((PakDir)Reload().PakDir).ManagedPaks);
+            Assert.Contains("PendingPublications", File.ReadAllText(Config));
         }
         Assert.Equal(1, notifications);
         Assert.Equal(Coordinates("First"), Assert.Single(((PakDir)Reload().PakDir).ManagedPaks).Coordinates);
@@ -396,6 +447,58 @@ public sealed class OwnershipPersistenceTests : IDisposable {
         Assert.Equal(2, notifications);
         Assert.Equal(2, ((PakDir)Reload().PakDir).ManagedPaks.Count());
         Assert.False(Directory.Exists(Path.Combine(Paks, ".unchained")));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ReorderPublicationFailurePreservesBothPayloadsAcrossRestart(bool afterMove) {
+        var manager = Manager();
+        var paks = (PakDir)manager.PakDir;
+        var blockFinal = false;
+        var evidence = Config + ".last-success";
+        void Block() {
+            File.Move(Config, evidence);
+            Directory.CreateDirectory(Config);
+        }
+        // Subscribe before persistence to obstruct only the final batch checkpoint.
+        paks.OwnershipChanged += (_, _) => {
+            if (!blockFinal) return;
+            blockFinal = false;
+            Block();
+        };
+        new ModManagerPersistence(manager, Config).Save();
+        await foreach (var result in paks.InstallModSet([Install("First"), Install("Second")], Option<AccumulatedMemoryProgress>.None))
+            Assert.True(result.IsRight);
+        File.WriteAllText(Path.Combine(Paks, "unknown.pak"), "unknown");
+        if (afterMove) blockFinal = true;
+        else Block();
+        var failure = await Record.ExceptionAsync(async () => {
+            await foreach (var _ in paks.InstallModSet([Install("Second"), Install("First")], Option<AccumulatedMemoryProgress>.None)) { }
+        });
+        Assert.True(failure is IOException or UnauthorizedAccessException, failure?.ToString() ?? "No failure");
+        Assert.Equal(2, paks.ManagedPaks.Count());
+        var durable = new ModManagerCodec(_registry).Deserialize(File.ReadAllText(evidence)).Result!;
+        Assert.Equal(afterMove ? 1 : 2, ((PakDir)durable.PakDir).ManagedPaks.Count());
+        Directory.Delete(Config);
+        File.Move(evidence, Config);
+        var restarted = Startup();
+        Assert.Equal(afterMove ? 1 : 2, ((PakDir)restarted.PakDir).ManagedPaks.Count());
+        if (afterMove) {
+            var dialogue = new Mock<IUserDialogueSpawner>();
+            dialogue.Setup(d => d.DisplayUpdateMessage(It.IsAny<string>(), It.IsAny<string>(), "Keep", "Remove", "Cancel",
+                It.IsAny<IEnumerable<DependencyUpdate>>())).Returns(UserDialogueChoice.Yes);
+            var releases = new[] { Release("First"), Release("Second") }.Select(release => release with {
+                ReleaseHash = Convert.ToHexString(System.Security.Cryptography.SHA512.HashData(new byte[] { 1, 2, 3 }))
+            }).ToList();
+            Assert.True(await restarted.PakDir.RecoverReleases([], releases, dialogue.Object));
+        }
+        await foreach (var result in restarted.PakDir.InstallModSet([Install("Second"), Install("First")], Option<AccumulatedMemoryProgress>.None))
+            Assert.True(result.IsRight);
+        Assert.Equal(new[] { Coordinates("Second"), Coordinates("First") },
+            ((PakDir)Startup().PakDir).ManagedPaks.OrderBy(p => p.Priority).Select(p => p.Coordinates));
+        Assert.Equal(3, Directory.GetFiles(Paks, "*.pak").Length);
+        Assert.Equal("unknown", File.ReadAllText(Path.Combine(Paks, "unknown.pak")));
     }
 
     [Fact]
@@ -475,6 +578,10 @@ public sealed class OwnershipPersistenceTests : IDisposable {
         new ModManagerPersistence(manager, Config).Save();
         Assert.Equal(manager.EnabledModReleaseCoordinates, Reload().EnabledModReleaseCoordinates);
         Assert.Equal(((PakDir)manager.PakDir).ManagedPaks, ((PakDir)Reload().PakDir).ManagedPaks);
+    }
+
+    private sealed class InlineSynchronizationContext : SynchronizationContext {
+        public override void Post(SendOrPostCallback callback, object? state) => callback(state);
     }
 
     private string ConfigDirectory() {

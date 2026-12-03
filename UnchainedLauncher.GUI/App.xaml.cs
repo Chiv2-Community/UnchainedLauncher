@@ -10,7 +10,6 @@ using System.Net.Http;
 using System.Reflection;
 using System.Threading.Tasks;
 using System.Windows;
-using UnchainedLauncher.Core.Extensions;
 using UnchainedLauncher.Core.Services;
 using UnchainedLauncher.Core.Services.Dlls;
 using UnchainedLauncher.Core.Services.Installer;
@@ -171,11 +170,13 @@ namespace UnchainedLauncher.GUI {
             RegisterSaveToFileOnExit(modRegistry, ModRegistryCodec.Instance, FilePaths.RegistryConfigPath);
             var registryWindowViewModel = new RegistryWindowVM(modRegistry, registryWindowService);
             var settingsViewModel = InitializeSettingsViewModel(installationFinder, installer, launcherReleaseLocator, registryWindowViewModel, registryWindowService, modManager, userDialogueSpawner);
+            var assets = new ProfileAssetPaths(ProfileAssetPaths.SharedSuffix);
             var dllManager = new DllManager(
-                Path.Combine(Directory.GetCurrentDirectory(), FilePaths.PluginDir),
-                FilePaths.DllManagerConfigPath, new HttpClient(), () => modManager.GetEnabledAndDependencyReleases(settingsViewModel.AutomaticallyDownloadPakDependencies).ToArray(),
+                FilePaths.PluginDir,
+                FilePaths.DllManagerConfigPath, new HttpClient(), () => LaunchDependencies.SelectedPaks(modManager),
                 () => modRegistry.ModRegistries.OfType<GithubModRegistry>()
-                    .Select(registry => registry.DllDatabaseUrl).ToArray());
+                    .Select(registry => registry.DllDatabaseUrl).ToArray(), assets.DllCache,
+                () => !settingsViewModel.AutomaticallyDownloadPakDependencies);
 
             var dllManagerViewModel = new DllManagerVM(dllManager, settingsViewModel, userDialogueSpawner);
             await dllManagerViewModel.RefreshCommand.ExecuteAsync(null);
@@ -198,15 +199,20 @@ namespace UnchainedLauncher.GUI {
 #endif
 
             var noSigLaunchPreparer = NoSigPreparer.Create(modManager.PakDir, userDialogueSpawner);
-            var sigLaunchPreparer = SigPreparer.Create(modManager.PakDir, userDialogueSpawner);
             IChivalry2LaunchPreparer<LaunchOptions> checkpoint = new SavePreferencesPreparer(SavePreferences, userDialogueSpawner);
             var prepareSavedPaks = checkpoint.AndThen(new SavedPaksPreparer(modManager.PakDir, userDialogueSpawner));
 
-            IChivalry2LaunchPreparer<LaunchOptions> pluginInstaller = new DllLaunchPreparer(dllManager, userDialogueSpawner);
-
-            IChivalry2LaunchPreparer<LaunchOptions> modInstaller = new Chivalry2ModsInstaller(
-                modManager, userDialogueSpawner, settingsViewModel
-            );
+            IChivalry2LaunchPreparer<LaunchOptions> modInstaller =
+                Chivalry2LaunchPreparer.Create<LaunchOptions>(async options => {
+                    try {
+                        return LanguageExt.Prelude.Some(await LaunchInputs.FromSavedAsync(modManager, dllManager,
+                            settingsViewModel, userDialogueSpawner, options));
+                    }
+                    catch (Exception ex) {
+                        userDialogueSpawner.DisplayMessage($"Mod preparation failed: {ex.Message}");
+                        return LanguageExt.Option<LaunchOptions>.None;
+                    }
+                }).AndThen(new Chivalry2ModsInstaller(modManager, userDialogueSpawner, dllManager));
 
             var vanillaLauncher = new Chivalry2Launcher(
                 prepareSavedPaks.AndThen(noSigLaunchPreparer.IgnoreOptions<LaunchOptions>()),
@@ -215,9 +221,7 @@ namespace UnchainedLauncher.GUI {
             );
 
             var unchainedLauncher = new UnchainedChivalry2Launcher(
-                prepareSavedPaks.AndThen(pluginInstaller)
-                    .AndThen(modInstaller)
-                    .Sub(sigLaunchPreparer),
+                prepareSavedPaks.AndThen(modInstaller).AndThen(new Chivalry2IniPreparer(userDialogueSpawner)),
                 unchainedProcessLauncher,
                 Directory.GetCurrentDirectory(),
 #if DEBUG_FAKECHIVALRYLAUNCH
@@ -358,7 +362,6 @@ namespace UnchainedLauncher.GUI {
             var serverConfigurations = InitializeFromFileWithCodec(codec, jsonPath, initializeDefault);
 
             RegisterSaveToFileOnExit(serverConfigurations, codec, jsonPath);
-            RegisterPreferenceSave(() => serverConfigurations.ForEach(x => x.SaveINI()));
 
             return serverConfigurations;
         }

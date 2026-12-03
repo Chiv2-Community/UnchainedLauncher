@@ -86,6 +86,45 @@ namespace UnchainedLauncher.Core.Tests.Unit.Services.Server {
         }
 
         [Fact]
+        public void IniEditsRoundTripWithoutPublishingGameFiles() {
+            RunSta(() => {
+                var name = "IniOptions" + Guid.NewGuid().ToString("N");
+                var manager = new ModManager(Mock.Of<IModRegistry>(), Mock.Of<IPakDir>(), []);
+                var codec = Codec(manager);
+                var configurations = Decode(codec, $"[{{\"Name\":\"{name}\"}}]");
+                configurations[0].GameSession.MaxPlayers = 37;
+                var saved = codec.Serialize(configurations);
+                var restored = Decode(codec, saved);
+                Assert.Equal(37, restored[0].GameSession.MaxPlayers);
+                Assert.NotNull(restored[0].ToServerConfiguration().IniSettings);
+                Assert.False(Directory.Exists(UnchainedLauncher.Core.Utilities.FilePaths.Chiv2ConfigPath(name)));
+            });
+        }
+
+        [Fact]
+        public void ExternalIniEditsOverridePersistedGuiSnapshotsOnRestart() {
+            RunSta(() => {
+                var name = "IniExternal" + Guid.NewGuid().ToString("N");
+                var directory = UnchainedLauncher.Core.Utilities.FilePaths.Chiv2ConfigPath(name);
+                var manager = new ModManager(Mock.Of<IModRegistry>(), Mock.Of<IPakDir>(), []);
+                var codec = Codec(manager);
+                var configurations = Decode(codec, $"[{{\"Name\":\"{name}\"}}]");
+                configurations[0].GameSession.MaxPlayers = 37;
+                var saved = codec.Serialize(configurations);
+                try {
+                    Directory.CreateDirectory(directory);
+                    File.WriteAllText(Path.Combine(directory, "Game.ini"), "[/Script/Engine.GameSession]\nMaxPlayers=42\n");
+                    var restored = Decode(codec, saved);
+                    Assert.Equal(42, restored[0].GameSession.MaxPlayers);
+                    Assert.Contains("MaxPlayers=42", File.ReadAllText(Path.Combine(directory, "Game.ini")));
+                }
+                finally {
+                    if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
+                }
+            });
+        }
+
+        [Fact]
         public Task OfflineV3UpgradeRefreshRestoresCatalogsAndSelectionsInPlace() {
             return ui.RunAsync(async () => {
                 var pakDir = Path.Combine(Path.GetTempPath(), "offline-upgrade-" + Guid.NewGuid());
@@ -99,7 +138,11 @@ namespace UnchainedLauncher.Core.Tests.Unit.Services.Server {
                     var actor = Blueprint("UpgradeActor");
                     var map = new MapDto("TBL/Content/Maps/Upgrade.umap", "hash", null, null, null, "Upgrade", null, null, null, "FFA", null);
                     var mod = Mod("ExampleMod", actor);
-                    var release = mod.Releases.First() with { Tag = "v0.0.2", Manifest = new([], [actor], [map], [], []) };
+                    var release = mod.Releases.First() with {
+                        Tag = "v0.0.2",
+                        ReleaseHash = Convert.ToHexString(System.Security.Cryptography.SHA512.HashData([])),
+                        Manifest = new([], [actor], [map], [], [])
+                    };
                     mod = mod with { Releases = [release] };
                     var coordinates = ReleaseCoordinates.FromRelease(release);
                     var registry = new Mock<IModRegistry>();

@@ -10,6 +10,7 @@ using System.IO;
 using System.Linq;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Serialization;
 using System.Threading.Tasks;
@@ -77,7 +78,9 @@ namespace UnchainedLauncher.GUI.ViewModels.ServersTab {
                         conf.DiscordMentionAdmins,
                         conf.DesyncPatch,
                         conf.UseBackendBanlist,
-                        conf.CensorMode
+                        conf.CensorMode,
+                        conf.IniSettings,
+                        conf.IniFingerprint
                     )
             ));
 
@@ -122,6 +125,8 @@ namespace UnchainedLauncher.GUI.ViewModels.ServersTab {
         CensorArg CensorMode = CensorArg.Standard) {
 
         public string SavedDirSuffix => ServerConfigurationVM.SavedDirSuffix(Name);
+        public Chivalry2INI? IniSettings { get; init; }
+        public string? IniFingerprint { get; init; }
 
         public override string ToString() {
             var modListStr = EnabledServerModList == null
@@ -155,24 +160,18 @@ namespace UnchainedLauncher.GUI.ViewModels.ServersTab {
         public string Name {
             get;
             set {
-                if (string.IsNullOrWhiteSpace(Name)) {
-                    field = value;
+                var name = value.Trim();
+                if (string.IsNullOrWhiteSpace(field)) {
+                    field = name;
                     return;
                 }
-
-                var oldSuffix = SavedDirSuffix(Name);
-
-                field = value.Trim();
-                var newSuffix = SavedDirSuffix(Name);
-
-                if (Directory.Exists(FilePaths.Chiv2ConfigPath(oldSuffix))) {
-                    if (Directory.Exists(FilePaths.Chiv2ConfigPath(newSuffix))) {
-                        // Replace the old one
-                        Directory.Delete(FilePaths.Chiv2ConfigPath(newSuffix), true);
-                    }
-
-                    Directory.CreateDirectory(Directory.GetParent(FilePaths.Chiv2ConfigPath(newSuffix))!.FullName);
-                    Directory.Move(FilePaths.Chiv2ConfigPath(oldSuffix), FilePaths.Chiv2ConfigPath(newSuffix));
+                try {
+                    IniPreparation.MoveProfile(FilePaths.Chiv2ConfigPath(SavedDirSuffix(field)),
+                        FilePaths.Chiv2ConfigPath(SavedDirSuffix(name)));
+                    field = name;
+                }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException) {
+                    Logger.Warn("Server rename cancelled; INI profiles were preserved.", error);
                 }
             }
         }
@@ -196,7 +195,28 @@ namespace UnchainedLauncher.GUI.ViewModels.ServersTab {
 
         public void LoadINI(string? name, bool desyncPatch) {
             var ini = Chivalry2INI.LoadINIProfile(SavedDirSuffix(name ?? Name));
+            LoadINI(ini, desyncPatch);
+            _iniFingerprint = ReadIniFingerprint(name ?? Name);
+        }
 
+        private string? _iniFingerprint;
+
+        private static string ReadIniFingerprint(string name) {
+            var directory = FilePaths.Chiv2ConfigPath(SavedDirSuffix(name));
+            using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            foreach (var file in new[] { "Engine.ini", "Game.ini", "GameUserSettings.ini" }) {
+                var path = Path.Combine(directory, file);
+                hash.AppendData(new byte[] { File.Exists(path) ? (byte)1 : (byte)0 });
+                if (File.Exists(path)) {
+                    var bytes = File.ReadAllBytes(path);
+                    hash.AppendData(BitConverter.GetBytes(bytes.LongLength));
+                    hash.AppendData(bytes);
+                }
+            }
+            return Convert.ToHexString(hash.GetHashAndReset());
+        }
+
+        private void LoadINI(Chivalry2INI ini, bool desyncPatch) {
             IpNetDriver.LoadFrom(ini.Engine.IpNetDriver);
 
             // This method is called during initialization, before the base configuration section is initialized.
@@ -210,11 +230,6 @@ namespace UnchainedLauncher.GUI.ViewModels.ServersTab {
             UserSettings.LoadFrom(ini.GameUserSettings.TBLGameUserSettings);
         }
 
-        public bool SaveINI() {
-            var ini = ToChivalry2INI();
-            return ini.SaveINIProfile(SavedDirSuffix(Name));
-        }
-
         private Chivalry2INI ToChivalry2INI() {
             var engineIni = new EngineINI(IpNetDriver.ToModel());
 
@@ -225,8 +240,8 @@ namespace UnchainedLauncher.GUI.ViewModels.ServersTab {
                 GameMode.ToModel(),
                 LTS.ToModel(),
                 Arena.ToModel(),
-                null,
-                null
+                GameINI.Default.TBLTitleScreen,
+                GameINI.Default.TBLGameInstance
             );
 
             var userSettingsIni = new GameUserSettingsINI(UserSettings.ToModel());
@@ -288,7 +303,9 @@ namespace UnchainedLauncher.GUI.ViewModels.ServersTab {
             bool discordMentionAdmins = true,
             bool desyncPatch = false,
             bool useBackendBanlist = true,
-            CensorArg censorMode = CensorArg.Standard
+            CensorArg censorMode = CensorArg.Standard,
+            Chivalry2INI? iniSettings = null,
+            string? iniFingerprint = null
         ) {
             _modScanTab = modScanTab;
             _availableModsAndMaps = availableModsAndMaps;
@@ -309,7 +326,10 @@ namespace UnchainedLauncher.GUI.ViewModels.ServersTab {
 
             // We set the Name after loading INI, because there may be some existing config that we want to load first
             // And setting the name overwrites it.
-            LoadINI(name, desyncPatch);
+            _iniFingerprint = ReadIniFingerprint(name);
+            if (iniSettings == null || iniFingerprint != null && iniFingerprint != _iniFingerprint)
+                LoadINI(name, desyncPatch);
+            else LoadINI(iniSettings, desyncPatch);
             Name = name;
 
 
@@ -427,7 +447,7 @@ namespace UnchainedLauncher.GUI.ViewModels.ServersTab {
             BaseConfigurationSection.DesyncPatch,
             AdvancedConfigurationSection.UseBackendBanlist,
             BaseConfigurationSection.CensorMode
-        );
+        ) { IniSettings = ToChivalry2INI(), IniFingerprint = _iniFingerprint };
 
         private string DetermineNextMap() {
             // Prefer the selected rotation entry. If rotation is empty, fall back to a safe default.
@@ -454,7 +474,7 @@ namespace UnchainedLauncher.GUI.ViewModels.ServersTab {
         private void OpenIniFolder() {
             try {
                 var iniDir = FilePaths.Chiv2ConfigPath(SavedDirSuffix(Name));
-                SaveINI();
+                IniPreparation.Apply(IniPreparation.FromModel(iniDir, ToChivalry2INI()));
 
                 Process.Start(new ProcessStartInfo {
                     FileName = iniDir,

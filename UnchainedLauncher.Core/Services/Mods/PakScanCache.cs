@@ -10,7 +10,7 @@ using UnrealModScanner.Models;
 
 namespace UnchainedLauncher.Core.Services.Mods;
 
-// One filename inventory owns hashes, Blueprint versions and full scanner output.
+// Disposable read results; PakInventory owns file classification and durable decisions.
 public static class PakScanCache {
     // Refresh scans that could have included another pak's assets or vanilla metadata/hashes.
     internal const int ScannerRevision = 7;
@@ -39,11 +39,18 @@ public static class PakScanCache {
     }
 
     public static Task<ModScanResult> ScanAsync(string directory, ScanOptions options, IProgress<double>? progress = null,
-        bool cachedOnly = false) => ScanAsync(directory, options, null, progress, cachedOnly);
+        bool cachedOnly = false, IReadOnlyCollection<string>? registeredHashes = null) =>
+        ScanAsync(directory, options, null, progress, cachedOnly, registeredHashes);
+
+    public static string[] GetPakPaths(string directory, ScanOptions options) =>
+        Directory.GetFiles(directory, "*.pak")
+            .Where(path => !options.VanillaPakNames.Contains(Path.GetFileName(path), StringComparer.OrdinalIgnoreCase))
+            .Select(Path.GetFullPath).ToArray();
 
     internal static Task<ModScanResult> ScanAsync(string directory, ScanOptions options,
         Func<IReadOnlyDictionary<string, string>, Task<ModScanResult>>? scan,
-        IProgress<double>? progress = null, bool cachedOnly = false) => Task.Run(async () => {
+        IProgress<double>? progress = null, bool cachedOnly = false,
+        IReadOnlyCollection<string>? registeredHashes = null) => Task.Run(async () => {
             using var cache = new PakReadCache(directory);
             cache.Prune();
             Dictionary<string, PakScanDependencies.Stamp> Snapshot() => PakScanDependencies.Snapshot(directory)
@@ -72,13 +79,14 @@ public static class PakScanCache {
             var result = new ModScanResult();
             var hashes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             var pending = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            var paths = Directory.GetFiles(directory, "*.pak")
-                .Where(path => !options.VanillaPakNames.Contains(Path.GetFileName(path), StringComparer.OrdinalIgnoreCase))
-                .Select(Path.GetFullPath).ToArray();
+            var paths = GetPakPaths(directory, options);
+            var registered = (registeredHashes ?? []).ToHashSet(StringComparer.OrdinalIgnoreCase);
             foreach (var path in paths) {
                 var hash = cachedOnly ? cache.CachedHash(path) : await cache.Hash(path);
                 if (hash == null) continue;
                 hashes[path] = hash;
+                // Registry manifests already describe these exact bytes, regardless of ownership.
+                if (registered.Contains(hash)) continue;
                 var json = cache.ReadScan(path, hash, identity);
                 var dependencies = json == null ? null : cache.ReadDependencies(path);
                 if (json != null && (dependencies == null || !dependencies.Matches(inventory,

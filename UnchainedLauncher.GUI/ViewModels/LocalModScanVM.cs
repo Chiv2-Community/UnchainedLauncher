@@ -8,7 +8,6 @@ using UnchainedLauncher.Core.Extensions;
 using UnchainedLauncher.Core.Services.Mods;
 using UnchainedLauncher.UnrealModScanner.Config.Games;
 using UnchainedLauncher.UnrealModScanner.GUI.ViewModels;
-using UnchainedLauncher.UnrealModScanner.Services;
 
 namespace UnchainedLauncher.GUI.ViewModels;
 
@@ -35,6 +34,7 @@ public partial class LocalModScanVM : ObservableObject {
     public LocalModScanVM(IModManager manager, ModScanTabVM scanner) {
         this.manager = manager;
         Scanner = scanner;
+        scanner.RegisteredPakHashes = () => new PakReleaseLookup(manager.Mods.SelectMany(mod => mod.Releases)).Hashes;
         scanner.PropertyChanged += (_, args) => {
             if (args.PropertyName != nameof(scanner.IsScanning)) return;
             OnPropertyChanged(nameof(CanScan));
@@ -59,43 +59,14 @@ public partial class LocalModScanVM : ObservableObject {
         do {
             refreshRequested = false;
             try {
-                if (!Directory.Exists(PakDirectory)) {
-                    HasUnmanagedPaks = HasUnscannedPaks = false;
-                    LocalModActorCount = 0;
-                    continue;
-                }
                 var options = Scanner.LoadedConfig ?? GameScanOptions.Chivalry2;
-                var paths = Directory.GetFiles(PakDirectory, "*.pak")
-                    .Where(path => !options.VanillaPakNames.Contains(Path.GetFileName(path), StringComparer.OrdinalIgnoreCase))
-                    .Select(Path.GetFullPath).ToHashSet(StringComparer.OrdinalIgnoreCase);
-                var inventory = await manager.PakDir.GetManagedPaks();
-                var ownership = inventory.Select(pak => (
-                    Path: Path.GetFullPath(Path.Combine(PakDirectory, pak.PakFileName)),
-                    Release: manager.GetRelease(pak.Coordinates).FirstOrDefault())).ToArray();
-                var hashes = await PakScanCache.GetHashesAsync(ownership
-                    .Where(pak => paths.Contains(pak.Path)
-                        && !string.IsNullOrWhiteSpace(pak.Release?.ReleaseHash)).Select(pak => pak.Path));
-                var managed = ownership.Where(pak => {
-                    var (path, release) = pak;
-                    // Unknown ownership stays conservative; stale known ownership does not hide replacements.
-                    return release == null || string.IsNullOrWhiteSpace(release.ReleaseHash)
-                        || !hashes.TryGetValue(path, out var hash) || hash == null
-                        || string.Equals(hash, release.ReleaseHash, StringComparison.OrdinalIgnoreCase);
-                }).Select(pak => pak.Path)
-                    .ToHashSet(StringComparer.OrdinalIgnoreCase);
-                var unmanaged = paths;
-                unmanaged.ExceptWith(managed);
-                HasUnmanagedPaks = unmanaged.Count > 0;
-                if (!HasUnmanagedPaks) {
-                    HasUnscannedPaks = false;
-                    LocalModActorCount = 0;
-                    continue;
-                }
-                var cached = await PakScanCache.ScanAsync(PakDirectory, options, cachedOnly: true);
-                HasUnscannedPaks = unmanaged.Any(path => !cached.Paks.ContainsKey(Path.GetFileName(path)));
-                LocalModActorCount = ModManifestConverter.ProcessModScan(cached).Paks
-                    .Where(pak => unmanaged.Contains(Path.GetFullPath(pak.PakPath)))
-                    .Sum(pak => pak.Inventory.RelevantBlueprints()
+                var registered = manager.Mods.SelectMany(mod => mod.Releases).ToArray();
+                var snapshot = await PakInventory.ReadAsync(manager.PakDir, registered, options, hashFiles: registered.Length != 0);
+                var local = snapshot.Files.Where(file => file.Unmanaged).ToArray();
+                HasUnmanagedPaks = local.Length > 0;
+                HasUnscannedPaks = local.Any(file => file.NeedsScan);
+                LocalModActorCount = local.Where(file => file.Assets != null)
+                    .Sum(file => file.Assets!.RelevantBlueprints()
                         .DistinctBy(actor => actor.Path.Replace('\\', '/'), StringComparer.OrdinalIgnoreCase).Count());
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException) {

@@ -16,6 +16,7 @@ using UnchainedLauncher.Core.Extensions;
 using UnchainedLauncher.Core.Services.Mods;
 using UnchainedLauncher.Core.Services.Mods.Registry;
 using UnchainedLauncher.GUI.ViewModels;
+using UnchainedLauncher.UnrealModScanner.Config.Games;
 using UnchainedLauncher.UnrealModScanner.GUI.ViewModels;
 using UnchainedLauncher.UnrealModScanner.JsonModels;
 using UnchainedLauncher.UnrealModScanner.PakScanning.Config;
@@ -162,34 +163,20 @@ public class AvailableModsAndMapsService : IDisposable {
         ModStateChanged?.Invoke(this, EventArgs.Empty);
     }
 
-    private async Task ReconcileCatalogAsync(int version, IReadOnlyDictionary<string, string?>? hashes = null) {
-        var releases = _modManager.GetEnabledAndDependencyReleases(includeDependencies: _settings?.AutomaticallyDownloadPakDependencies ?? true).ToList();
+    private async Task ReconcileCatalogAsync(int version, PakInventorySnapshot? snapshot = null) {
+        var releases = _modManager.PreviewEnabledPakReleases(includeDependencies: _settings?.AutomaticallyDownloadPakDependencies ?? true).ToList();
         var inactivePaths = _modManager.Mods.SelectMany(mod => mod.Releases)
             .SelectMany(release => release.Manifest.RelevantBlueprints())
             .Select(ServerBlueprintIdentity.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
         inactivePaths.ExceptWith(releases.SelectMany(release => release.Manifest.RelevantBlueprints())
             .Select(ServerBlueprintIdentity.Key));
-        var scannedPaks = _cachedScanManifest?.Paks.Where(pak => !string.IsNullOrWhiteSpace(pak.PakPath)).ToList() ?? [];
-        var scannedPaths = scannedPaks.Select(pak => Path.GetFullPath(pak.PakPath)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var files = snapshot?.Files ?? [];
+        var hashes = snapshot?.Hashes;
         string? CurrentHash(string path) => hashes != null && hashes.TryGetValue(Path.GetFullPath(path), out var hash) ? hash : null;
-        // Unknown ownership stays conservative; known ownership must match the bytes on disk.
-        // Only scanned files need content validation and an ownership snapshot.
-        var managedPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var replacedPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        if (scannedPaks.Count > 0) {
-            var ownership = await _modManager.PakDir.GetManagedPaks();
-            foreach (var pak in ownership) {
-                var path = Path.GetFullPath(Path.Combine(_modManager.PakDir.DirPath, pak.PakFileName));
-                if (!scannedPaths.Contains(path)) continue;
-                var release = _modManager.GetRelease(pak.Coordinates).FirstOrDefault();
-                var hash = CurrentHash(path);
-                if (release != null && !string.IsNullOrWhiteSpace(release.ReleaseHash) && hash != null
-                    && !string.Equals(hash, release.ReleaseHash, StringComparison.OrdinalIgnoreCase))
-                    replacedPaths.Add(path);
-                else
-                    managedPaths.Add(path);
-            }
-        }
+        var managedPaths = files.Where(file => file.Managed && !file.Replaced).Select(file => file.Path)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var registeredLocal = files.Where(file => file.Release != null).ToDictionary(file => file.Path, file => file.Release!,
+            StringComparer.OrdinalIgnoreCase);
         var releasePaks = new List<(string PakPath, AssetCollections Inventory, string ReleaseHash, string Source)>();
         foreach (var release in releases) {
             var path = await _modManager.PakDir.GetManagedPakFilePath(ReleaseCoordinates.FromRelease(release));
@@ -199,16 +186,18 @@ public class AvailableModsAndMapsService : IDisposable {
         // Inventory reads may yield while a newer scan or toggle replaces this request.
         if (version != _refreshVersion || _disposed) return;
         var manifests = releasePaks
-            .Where(pak => !scannedPaths.Contains(Path.GetFullPath(pak.PakPath))
+            .Where(pak => hashes == null || !hashes.ContainsKey(Path.GetFullPath(pak.PakPath))
                 || string.Equals(CurrentHash(pak.PakPath), pak.ReleaseHash, StringComparison.OrdinalIgnoreCase))
             .Select(pak => (pak.PakPath, pak.Inventory, pak.Source))
-            .Concat(scannedPaks.Where(pak => !managedPaths.Contains(Path.GetFullPath(pak.PakPath))
-                && !string.IsNullOrWhiteSpace(pak.PakHash)
-                && string.Equals(CurrentHash(pak.PakPath), pak.PakHash, StringComparison.OrdinalIgnoreCase))
-                .Select(pak => (pak.PakPath, Inventory: pak.Inventory with {
-                    Blueprints = pak.Inventory.Blueprints.Where(actor => replacedPaths.Contains(Path.GetFullPath(pak.PakPath))
+            .Concat(registeredLocal.Where(pair => !managedPaths.Contains(pair.Key) && !releasePaks.Any(pak =>
+                    Path.GetFullPath(pak.PakPath).Equals(pair.Key, StringComparison.OrdinalIgnoreCase)
+                    && pak.ReleaseHash.Equals(pair.Value.ReleaseHash, StringComparison.OrdinalIgnoreCase)))
+                .Select(pair => (PakPath: pair.Key, Inventory: pair.Value.Manifest, Source: pair.Value.Info.Name)))
+            .Concat(files.Where(file => file.Unmanaged && file.Release == null && file.ScannedAssets != null)
+                .Select(file => (PakPath: file.Path, Inventory: file.ScannedAssets! with {
+                    Blueprints = file.ScannedAssets!.Blueprints.Where(actor => file.Replaced
                         || !inactivePaths.Contains(ServerBlueprintIdentity.Key(actor))).ToList()
-                }, Source: Path.GetFileName(pak.PakPath)))).ToList();
+                }, Source: Path.GetFileName(file.Path)))).ToList();
         var maps = _defaultMaps.Concat(manifests.SelectMany(pak => pak.Inventory.RelevantMaps())).ToList();
         // Catalog identity is actor path plus physical pak path, not blueprint metadata.
         var actors = manifests.SelectMany(pak => pak.Inventory.RelevantBlueprints().Select(actor => (
@@ -231,9 +220,6 @@ public class AvailableModsAndMapsService : IDisposable {
             }
         }
     }
-
-    // External pak changes do not raise mod-manager events.
-    public Task RefreshCatalog() => RefreshCatalogAsync();
 
     public async Task RefreshCatalogAsync() {
         // A scan or toggle during validation must not let launch use an older snapshot.
@@ -258,12 +244,18 @@ public class AvailableModsAndMapsService : IDisposable {
 
     private Task RequestRefresh() {
         var version = ++_refreshVersion;
-        var paths = _observedLocalPaks.Keys.ToArray();
-        // Registry-only catalogs do not need hash validation.
-        if (_cachedScanManifest?.Paks.Any(pak => !string.IsNullOrWhiteSpace(pak.PakPath)) != true) {
-            if (paths.Length == 0) return _pendingRefresh = RefreshRegistryCatalogAsync(version);
+        if (_observedLocalPaks.Count == 0 && !_modManager.Mods.Any())
+            return _pendingRefresh = RefreshRegistryCatalogAsync(version);
+        try {
+            var options = _modScanTab.LoadedConfig ?? GameScanOptions.Chivalry2;
+            var paths = PakInventory.GetPaths(_modManager.PakDir, options, _observedLocalPaks.Keys);
+            return _pendingRefresh = paths.Length == 0
+                ? RefreshRegistryCatalogAsync(version) : ValidateAndReconcileAsync(paths, version);
         }
-        return _pendingRefresh = ValidateAndReconcileAsync(paths, version);
+        catch (Exception error) {
+            Logger.Warn("Could not enumerate local paks. Previous results were retained.", error);
+            return _pendingRefresh;
+        }
     }
 
     private async Task RefreshRegistryCatalogAsync(int version) {
@@ -273,16 +265,19 @@ public class AvailableModsAndMapsService : IDisposable {
 
     private async Task ValidateAndReconcileAsync(string[] paths, int version) {
         try {
-            var hashes = await Task.Run(async () => {
-                await _validationLock.WaitAsync();
-                try {
-                    if (version != Volatile.Read(ref _refreshVersion)) return null;
-                    return await PakScanCache.GetHashesAsync(paths);
-                }
-                finally { _validationLock.Release(); }
-            });
+            var registered = _modManager.Mods.SelectMany(mod => mod.Releases).ToArray();
+            var options = _modScanTab.LoadedConfig ?? GameScanOptions.Chivalry2;
+            var scans = _cachedScanManifest?.Paks.ToArray();
+            PakInventorySnapshot snapshot;
+            await _validationLock.WaitAsync();
+            try {
+                if (version != _refreshVersion) return;
+                snapshot = await PakInventory.ReadAsync(_modManager.PakDir, registered, options, paths, scanResults: scans);
+            }
+            finally { _validationLock.Release(); }
             // Resume on the caller's UI context; obsolete work never changes bound collections.
-            if (version == _refreshVersion && hashes != null) {
+            if (version == _refreshVersion) {
+                var hashes = snapshot.Hashes;
                 // Retain selection evidence, not availability, while dependency-invalid scans await revalidation.
                 _unchangedLocalBlueprints.Clear();
                 _unchangedLocalBlueprints.UnionWith(_observedLocalPaks.Where(entry =>
@@ -290,7 +285,7 @@ public class AvailableModsAndMapsService : IDisposable {
                         && hashes.TryGetValue(entry.Key, out var hash)
                         && string.Equals(hash, entry.Value.PakHash, StringComparison.OrdinalIgnoreCase))
                     .SelectMany(entry => entry.Value.Inventory.RelevantBlueprints()).Select(ServerBlueprintIdentity.Key));
-                await ReconcileCatalogAsync(version, hashes);
+                await ReconcileCatalogAsync(version, snapshot);
             }
         }
         catch (Exception error) { Logger.Warn("Could not refresh catalog. Previous results were retained.", error); }
@@ -302,7 +297,7 @@ public class AvailableModsAndMapsService : IDisposable {
         deletedPaths.ExceptWith(_unchangedLocalBlueprints);
         // Incomplete dependency metadata is not evidence of disablement.
         if (_modManager.EnabledModReleaseCoordinates.Any(coordinates => _modManager.GetRelease(coordinates).IsNone)
-            || _modManager.GetEnabledAndDependencyReleases(includeDependencies: _settings?.AutomaticallyDownloadPakDependencies ?? true)
+            || _modManager.PreviewEnabledPakReleases(includeDependencies: _settings?.AutomaticallyDownloadPakDependencies ?? true)
                 .SelectMany(release => _modManager.GetLatestRelease(ReleaseCoordinates.FromRelease(release)).ToList())
                 .SelectMany(release => release.Info.EffectiveModDependencies)
                 .Any(dependency => _modManager.GetLatestRelease(ModIdentifier.FromDependency(dependency)).IsNone))

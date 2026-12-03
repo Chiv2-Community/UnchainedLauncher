@@ -5,14 +5,15 @@ using System.Text.Json;
 using UnchainedLauncher.Core.JsonModels.ModMetadata;
 using UnchainedLauncher.Core.Services;
 using UnchainedLauncher.Core.Services.Mods;
+using UnchainedLauncher.Core.Services.Mods.Registry;
 using UnchainedLauncher.Core.Utilities;
 
-namespace UnchainedLauncher.Core.Tests.Unit.Services.PakDir;
+namespace UnchainedLauncher.Core.Tests.Unit.Portable.Paks;
 
 [Collection("Home launch UI")]
 public class KeptUnmanagedPakTests : IDisposable {
     private readonly string _dir = Path.Combine("TestDirectories", nameof(KeptUnmanagedPakTests), Guid.NewGuid().ToString());
-    private string ChoicesPath => Path.Combine(_dir, ".unchained", "kept-unmanaged-paks.json");
+    private string ChoicesPath => Path.Combine(_dir, "manager.json");
     public KeptUnmanagedPakTests() => Directory.CreateDirectory(_dir);
     public void Dispose() => Directory.Delete(_dir, true);
 
@@ -35,11 +36,19 @@ public class KeptUnmanagedPakTests : IDisposable {
         dialogue.Verify(value => value.DisplayUpdateMessage(It.IsAny<string>(), It.IsAny<string>(), "Keep", "Remove", "Cancel", It.IsAny<IEnumerable<DependencyUpdate>>()), Times.Once);
 
     private async Task<bool> Recover(Mock<IUserDialogueSpawner> dialogue, bool alwaysKeep = false, params Release[] known) {
+        var registry = new AggregateModRegistry();
+        var manager = File.Exists(ChoicesPath)
+            ? new ModManagerCodec(registry).Deserialize(File.ReadAllText(ChoicesPath)).Result!
+            : new ModManager(registry, new Core.Services.Mods.PakDir(_dir, []), []);
+        new ModManagerPersistence(manager, ChoicesPath);
         using var cache = new PakReadCache(_dir);
-        return await UnmanagedPakRecovery.Recover(new Core.Services.Mods.PakDir(_dir, []), known, dialogue.Object, [], alwaysKeep, cache, _ => { });
+        return await UnmanagedPakRecovery.Recover((Core.Services.Mods.PakDir)manager.PakDir, known, dialogue.Object, [], alwaysKeep, cache, releases => releases);
     }
 
-    private Dictionary<string, string> Choices() => JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(ChoicesPath))!;
+    private Dictionary<string, string> Choices() {
+        using var document = JsonDocument.Parse(File.ReadAllText(ChoicesPath));
+        return document.RootElement.GetProperty("PakDir").GetProperty("KeptFiles").Deserialize<Dictionary<string, string>>()!;
+    }
     private static string Hash(string content) => Convert.ToHexString(SHA512.HashData(Encoding.UTF8.GetBytes(content)));
 
     [Fact]
@@ -65,7 +74,7 @@ public class KeptUnmanagedPakTests : IDisposable {
                 return await SHA512.HashDataAsync(stream);
             });
             Assert.False(await UnmanagedPakRecovery.Recover(new Core.Services.Mods.PakDir(_dir, []),
-                run < 2 ? [] : [release], dialogue.Object, [], false, cache, _ => { }));
+                run < 2 ? [] : [release], dialogue.Object, [], false, cache, releases => releases));
         }
         Assert.Equal(1, scans);
         Assert.Equal(2, hashes);
@@ -148,24 +157,27 @@ public class KeptUnmanagedPakTests : IDisposable {
         Assert.True(await Recover(Dialogue(UserDialogueChoice.Yes)));
         var duplicate = Write("duplicate-copy.pak", "original");
         var signature = Write("duplicate-copy.sig", "different signature");
-        await Assert.ThrowsAsync<IOException>(() => Recover(Dialogue()));
+        await Assert.ThrowsAsync<IOException>(() => Recover(Dialogue(UserDialogueChoice.Yes)));
         Assert.True(File.Exists(duplicate));
         Assert.True(File.Exists(signature));
         File.WriteAllText(signature, "signature");
+        Assert.True(await Recover(Dialogue(UserDialogueChoice.Yes)));
+        Assert.True(File.Exists(duplicate));
+        Assert.Equal(2, Choices().Count);
         Assert.True(await Recover(Dialogue()));
-        Assert.False(File.Exists(duplicate));
-        Assert.Equal("kept.pak", Assert.Single(Choices()).Key);
     }
 
     [Fact]
-    public async Task CorruptChoicesRequireConfirmationAgain() {
+    public async Task CorruptLegacyChoicesRequireConfirmationAgain() {
         Write("manual.pak", "original");
-        Assert.True(await Recover(Dialogue(UserDialogueChoice.Yes)));
-        File.WriteAllText(ChoicesPath, "{corrupt");
+        var legacy = Path.Combine(_dir, ".unchained", "kept-unmanaged-paks.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(legacy)!);
+        File.WriteAllText(legacy, "{corrupt");
         var cancel = Dialogue(UserDialogueChoice.Cancel);
         Assert.False(await Recover(cancel));
         VerifyPrompt(cancel);
         Assert.True(await Recover(Dialogue(UserDialogueChoice.Yes)));
         Assert.Equal(Hash("original"), Choices()["manual.pak"]);
+        Assert.False(File.Exists(legacy));
     }
 }

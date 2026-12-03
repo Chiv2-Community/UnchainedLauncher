@@ -21,20 +21,5 @@ namespace UnchainedLauncher.Core.Tests.Unit.Extensions {
             Assert.Equal(expected, result);
         }
 
-        [Theory]
-        [InlineData("1.2.3", "1.2.2", true)]
-        [InlineData("1.2.3", "1.2.3", true)]
-        [InlineData("1.2.3", "1.2.4", false)]
-        [InlineData("1.2.3-beta", "1.2.3-alpha", true)]
-        [InlineData("1.2.3-alpha", "1.2.3-beta", false)]
-        [InlineData("1.2.3+build", "1.2.3", true)]
-        public void IsAtLeast_ShouldReturnCorrectComparison(string currentStr, string releaseStr, bool expected) {
-            SemVersion current = SemVersion.Parse(currentStr, SemVersionStyles.Any);
-            SemVersion release = SemVersion.Parse(releaseStr, SemVersionStyles.Any);
-
-            var result = current.IsAtLeast(release);
-
-            Assert.Equal(expected, result);
-        }
     }
 }

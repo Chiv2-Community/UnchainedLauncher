@@ -17,6 +17,7 @@ internal abstract class RegistryVerb {
 }
 
 internal abstract class LaunchVerb : RegistryVerb {
+    [Option("force-colored-stdout", HelpText = "Request ANSI plugin logs even when stdout is redirected.")] public bool ForceColoredStdout { get; set; }
     [Option("unsafe-very-dangerous-load-all-dlls", Hidden = true)] public bool UnsafeLoadAllDlls { get; set; }
     [Option("chivalry2-path", Required = true, HelpText = "Game installation directory.")] public string GamePath { get; set; } = "";
     [Option("platform", Required = true, HelpText = "Steam or EGS (EpicGamesStore).")] public string Platform { get; set; } = "";
@@ -55,6 +56,9 @@ internal abstract class LaunchVerb : RegistryVerb {
         if (mods.GroupBy(m => (m.Org, m.ModuleName)).Any(g => g.Count() > 1))
             throw new ArgumentException("Only one version of each mod may be selected.");
         var server = this as ServerVerb;
+        if (UseColoredStdout(ForceColoredStdout, Console.IsOutputRedirected, Environment.GetEnvironmentVariable("NO_COLOR"))
+            && !gameArgs.Any(arg => arg is "--force-colored-stdout" or "-force-colored-stdout"))
+            gameArgs = ["--force-colored-stdout", .. gameArgs];
         var suffix = SavedDirSuffix ?? (server == null ? ProfileAssetPaths.SharedSuffix : "UnchainedCLI");
         // Server argument rendering waits for the profile's native or Wine logging path.
         var clientArgs = new List<string> { "TBL" };
@@ -70,6 +74,9 @@ internal abstract class LaunchVerb : RegistryVerb {
             new RegistryOptions(Registries, directory), UnsafeLoadAllDlls, core, gameArgs);
         return server == null ? new ClientOptions(host) : new ServerOptions(host);
     }
+
+    internal static bool UseColoredStdout(bool force, bool redirected, string? noColor) =>
+        force || (!redirected && noColor == null);
 
     private static ReleaseCoordinates ParseCoordinates(string value) {
         var match = Regex.Match(value, @"\A([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+):([^\s:/\\]+)\z");

@@ -1,7 +1,6 @@
 using LanguageExt;
 using Moq;
 using System.Net;
-using System.Security.Cryptography;
 using UnchainedLauncher.Core.JsonModels.ModMetadata;
 using UnchainedLauncher.Core.Services;
 using UnchainedLauncher.Core.Services.Dlls;

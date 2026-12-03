@@ -56,7 +56,10 @@ public static class InstallationPakPreparer {
         foreach (var file in approved) {
             token.ThrowIfCancellationRequested();
             SavedPakMigration.RejectLinks(file.Path);
-            PakCache.Validate(file.Path, file.Hash!);
+            using var stream = File.OpenRead(file.Path);
+            var current = Convert.ToHexString(await SHA512.HashDataAsync(stream, token));
+            if (!current.Equals(file.Hash, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException($"Pak changed during preparation: {file.Path}");
         }
         if (keep) {
             foreach (var file in unknown) kept[Path.GetFileName(file.Path)] = file.Hash!;

@@ -1,8 +1,8 @@
 using log4net;
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.Json.Nodes;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using UnchainedLauncher.Core.Utilities;
 
 namespace UnchainedLauncher.Core.Services.Mods;
@@ -84,7 +84,8 @@ public sealed class ModManagerPersistence {
             node["PendingPublications"] = JsonSerializer.SerializeToNode(paks.PendingPublications);
             if (document["PakDir"] == null) document["PakDir"] = node;
             AtomicFile.WriteAllText(config, document.ToJsonString());
-        });
+        }
+        );
     }
 
     private string Serialize() => _manager.PakDir is PakDir { Isolated: true } paks

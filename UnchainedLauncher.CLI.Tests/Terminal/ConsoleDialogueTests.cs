@@ -26,7 +26,7 @@ public class ConsoleDialogueTests {
         var output = new StringWriter();
         var dialogue = new ConsoleDialogue(new StringReader(input), output, () => true);
         Assert.Equal(expected, Recover(dialogue));
-        Assert.Contains("Choose Keep / Remove / Cancel:", output.ToString());
+        Assert.Contains("[K]eep/[R]emove/[C]ancel:", output.ToString());
         if (input.Contains("invalid") || input.StartsWith('\n'))
             Assert.Contains("No default choice.", output.ToString());
         if (input == "" || input == "invalid\n")
@@ -64,7 +64,7 @@ public class ConsoleDialogueTests {
         Assert.Contains("Rerun the same launch command", text);
         Assert.Contains("--saved-dir-suffix", text);
         Assert.Contains("without redirecting stdin, stdout or stderr", text);
-        Assert.DoesNotContain("Choose Keep / Remove / Cancel:", text);
+        Assert.DoesNotContain("[K]eep/[R]emove/[C]ancel:", text);
     }
 
     [Fact]
@@ -80,5 +80,43 @@ public class ConsoleDialogueTests {
 
     private sealed class UnreadableInput : TextReader {
         public override string? ReadLine() => throw new InvalidOperationException("Must not read redirected input.");
+    }
+
+    [Fact]
+    public async Task ClientInstallationConsentIsBoundToTheFilenameAndBytes() {
+        var root = Directory.CreateTempSubdirectory();
+        try {
+            var dir = Directory.CreateDirectory(Path.Combine(root.FullName, "TBL/Content/Paks")).FullName;
+            var pak = Path.Combine(dir, "manual.pak");
+            var sig = Path.ChangeExtension(pak, ".sig");
+            File.WriteAllText(pak, "manual");
+            var config = Path.Combine(Directory.CreateDirectory(Path.Combine(root.FullName, ".mod_cache")).FullName,
+                "mod_manager_config.json");
+            var selections = """[{"Org":"org","ModuleName":"other","Version":"v1"}]""";
+            File.WriteAllText(config, """{"Kind":"StandardModManager","EnabledModReleases":""" + selections + "}");
+            File.WriteAllText(Path.Combine(dir, "pakchunk0-WindowsNoEditor.sig"), "template");
+            Task<bool> Prepare(string input, bool interactive = true) =>
+                UnchainedLauncher.Core.Services.Processes.Chivalry.LaunchPreparers.Chivalry2ModsInstaller.RecoverInstallationAsync(
+                    root.FullName, [], new ConsoleDialogue(new StringReader(input), TextWriter.Null, () => interactive),
+                    Task.FromResult, CancellationToken.None);
+            Assert.False(await Prepare("Keep", false));
+            Assert.False(await Prepare("c"));
+            Assert.False(File.Exists(sig));
+            Assert.True(await Prepare("K"));
+            Assert.Equal("template", File.ReadAllText(sig));
+            File.Delete(sig);
+            Assert.True(await Prepare("", false));
+            Assert.Equal("template", File.ReadAllText(sig));
+            File.WriteAllText(pak, "edited");
+            Assert.False(await Prepare("C"));
+            File.WriteAllText(sig, "existing");
+            Assert.True(await Prepare("R"));
+            Assert.False(File.Exists(sig));
+            Assert.False(File.Exists(pak));
+            var saved = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(config))!;
+            Assert.Equal(selections, saved["EnabledModReleases"]!.ToJsonString());
+            Assert.Empty(saved["PakDir"]!["KeptFiles"]!.AsObject());
+        }
+        finally { root.Delete(true); }
     }
 }

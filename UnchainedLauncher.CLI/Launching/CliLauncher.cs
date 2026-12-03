@@ -35,20 +35,28 @@ internal static class CliLauncher {
             }
 
             var launch = request.ToLaunchOptions();
+            var dialogue = new ConsoleDialogue(cancellationToken);
+            if (request is ClientOptions && !await Chivalry2ModsInstaller.RecoverInstallationAsync(options.Chivalry2Path,
+                manager.Mods.SelectMany(mod => mod.Releases), new ConsoleDialogue(cancellationToken, basePakPath),
+                path => options.Proton is { } proton && (path is [_, ':', '\\' or '/', ..] || path.StartsWith(@"\\"))
+                    ? proton.InventoryPathAsync(path, cancellationToken)
+                    : Task.FromResult(path.Replace('\\', Path.DirectorySeparatorChar)), cancellationToken))
+                throw new InvalidOperationException("Installation pak preparation was cancelled.");
             var inputs = await LaunchInputs.FromRequestAsync(manager, launch, request.InstancePaths.Plugins,
                 cancellationToken, cacheDirectory: request.InstancePaths.DllCache);
             var unmanagedDlls = new UnmanagedDllConsent(request.InstancePaths.Plugins,
-                options.UnsafeLoadAllDlls, new ConsoleDialogue(), inputs.Dlls);
-            var result = await new Chivalry2ModsInstaller(manager, new ConsoleDialogue(), inputs.Dlls, unmanagedDlls)
+                options.UnsafeLoadAllDlls, dialogue, inputs.Dlls);
+            var result = await new Chivalry2ModsInstaller(manager, dialogue, inputs.Dlls, unmanagedDlls)
                 .PrepareAsync(inputs.Options, cancellationToken)
                 ?? throw new InvalidOperationException("Launch preparation was cancelled.");
             if (options.Platform == InstallationType.Steam) {
                 var appIdPath = Path.Combine(options.Chivalry2Path, FilePaths.SteamAppIdPath);
                 AtomicFile.TryCreateAllText(appIdPath, "1824220");
             }
-            var prepared = await new Chivalry2IniPreparer(new ConsoleDialogue())
+            var prepared = await new Chivalry2IniPreparer(dialogue)
                 .PrepareAsync(result.Options, cancellationToken);
             var injector = new DllInjector(result.Dlls!, unmanagedDlls);
+            cancellationToken.ThrowIfCancellationRequested();
             if (options.Proton != null) {
                 return await ProtonGameLauncher.LaunchAsync(request, prepared,
                     injector.GetProtonDlls(prepared.ServerLaunchOptions.IsSome), cancellationToken);

@@ -229,6 +229,14 @@ internal sealed record ProtonRuntime(string Executable, string CompatDataPath, s
         return (await output).TrimEnd('\r', '\n');
     }
 
+    internal Task<string> InventoryPathAsync(string path, CancellationToken token) {
+        // A GUI snapshot can name a drive this Steam prefix does not map.
+        if (path is [var drive, ':', ..] && !Directory.Exists(System.IO.Path.Combine(
+            CompatDataPath, "pfx", "dosdevices", char.ToLowerInvariant(drive) + ":")))
+            return Task.FromResult("");
+        return WinePathAsync(path, false, token);
+    }
+
     internal async Task<string> WinePathAsync(string path, bool windows, CancellationToken token) {
         var converted = await ToolAsync(["winepath", windows ? "-w" : "-u", path], token);
         var absolute = windows ? Regex.IsMatch(converted, @"\A(?:[A-Za-z]:[\\/]|\\\\)")

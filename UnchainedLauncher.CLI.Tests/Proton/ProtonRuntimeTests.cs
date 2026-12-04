@@ -211,6 +211,8 @@ public sealed class ProtonRuntimeTests : IDisposable {
             #!/bin/sh
             if [ "$2" = winepath ]; then printf 'Z:%s\n' "$4"; exit; fi
             [ "$1" = run ] || exit 2
+            # Ctrl+C must reach the CLI first: Proton must own a separate session.
+            [ "$(ps -o sid= -p $$ | tr -d ' ')" = "$$" ] || exit 3
             dir=${4#Z:}; dir=${dir%/*}
             printf 'one\n\n世界' > "$dir/stdout"
             printf '{"message":"raw"}' > "$dir/stderr"

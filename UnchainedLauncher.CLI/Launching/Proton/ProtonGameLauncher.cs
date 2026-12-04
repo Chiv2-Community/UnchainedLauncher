@@ -72,14 +72,7 @@ internal static class ProtonGameLauncher {
             startup.Token.ThrowIfCancellationRequested();
             if (game == null && !File.Exists(resultPath)) throw new InvalidOperationException($"Proton exited with status {supervisor.ExitCode} before reporting a game exit code; exiting.");
             var owned = supervisor;
-            var launched = new LaunchedGame(owned, game, async () => {
-                RequestStop(stopFile);
-                try { await owned.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10)); }
-                catch (TimeoutException) {
-                    if (game is { HasExited: false }) game.Kill(entireProcessTree: true);
-                    if (!owned.HasExited) owned.Kill(entireProcessTree: true);
-                }
-            });
+            var launched = new LaunchedGame(owned, game, () => StopSupervisorAsync(owned));
             launched.Completion = FinishAsync();
             return launched;
 
@@ -106,19 +99,23 @@ internal static class ProtonGameLauncher {
             }
         }
         catch {
-            if (supervisor != null && !supervisor.HasExited) {
-                RequestStop(stopFile);
-                try { await supervisor.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10)); }
-                catch (TimeoutException) {
-                    using var failedGame = FindGame(id);
-                    if (failedGame is { HasExited: false }) failedGame.Kill(entireProcessTree: true);
-                    if (!supervisor.HasExited) supervisor.Kill(entireProcessTree: true);
-                    await supervisor.WaitForExitAsync();
-                }
+            try {
+                if (supervisor != null && !supervisor.HasExited) await StopSupervisorAsync(supervisor);
+                await StopRemainingGameAsync();
+                await DrainAsync();
             }
-            try { await StopRemainingGameAsync(); await DrainAsync(); }
             finally { await CleanupAsync(); supervisor?.Dispose(); }
             throw;
+        }
+
+        async Task StopSupervisorAsync(Process owned) {
+            RequestStop(stopFile);
+            try { await owned.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10)); }
+            catch (TimeoutException) {
+                try { owned.Kill(entireProcessTree: true); }
+                catch (InvalidOperationException) when (owned.HasExited) { }
+                await owned.WaitForExitAsync();
+            }
         }
 
         async Task StopRemainingGameAsync() {

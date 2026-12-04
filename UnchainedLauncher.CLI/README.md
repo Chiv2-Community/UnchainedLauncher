@@ -63,6 +63,9 @@ Response-file expansion is disabled.
 
 ### Linux and Proton
 
+Game launches require `setsid` (from `util-linux`) on `PATH` so the CLI can
+handle Ctrl+C and stop its game before exiting.
+
 Use `--proton-path`, `--compat-data-path`, `--steam-path` and `--proton-helper`
 to override discovery. Paths supplied through flags resolve against the current
 directory. A compat-data directory must contain the Wine prefix (`pfx`).

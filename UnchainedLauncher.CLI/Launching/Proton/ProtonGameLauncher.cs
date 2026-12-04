@@ -52,6 +52,10 @@ internal static class ProtonGameLauncher {
             info.Environment["UNCHAINED_LAUNCH_ID"] = id;
             info.Environment["STEAM_COMPAT_INSTALL_PATH"] = options.Shared.Chivalry2Path;
             info.RedirectStandardOutput = info.RedirectStandardError = false;
+            // The terminal sends Ctrl+C to its entire foreground group. Let the CLI
+            // stop the helper through its stop file before Proton tears down Wine.
+            info.ArgumentList.Insert(0, info.FileName);
+            info.FileName = "setsid";
             supervisor = Process.Start(info) ?? throw new InvalidOperationException("Could not start Proton.");
             streams = new ServerOutput(stdout.Reader, stderr.Reader, output, error);
             if (server) pulse = PulseAsync();
@@ -68,20 +72,14 @@ internal static class ProtonGameLauncher {
             startup.Token.ThrowIfCancellationRequested();
             if (game == null && !File.Exists(resultPath)) throw new InvalidOperationException($"Proton exited with status {supervisor.ExitCode} before reporting a game exit code; exiting.");
             var owned = supervisor;
-            var launched = new LaunchedGame(owned, game, async () => {
-                RequestStop(stopFile);
-                try { await owned.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10)); }
-                catch (TimeoutException) {
-                    if (game is { HasExited: false }) game.Kill(entireProcessTree: true);
-                    if (!owned.HasExited) owned.Kill(entireProcessTree: true);
-                }
-            });
+            var launched = new LaunchedGame(owned, game, () => StopSupervisorAsync(owned));
             launched.Completion = FinishAsync();
             return launched;
 
             async Task FinishAsync() {
                 try {
                     await owned.WaitForExitAsync();
+                    await StopRemainingGameAsync();
                     await DrainAsync();
                     // Unix process status alone truncates the Windows DWORD to eight bits.
                     if (File.Exists(resultPath)) launched.GameExitCode = unchecked((int)uint.Parse(await File.ReadAllTextAsync(resultPath)));
@@ -101,19 +99,33 @@ internal static class ProtonGameLauncher {
             }
         }
         catch {
-            if (supervisor != null && !supervisor.HasExited) {
-                RequestStop(stopFile);
-                try { await supervisor.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10)); }
-                catch (TimeoutException) {
-                    using var failedGame = FindGame(id);
-                    if (failedGame is { HasExited: false }) failedGame.Kill(entireProcessTree: true);
-                    if (!supervisor.HasExited) supervisor.Kill(entireProcessTree: true);
-                    await supervisor.WaitForExitAsync();
-                }
+            try {
+                if (supervisor != null && !supervisor.HasExited) await StopSupervisorAsync(supervisor);
+                await StopRemainingGameAsync();
+                await DrainAsync();
             }
-            try { await DrainAsync(); }
             finally { await CleanupAsync(); supervisor?.Dispose(); }
             throw;
+        }
+
+        async Task StopSupervisorAsync(Process owned) {
+            RequestStop(stopFile);
+            try { await owned.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10)); }
+            catch (TimeoutException) {
+                try { owned.Kill(entireProcessTree: true); }
+                catch (InvalidOperationException) when (owned.HasExited) { }
+                await owned.WaitForExitAsync();
+            }
+        }
+
+        async Task StopRemainingGameAsync() {
+            if (supervisor == null) return;
+            // The client retry can have a different PID from the first ready notification.
+            using var remaining = FindGame(id);
+            if (remaining == null) return;
+            try { remaining.Kill(entireProcessTree: true); }
+            catch (InvalidOperationException) when (remaining.HasExited) { }
+            await remaining.WaitForExitAsync();
         }
 
         async Task DrainAsync() {

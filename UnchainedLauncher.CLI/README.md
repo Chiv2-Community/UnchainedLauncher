@@ -37,8 +37,13 @@ dotnet publish UnchainedLauncher.CLI -c Release -r linux-x64 --self-contained tr
 ## Launch
 
 Give `--chivalry2-path` the installation **containing** `TBL`. Replace the
-example path and store. The launcher selects the default plugin and stable
-Unchained-Mods framework. Leave these unpinned for a first launch.
+example path. These examples use Steam. For Epic on Windows, launch through
+the Epic Games Store with the GUI so it passes fresh store arguments.
+The launcher selects the default plugin and stable Unchained-Mods framework.
+Leave these unpinned for a first launch.
+
+Before choosing **Remove** at a file prompt, check the folder: clients also
+check the shared game installation. [Cancel and back up unfamiliar files](#pak-recovery).
 
 ```powershell
 .\out-cli\UnchainedLauncher.CLI.exe client `
@@ -57,7 +62,8 @@ Response-file expansion is disabled. Above, `--description` supplies the
 plugin's `--motd`; only the batch size needs forwarding. Don't repeat options
 that the launcher already supplies. The GUI's **CLI Arguments** and
 **Additional CLI Arguments** fields take only the game arguments, without
-the separator or launcher verb.
+the separator or launcher verb. See the [plugin option reference](https://github.com/Chiv2-Community/UnchainedPlugin/blob/3661b26b487b5c31f0a261bc95c3c4884cecc395/docs/launch-options.md)
+for the development DLL's defaults and version differences.
 
 | Launcher input | Game command line |
 | --- | --- |
@@ -67,11 +73,15 @@ the separator or launcher verb.
 | `--starting-map FFA_Courtyard` | `--next-map-name FFA_Courtyard` |
 | `--server-mod A B` | `--server-mods A,B` (replace A and B with class paths) |
 
-- `--platform`: `Steam`, `EGS` or `EpicGamesStore`.
+- `--platform`: `Steam`, `EGS` or `EpicGamesStore`. Choosing Epic alone
+  doesn't supply launch credentials. The plugin detects Epic from the exact
+  `-epicapp=Peppermint` game argument. Only [Proton](#linux-and-proton)
+  has automatic Epic argument retrieval in the CLI.
 - `--saved-dir-suffix`: defaults to `unchained` for clients and `UnchainedCLI`
   for servers. Use distinct names with ASCII letters, digits and underscores.
-  Hyphens are stripped for storage, so `Test-1` and `Test1` collide. If a
-  profile is locked, stop the other launch or choose a different suffix.
+  `Test-1` and `Test1` share launcher assets and a lock, but plugin `main`
+  preserves hyphens in log and default ban-list paths. If a profile is
+  locked, stop the other launch or choose a different suffix.
 - `--server-browser-backend`: defaults to `https://servers.polehammer.net`.
   For signed admission use the same HTTPS issuer on client and host
   (HTTP is allowed on loopback). Leave credentials, queries and fragments out.
@@ -81,7 +91,9 @@ the separator or launcher verb.
   be installed or cached. `--allow-unstable-plugin` permits prerelease updates.
 - The CLI stays attached for clients and servers. Game stdout and stderr go to
   their respective streams; launch, retry and exit messages go to stderr. Press
-  Ctrl+C to stop the game. Proton clients retry once on game exit code `-67`.
+  Ctrl+C to stop the game. If the plugin reports “Build info saved. Please
+  restart the application,” rerun the command. Proton clients automatically
+  retry once on game exit code `-67`.
 
 ### Linux and Proton
 
@@ -199,7 +211,7 @@ Each saved profile has its own paks, plugins, ownership and exclusive lease.
 Paks use the game's native `Saved_<suffix>/Paks` directory; suffix normalization
 matches the game. Shared SHA-512 pak and SHA-256 DLL caches verify bytes and
 publish immutable objects. Hard links are preferred; copy fallback is supported.
-Unknown destination files are preserved.
+Check the [recovery prompt](#pak-recovery) before authorizing changes.
 
 `Saved_<suffix>/unchained/cli_mod_manager.json` contains only pak inventory:
 directory attribution, managed files, pending publications and filename/SHA-512
@@ -227,11 +239,12 @@ Unmanaged paks and ambiguous publications from an interrupted ownership checkpoi
 prompt for **Keep / Remove / Cancel** before launch through the same Core dialogue
 abstraction as the GUI. The dialogue lists filenames and known release details.
 
-- **Keep** remembers approval for those filenames and bytes. Unrequested files
-  remain unmanaged, even when recognized by a registry. Recognized files in the
-  resolved request, and confirmed pending publications, can become managed.
-  Managed files can subsequently be replaced or removed to match the request.
-  Keep does not add `--mod` selections.
+- **Keep** approves the listed filenames and bytes. In an isolated profile,
+  recognized paks in the resolved request and confirmed pending publications
+  can become managed. Other unrequested paks stay unmanaged. In the shared
+  installation, the launcher can adopt recognized paks even if you didn't
+  request them and create missing signatures. Managed files can later be
+  replaced or removed. Keep does not add `--mod` selections.
 - **Remove** authorizes deleting the listed paks and their matching `.sig` files.
 - **Cancel** or end of input stops preparation without authorizing recovery.
   Invalid input prompts again; there is no default.

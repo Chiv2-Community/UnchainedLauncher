@@ -13,9 +13,10 @@ doesn't include the CLI.
    reports a threat, stop and check with [support](#troubleshooting).
 3. Select the installation you use and click **Continue**. If it is missing,
    choose **Scan for Installations** or **Browse for other installation...**
-   and select `Chivalry2Launcher.exe` in the game folder.
+    and select `Chivalry2Launcher.exe` in the game folder. For a manually
+    added Epic installation, change **Steam** to **Epic Games Store**.
 4. Keep the latest stable version selected, click **Install** and check the
-   result for each installation. On success, click **Finish**.
+    result for each installation. Click **Finish** once all selections succeed.
 5. Start Chivalry 2 through the same store. The launcher should open.
 
 ## Play or host
@@ -38,6 +39,8 @@ run in a terminal with a separate executable.
 
 - **Installer failed:** Read **Installation Log**, then use **Back** to retry
   the affected installation. Confirm the selected store and folder.
+- **The game exits after a scan:** If the plugin says “Build info saved.
+  Please restart the application,” launch again through the store.
 - **Mod missing:** Check the enabled version in **Mod Manager** and launch
   **Chivalry 2 Unchained** again. Hosts also select any required **Server Mod
   Actors**. If you don't recognize files in a removal prompt, choose **Cancel**

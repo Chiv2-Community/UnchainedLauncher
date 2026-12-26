@@ -4,9 +4,9 @@ Launch a Chivalry 2 client or server without WPF. Windows launches directly;
 Linux uses Proton and a bundled Windows helper. Both reuse Core's mod,
 plugin, signature and launch services.
 
-This branch supports command-line launch options. YAML launch configuration,
-multi-server groups, map profiles and typed INI overrides are provided by the
-separate `feature/server-yaml` branch.
+Build the CLI from this checkout. The Windows GUI installer in v1.0.2 does
+not include it. This CLI takes command-line options; `logging.yaml` configures
+plugin logging only.
 
 Use `--help` for the command list. Append `--help` to a command or query operation:
 `server --help`, `mod-query --help`, or `dll-query get --help`. Query operations are verbs,
@@ -16,43 +16,65 @@ Use `--version=--example` for an option-shaped tag. Launch list options also tak
 
 ## Build
 
-Requires the .NET 10 SDK and an existing game installation containing `TBL`.
-Run commands from the repository root.
+Install the .NET 10 SDK. Run commands from the repository root. Only a game
+launch needs a Chivalry 2 installation. On Windows:
 
 ```powershell
 dotnet build UnchainedLauncher.CLI
 dotnet publish UnchainedLauncher.CLI -c Release -r win-x64 -o out-cli
+.\out-cli\UnchainedLauncher.CLI.exe server --help
 ```
 
-Linux publishing also requires Rust and `uvx`/`cargo-xwin` to build the Windows
-helper. The MSBuild target builds and bundles that helper.
+On Linux, install Rust via rustup, `uv` (for `uvx`), Clang and LLD. Linux
+builds and tests use `uvx cargo-xwin` to build the bundled Windows helper.
 
 ```bash
-dotnet publish UnchainedLauncher.CLI -c Release -r linux-x64 -o out-cli
+rustup target add x86_64-pc-windows-msvc
+dotnet publish UnchainedLauncher.CLI -c Release -r linux-x64 --self-contained true -o out-cli
+./out-cli/UnchainedLauncher.CLI server --help
 ```
 
 ## Launch
 
-Replace paths and release tags with registered versions for your installation.
-Installing a pak does not enable its server blueprint actors; use `--server-mod`.
+Give `--chivalry2-path` the installation **containing** `TBL`. Replace the
+example path and store. The launcher selects the default plugin and stable
+Unchained-Mods framework. Leave these unpinned for a first launch.
 
 ```powershell
 .\out-cli\UnchainedLauncher.CLI.exe client `
-  --chivalry2-path "C:\Games\Chivalry 2" --platform Steam `
-  --dll Chiv2-Community/UnchainedPlugin:v1.0.0-RC3 `
-  --mod Chiv2-Community/Unchained-Mods:v0.1.0
+  --chivalry2-path "C:\Games\Chivalry 2" --platform Steam
 
 .\out-cli\UnchainedLauncher.CLI.exe server `
   --chivalry2-path "C:\Games\Chivalry 2" --platform Steam `
   --saved-dir-suffix MyServer --name "My Server" `
-  --starting-map FFA_Courtyard
+  --starting-map FFA_Courtyard --description "Welcome" `
+  -- --mod-map-batch 64
 ```
 
 Use `client --help` or `server --help` for all supported options. Launcher
 options precede `--`; everything after it is forwarded literally to the game.
-Response-file expansion is disabled.
+Response-file expansion is disabled. Above, `--description` supplies the
+plugin's `--motd`; only the batch size needs forwarding. Don't repeat options
+that the launcher already supplies. The GUI's **CLI Arguments** and
+**Additional CLI Arguments** fields take only the game arguments, without
+the separator or launcher verb.
+
+| Launcher input | Game command line |
+| --- | --- |
+| `--saved-dir-suffix Practice` | `-saveddirsuffix=Practice` |
+| `--game-port 7777` | `Port=7777` |
+| `--rcon-port 9001` | `-rcon 9001` (selects plugin server mode) |
+| `--starting-map FFA_Courtyard` | `--next-map-name FFA_Courtyard` |
+| `--server-mod A B` | `--server-mods A,B` (replace A and B with class paths) |
 
 - `--platform`: `Steam`, `EGS` or `EpicGamesStore`.
+- `--saved-dir-suffix`: defaults to `unchained` for clients and `UnchainedCLI`
+  for servers. Use distinct names with ASCII letters, digits and underscores.
+  Hyphens are stripped for storage, so `Test-1` and `Test1` collide. If a
+  profile is locked, stop the other launch or choose a different suffix.
+- `--server-browser-backend`: defaults to `https://servers.polehammer.net`.
+  For signed admission use the same HTTPS issuer on client and host
+  (HTTP is allowed on loopback). Leave credentials, queries and fragments out.
 - Supply each list option once: `--mod org/mod-a:v1 org/mod-b:v2`. The same
   syntax applies to `--dll`, `--server-mod`, and `--add-registry`.
 - `--no-plugin-update` disables downloads; required registered DLLs must already
@@ -64,7 +86,8 @@ Response-file expansion is disabled.
 ### Linux and Proton
 
 Game launches require `setsid` (from `util-linux`) on `PATH` so the CLI can
-handle Ctrl+C and stop its game before exiting.
+handle Ctrl+C and stop its game before exiting. Start the game once through
+Steam or Heroic to initialize its Proton prefix, then exit the game.
 
 Use `--proton-path`, `--compat-data-path`, `--steam-path` and `--proton-helper`
 to override discovery. Paths supplied through flags resolve against the current
@@ -77,9 +100,11 @@ directory. A compat-data directory must contain the Wine prefix (`pfx`).
   --compat-data-path "/steamapps/compatdata/1824220"
 ```
 
-Epic installations can use Heroic's selected Proton and prefix. Authenticate
-through Heroic/Legendary and forward the current Epic authentication arguments
-after `--`; Steam authentication is not a substitute. Do not publish tokens.
+For Epic on Proton, sign in through Heroic or Legendary. Install Legendary or
+use Flatpak Heroic. The CLI can use Heroic's selected Proton and prefix and
+obtain fresh launch arguments automatically. Supplying even one `AUTH_`
+argument after `--` skips that step. Remove stale arguments before retrying.
+This helper runs only on Proton. Keep authentication arguments private.
 
 The Windows helper creates the game suspended, injects the selected DLLs, then
 resumes its main thread. Injection failure terminates the child. The native
@@ -91,17 +116,39 @@ Server launch options describe INI changes without writing game files. After mod
 preparation, the shared Core preparer applies startup defaults in the selected
 Saved profile, preserving unrelated keys. INI preparation failure cancels launch.
 
-- Identity: `--name`, `--description`, `--password`, `--starting-map`.
-- Network: `--local-ip`, `--game-port`, `--ping-port`, `--query-port`, `--rcon-port`.
-  The four ports must differ. Open the required ports in your firewall.
-- `--register` lists the server in the browser.
+- Identity: `--name` (default `Unchained Server`), `--description`, `--password`,
+  `--starting-map` (default `FFA_Courtyard`). `--password` sends `ServerPassword=…`
+  to the game. The plugin's `--server-password` field is separate. Check
+  access from another client before sharing an address. `--description` sets
+  the welcome message; avoid `=` in the message and don't forward a second
+  `--motd`. Plugin `main` builds the listing from A2S status.
+- `--local-ip` takes a local IPv4 address; omitted, the launcher detects one.
+  Check the selected interface on a VPN or multi-adapter host.
+- For internet play, allow UDP `--game-port` (7777) and `--ping-port` (3075)
+  and forward them to the host if behind NAT. Keep UDP `--query-port` (7071,
+  A2S) and TCP `--rcon-port` (9001) private. Use four distinct ports in 1–65535.
+- Add `--register` before `--` for a public listing. The example above is
+  unlisted. On builds with [signed admission](https://github.com/Chiv2-Community/UnchainedPlugin/blob/main/docs/signed-admission.md),
+  unlisted hosts still register privately. Players use `open IP:port` in the
+  game console, with the host's reachable address and game port.
 - `--headless false` enables rendering and requires `--no-desync-patch`.
-- `--no-backend-banlist` disables the default backend banlist.
-- `--censor-mode`: `none`, `standard`, `sex` or `zealous`.
-- Discord: `--discord-bot-token` plus at least one `--discord-*-channel-id`;
-  optional `--discord-admin-role-id` and `--discord-mention-admins`.
+- `--no-spawn-console` is already applied for CLI launches.
+- Discord requires `--discord-bot-token` and at least one channel:
+  `--discord-admin-channel-id`, `--discord-general-channel-id`,
+  `--discord-dashboard-channel-id` or `--discord-event-log-channel-id`.
+  `--discord-mention-admins false` disables mentions. Keep tokens and
+  passwords out of shared command history, screenshots and issue reports.
 - First-run profile settings accept the TOS and mark first load complete,
   avoiding interactive server startup screens.
+
+**Plugin compatibility:** `--no-backend-banlist` suppresses the legacy
+`--use-backend-banlist` flag. Plugin builds with host-managed bans ignore that
+flag and still enforce local bans. The CLI accepts `--censor-mode` (`none`,
+`standard`, `sex`, `zealous`) and `--discord-admin-role-id`, but plugin
+`main` no longer reads either. For newer builds see
+[Discord role mappings](https://github.com/Chiv2-Community/UnchainedPlugin/blob/main/docs/discord-delivery.md)
+and [host permissions](https://github.com/Chiv2-Community/UnchainedPlugin/blob/main/docs/permissions.md).
+Use these only with a DLL that supports them.
 
 Servers attach stdout/stderr with `--attach-stdio`. The launcher generates
 profile-local `logging.yaml` for the plugin's log4rs protocol when missing.
@@ -121,12 +168,19 @@ Server stdout streams directly to stdout, including when piped. Child stderr and
 Queries need no game installation and do not install packages or execute DLLs.
 The official registry is always included.
 
-```text
-UnchainedLauncher.CLI mod-query list
-UnchainedLauncher.CLI mod-query get organization/mod --version v1.0.0
-UnchainedLauncher.CLI mod-query versions organization/mod
-UnchainedLauncher.CLI dll-query list --add-registry local:./registry
+```powershell
+.\out-cli\UnchainedLauncher.CLI.exe mod-query list
+.\out-cli\UnchainedLauncher.CLI.exe mod-query get Chiv2-Community/Unchained-Mods
+.\out-cli\UnchainedLauncher.CLI.exe mod-query versions Chiv2-Community/Unchained-Mods
+.\out-cli\UnchainedLauncher.CLI.exe dll-query get Chiv2-Community/UnchainedPlugin --version v1.0.1
 ```
+
+Use `list` to find the package ID, `versions` for exact tags, and `get` for
+dependencies and assets. For a pak, pass `--mod owner/repository:tag` on
+each launch. To activate a server actor from that pak, copy the class path
+from **Blueprints** in `mod-query get` and pass it with `--server-mod`.
+For a native plugin use `--dll owner/repository:tag`. A registry query alone
+doesn't select anything.
 
 Registry specifications:
 
@@ -153,8 +207,12 @@ Keep approvals. Its historical filename is retained for migration. Old manager
 snapshots are backed up and rewritten in place. Catalog metadata and launch
 selections are neither saved nor restored; each invocation supplies its own.
 
-The base game and other profiles remain untouched. Registered DLL selections
-are validated before injection; native code still executes in the game.
+**Clients also check `TBL/Content/Paks` in the game installation.** Review
+the directory and filenames in each prompt. **Remove** can delete unmanaged
+paks and matching `.sig` files there as well as in the selected profile.
+If unsure, choose **Cancel** and back up the listed files.
+
+Registered DLL selections are validated before injection; native code still executes in the game.
 The hidden unsafe DLL-loading permission must be explicitly passed as a
 value-less launcher flag, never through forwarded game arguments.
 Only unsafe mode prompts for unmanaged DLLs, in a separate **Keep / Remove / Cancel**
@@ -167,8 +225,7 @@ files added after consent are not injected.
 
 Unmanaged paks and ambiguous publications from an interrupted ownership checkpoint
 prompt for **Keep / Remove / Cancel** before launch through the same Core dialogue
-abstraction as the GUI. The dialogue lists filenames relative to the
-command-selected profile's Paks directory, with known release details.
+abstraction as the GUI. The dialogue lists filenames and known release details.
 
 - **Keep** remembers approval for those filenames and bytes. Unrequested files
   remain unmanaged, even when recognized by a registry. Recognized files in the

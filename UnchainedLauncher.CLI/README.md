@@ -67,7 +67,7 @@ Response-file expansion is disabled. Above, `--description` supplies the
 plugin's `--motd`; only the batch size needs forwarding. Don't repeat options
 that the launcher already supplies. The GUI's **CLI Arguments** and
 **Additional CLI Arguments** fields take only the game arguments, without
-the separator or launcher verb. See the [plugin option reference](https://github.com/Chiv2-Community/UnchainedPlugin/blob/e9ac8789fcf31fad964eb007760adc65da026386/docs/launch-options.md)
+the separator or launcher verb. See the [plugin option reference](https://github.com/Chiv2-Community/UnchainedPlugin/blob/main/docs/launch-options.md)
 for the development DLL's defaults and version differences.
 
 | Launcher input | Game command line |

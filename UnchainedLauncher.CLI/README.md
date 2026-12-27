@@ -45,6 +45,11 @@ Leave these unpinned for a first launch.
 Before choosing **Remove** at a file prompt, check the folder: clients also
 check the shared game installation. [Cancel and back up unfamiliar files](#pak-recovery).
 
+**Before hosting an unlisted server:** With [signed admission](https://github.com/Chiv2-Community/UnchainedPlugin/blob/main/docs/signed-admission.md)
+enabled, the plugin still registers the server. Confirm the backend runs
+1.4.0 or later. Older backends publish the server even if you omit `--register`.
+Plugin v1.0.1 predates signed admission.
+
 ```powershell
 .\out-cli\UnchainedLauncher.CLI.exe client `
   --chivalry2-path "C:\Games\Chivalry 2" --platform Steam
@@ -62,13 +67,15 @@ Response-file expansion is disabled. Above, `--description` supplies the
 plugin's `--motd`; only the batch size needs forwarding. Don't repeat options
 that the launcher already supplies. The GUI's **CLI Arguments** and
 **Additional CLI Arguments** fields take only the game arguments, without
-the separator or launcher verb. See the [plugin option reference](https://github.com/Chiv2-Community/UnchainedPlugin/blob/3661b26b487b5c31f0a261bc95c3c4884cecc395/docs/launch-options.md)
+the separator or launcher verb. See the [plugin option reference](https://github.com/Chiv2-Community/UnchainedPlugin/blob/e9ac8789fcf31fad964eb007760adc65da026386/docs/launch-options.md)
 for the development DLL's defaults and version differences.
 
 | Launcher input | Game command line |
 | --- | --- |
 | `--saved-dir-suffix Practice` | `-saveddirsuffix=Practice` |
 | `--game-port 7777` | `Port=7777` |
+| `--ping-port 3075` | `GameServerPingPort=3075` |
+| `--query-port 7071` | `GameServerQueryPort=7071` |
 | `--rcon-port 9001` | `-rcon 9001` (selects plugin server mode) |
 | `--starting-map FFA_Courtyard` | `--next-map-name FFA_Courtyard` |
 | `--server-mod A B` | `--server-mods A,B` (replace A and B with class paths) |
@@ -132,18 +139,20 @@ Saved profile, preserving unrelated keys. INI preparation failure cancels launch
   `--starting-map` (default `FFA_Courtyard`). `--password` sends `ServerPassword=…`
   to the game. The plugin's `--server-password` field is separate. Check
   access from another client before sharing an address. `--description` sets
-  the welcome message; avoid `=` in the message and don't forward a second
-  `--motd`. Plugin `main` builds the listing from A2S status.
+  the welcome message; avoid `=` in the message. The CLI supplies `--motd`
+  even when the description is empty. Plugin `main` builds the listing from A2S status.
 - `--local-ip` takes a local IPv4 address; omitted, the launcher detects one.
-  Check the selected interface on a VPN or multi-adapter host.
+  Check the selected interface on a VPN or multi-adapter host. The CLI always
+  passes this IPv4 address, so forwarding `--use-ipv6` cannot trigger the
+  plugin's automatic IPv6 source selection.
 - For internet play, allow UDP `--game-port` (7777) and `--ping-port` (3075)
   and forward them to the host if behind NAT. Keep UDP `--query-port` (7071,
   A2S) and TCP `--rcon-port` (9001) private. Use four distinct ports in 1–65535.
-- Add `--register` before `--` for a public listing. The example above is
-  unlisted. On builds with [signed admission](https://github.com/Chiv2-Community/UnchainedPlugin/blob/main/docs/signed-admission.md),
-  unlisted hosts still register privately. Players use `open IP:port` in the
-  game console, with the host's reachable address and game port.
-- `--headless false` enables rendering and requires `--no-desync-patch`.
+- Add `--register` before `--` for a public listing. For a direct connection,
+  players type `open IP:port` in the game console, using the host's reachable
+  address and game port.
+- Servers default to headless mode (`-nullrhi -unattended -nosound`) with
+  `--desync-patch`. Use `--headless false --no-desync-patch` to enable rendering.
 - `--no-spawn-console` is already applied for CLI launches.
 - Discord requires `--discord-bot-token` and at least one channel:
   `--discord-admin-channel-id`, `--discord-general-channel-id`,

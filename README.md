@@ -1,64 +1,55 @@
 # Chivalry 2 Unchained Launcher
 
-- [What is the Chivalry 2 Unchained Launcher?](#what-is-the-chivalry-2-unchained-launcher-c2ul)
-- [Features](#features)
-- [Join the Community](#community)
-- [Installation](#installation)
-- [General Use Instructions](#general-use-instructions)
-  - [How to Use the Tool](#how-to-use-the-unchained-launcher)
-  - [Troubleshooting](#troubleshooting)
-  - [Note](#note)
-- [Developer-Focused App Structure and Details](#developer-focused-app-structure-and-details)
-- [Assets](#assets)
-- [License](#license)
-- [Contributing](#contributing)
-
-## What is the Chivalry 2 Unchained Launcher?
-
-The Chivalry 2 Unchained Launcher is a tool designed to provide an easy way to launch the game with mods, manage those mods, and host servers.
-
-Check out [the wiki](https://unchained.wiki) for more information about modding and hosting servers.
-
-## Features
-
-- **Launch Chivalry 2**: Easily launch Chivalry 2 with custom configurations.
-- **Switch Between Vanilla and Unchained**: Switch without moving files manually. Use Unchained for mods, plugins, and community servers.
-- **Mod Management**: Download and manage mods for Chivalry 2.
-- **DLL Management**: Enable registry-approved native plugins with SHA-256 and size validation.
-- **Server Hosting**: Configure and host a server for your friends to join in Unchained Mode
-
-## Community
-
-Join the [Chivalry 2 Unchained community on Discord](https://discord.gg/chiv2unchained) to connect with other players, get support, and participate in discussions.
+Use the Windows launcher to play the original game, join community servers,
+manage mods or host a server. For scripts and Linux/Proton, see the
+[standalone CLI](UnchainedLauncher.CLI/README.md). The v1.0.2 Windows installer
+doesn't include the CLI.
 
 ## Installation
 
-### Automatic Installation (Preferred)
-1. Download UnchainedLauncher.exe from the [latest release](https://github.com/Chiv2-Community/UnchainedLauncher/releases)
-2. Windows may warn about a malicious file. 
-    * Make sure you downloaded the file from here
-    * Select "More Info" and then "Run Anyway"
-3. A prompt will pop up asking if you would like to install to Steam or EGS depending on you have detected as installed.
-    * If you have both installed and want to set up the launcher on EGS, select "No" on the prompt asking for a steam install. An EGS Prompt will pop up next.
-4. Select Yes to install the launcher.
+1. Install Chivalry 2 through Steam or Epic Games and close the game.
+2. Download **UnchainedLauncher.exe** from the [latest release](https://github.com/Chiv2-Community/UnchainedLauncher/releases/latest).
+   Run it from Downloads. If the source is unexpected or security software
+   reports a threat, stop and check with [support](#troubleshooting).
+3. Select the installation you use and click **Continue**. If it is missing,
+   choose **Scan for Installations** or **Browse for other installation...**
+    and select `Chivalry2Launcher.exe` in the game folder. For a manually
+    added Epic installation, change **Steam** to **Epic Games Store**.
+4. Keep the latest stable version selected, click **Install** and check the
+    result for each installation. Click **Finish** once all selections succeed.
+5. Start Chivalry 2 through the same store. The launcher should open.
 
-### Manual Installation (if automatic fails or you're on an unsupported platform and would like to test)
-1. [Download the latest binary from the releases page](https://github.com/Chiv2-Community/UnchainedLauncher/releases).
-2. Locate your game's install (In steam usually `Steam\steamapps\common\Chivalry 2\`, Epic Games `Epic Games\Chivalry 2\`)
-3. In that directory, rename `Chivalry2Launcher.exe` to `Chivalry2Launcher-ORIGINAL.exe`. _Exact naming is important._
-4. Put the downloaded Unchained `Chivalry2Launcher.exe` in place of the old one.
-5. Launch the game normally (either from your steam library or from Epic Games Store).
+## Play or host
 
-## Launcher CLI
+- **Home → Chivalry 2** starts the unmodified game for official servers.
+- **Home → Chivalry 2 Unchained** starts the game with community servers and
+  the mods you enabled in **Mod Manager**. The server browser is in the game.
+- **Servers** configures a host. Choose a name and map, check **Advanced →
+  Show in Server Browser**, then choose **Launch Headless Server**.
+  See the [hosting guide](https://unchained.wiki/server-hosting/setup-guide/).
 
-`UnchainedLauncher.CLI` launches clients or servers and depends on Core, not WPF.
-See [the CLI guide](UnchainedLauncher.CLI/README.md) for building, launch options,
-registry formats and server output.
+**Settings → Advanced Settings → CLI Arguments** contains game arguments for
+this launcher session. For one host, use **Servers → Advanced → Additional CLI
+Arguments**. These fields take game or plugin arguments such as
+`--mod-map-batch 64`. Leave the existing store arguments intact and private.
+The [CLI commands](UnchainedLauncher.CLI/README.md#launch) `client` and `server`
+run in a terminal with a separate executable.
 
-## License
+## Troubleshooting
 
-This project is licensed under the terms of the [LICENSE](LICENSE) file.
+- **Installer failed:** Read **Installation Log**, then use **Back** to retry
+  the affected installation. Confirm the selected store and folder.
+- **The game exits after a scan:** If the plugin says “Build info saved.
+  Please restart the application,” launch again through the store.
+- **Mod missing:** Check the enabled version in **Mod Manager** and launch
+  **Chivalry 2 Unchained** again. Hosts also select any required **Server Mod
+  Actors**. If you don't recognize files in a removal prompt, choose **Cancel**
+  and back them up before continuing.
+- **Need help:** Check **Help → Check for Updates** and **Help → Open Launcher
+  Directory** for `unchained-launcher.log`. Include the store, launcher and
+  plugin versions, steps and a redacted log excerpt on
+  [Discord](https://discord.gg/chiv2unchained) or in a [bug report](https://github.com/Chiv2-Community/UnchainedLauncher/issues).
+  Remove tokens, passwords, personal paths and authentication arguments.
 
-## Contributing
-
-Contributions are welcome! Feel free to open an issue or submit a pull request. See `CONTRIBUTING` for development-related details.
+See the [wiki](https://unchained.wiki/), [contributor guide](CONTRIBUTING.md)
+and [license](LICENSE).
